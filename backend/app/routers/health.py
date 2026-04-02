@@ -1,5 +1,4 @@
-# router untuk health check dan informasi status sistem.
-# tidak butuh autentikasi, dipakai untuk monitoring.
+# WHY: Endpoint health bersifat publik untuk observability dan readiness checks.
 
 from fastapi import APIRouter, Depends
 
@@ -13,7 +12,7 @@ router = APIRouter(tags=["Health Check"])
 
 @router.get("/", response_model=HealthResponse)
 async def root(settings: Settings = Depends(get_settings)):
-    """Endpoint utama untuk cek apakah backend sudah jalan."""
+    """Liveness endpoint sederhana (backend process hidup)."""
     return HealthResponse(
         status="ok",
         message="Qur'an RAG Backend is running. Kunjungi /docs untuk dokumentasi REST API.",
@@ -26,7 +25,7 @@ async def health_check(
     settings: Settings = Depends(get_settings),
     embedding_service: EmbeddingService = Depends(get_embedding_service),
 ):
-    """Health check detail yang juga mengecek koneksi ke qdrant."""
+    """Readiness endpoint: verifikasi konektivitas service inti (Qdrant)."""
     qdrant_ok = embedding_service.health_check()
     if qdrant_ok:
         return HealthResponse(

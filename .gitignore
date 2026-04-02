@@ -11,13 +11,35 @@ qdrant_storage/
 # Python Virtual Environment
 venv/
 env/
+.venv/
 
 # Python Cache
 __pycache__/
 *.pyc
+.pytest_cache/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
 
 # Hasil evaluasi (generated output)
 evaluation/results/
+evaluation/.deepeval/
+evaluation/eval_smoke.json
+.deepeval/
+
+# Flutter local/generated artifacts
+frontend/.dart_tool/
+frontend/build/
+frontend/.idea/
+
+# Editor/OS artifacts
+.idea/
+*.DS_Store
+Thumbs.db
+
+# Local accidental directory created by Docker bind mount when file is missing
+backend/firebase-credentials.json/
 
 # Dataset JSON (Opsional: Hapus tanda pagar di bawah jika Anda tidak ingin JSON ikut terunggah)
 # quran_hybrid_dataset.json

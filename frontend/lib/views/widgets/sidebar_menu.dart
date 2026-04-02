@@ -170,6 +170,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                               final navigator = Navigator.of(context);
                               viewModel.clearAllSessions();
                               await AuthService().signOut();
+                              if (!mounted) return;
                               navigator.pushNamedAndRemoveUntil(
                                   '/', (route) => false);
                             },

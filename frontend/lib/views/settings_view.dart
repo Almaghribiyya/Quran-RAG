@@ -44,11 +44,9 @@ class SettingsView extends StatelessWidget {
                         _SettingsTile(
                           icon: Icons.palette_outlined,
                           iconBgColor: isDark
-                              ? const Color(0xFF0D3D2E)
-                              : const Color(0xFFF0FDFA),
-                          iconColor: isDark
-                              ? const Color(0xFF2DD4BF)
-                              : const Color(0xFF0D9488),
+                            ? AppColors.primary.withValues(alpha: 0.15)
+                            : AppColors.primary.withValues(alpha: 0.10),
+                          iconColor: AppColors.primary,
                           title: 'Tema Aplikasi',
                           subtitle: isDark ? 'Gelap' : 'Terang',
                           isDark: isDark,

@@ -1,7 +1,6 @@
-# script ini mengambil data ayat dan tafsir dari api kemenag lalu
-# menyimpannya ke file json sebagai dataset untuk proses embedding.
-# sudah dilengkapi auto-resume kalau terhenti dan auto-cleansing
-# kalau ada data yang tidak lengkap dari eksekusi sebelumnya.
+# WHY: Ingestion dipisah dari indexing agar proses akuisisi data resmi Kemenag
+# bisa divalidasi dulu sebelum tahap embedding/upload Qdrant.
+# Script ini mengutamakan integritas dataset (resume + cleansing anomali).
 
 import requests
 import json
@@ -9,23 +8,24 @@ import time
 import re
 import sys
 import os
+import argparse
 from pathlib import Path
 from dotenv import load_dotenv
 
-# muat konfigurasi dari file .env yang ada di folder data_pipeline
+# WHY: .env lokal memisahkan kredensial dari source code.
 _env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(_env_path)
 
-# endpoint api kemenag untuk data al-quran
+# Endpoint resmi API Quran Kemenag (LPMQ).
 BASE_URL = "https://quran-api.lpmqkemenag.id/api-alquran"
 
-# token api harus diisi di file .env, tanpa token tidak bisa lanjut
+# WARNING: Token wajib. Fail-fast mencegah request anonim ke endpoint resmi.
 API_TOKEN = os.getenv("KEMENAG_API_TOKEN")
 if not API_TOKEN:
     print("ERROR: KEMENAG_API_TOKEN tidak ditemukan di file .env")
     sys.exit(1) 
 
-# header yang dikirim ke api kemenag di setiap request
+# TODO: Pertimbangkan pindah nilai `user` ke env agar jejak client konsisten.
 HEADERS = {
     "Authorization": API_TOKEN,
     "user": "agusns "
@@ -40,15 +40,52 @@ def bersihkan_html(teks: str) -> str:
     return " ".join(clean.split())
 
 
-# nama file output yang jadi dataset untuk chunking
+# Dataset output dipakai oleh `document_builder.py`/`chunking.py`.
 FILE_NAME = "quran_hybrid_dataset.json"
 dataset_quran = []
 start_surah = 1
 
-# bagian ini menangani resume dan pembersihan otomatis.
-# kalau file json sudah ada dari eksekusi sebelumnya, kita cek
-# apakah datanya utuh atau ada yang bolong di tengah jalan.
-if os.path.exists(FILE_NAME):
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Ingestion dataset Al-Qur'an Kemenag dengan mode resume + idempotency guard."
+    )
+    parser.add_argument(
+        "--force-refresh",
+        action="store_true",
+        help="Abaikan dataset lokal lama dan unduh ulang dari Surah 1.",
+    )
+    return parser.parse_args()
+
+
+args = _parse_args()
+if args.force_refresh:
+    print("Mode --force-refresh aktif: dataset lokal akan dibangun ulang dari awal.")
+
+
+def _build_existing_key_set(rows: list[dict]) -> set[tuple[int, int]]:
+    keys: set[tuple[int, int]] = set()
+    for row in rows:
+        try:
+            keys.add((int(row.get("surah", 0)), int(row.get("ayat", 0))))
+        except (TypeError, ValueError):
+            continue
+    return keys
+
+
+def _append_unique_ayat(rows: list[dict], existing_keys: set[tuple[int, int]], payload: dict) -> bool:
+    # WHY: Guard idempotency eksplisit untuk mencegah duplikasi ayat saat script
+    # dijalankan ulang setelah crash/interupsi di tengah proses.
+    key = (int(payload["surah"]), int(payload["ayat"]))
+    if key in existing_keys:
+        return False
+    rows.append(payload)
+    existing_keys.add(key)
+    return True
+
+# WHY: Resume mencegah unduh ulang 114 surah ketika proses terhenti.
+# Cleansing mencegah "dataset tampak lengkap" tapi tafsir kosong di sebagian ayat.
+if os.path.exists(FILE_NAME) and not args.force_refresh:
     try:
         with open(FILE_NAME, "r", encoding="utf-8") as f:
             dataset_quran = json.load(f)
@@ -56,8 +93,7 @@ if os.path.exists(FILE_NAME):
             if dataset_quran:
                 surah_bermasalah = None
                 
-                # periksa apakah ada ayat yang tafsirnya kosong.
-                # ini pertanda bahwa api sempat gagal tapi tidak terdeteksi.
+                # Heuristik anomali: kedua field tafsir kosong menandakan fetch rusak.
                 for item in dataset_quran:
                     if item["tafsir_wajiz"] == "" and item["tafsir_tahlili"] == "":
                         surah_bermasalah = item["surah"]
@@ -67,12 +103,14 @@ if os.path.exists(FILE_NAME):
                     start_surah = surah_bermasalah
                     print(f"Data tidak utuh terdeteksi mulai Surah {start_surah}. Membersihkan anomali...")
                 else:
-                    # data sebelumnya utuh, lanjutkan dari surah terakhir
-                    start_surah = dataset_quran[-1]["surah"]
-                
-                # buang semua data dari surah bermasalah ke atas
-                # supaya bisa di-download ulang dari awal surah tersebut
-                dataset_quran = [item for item in dataset_quran if item["surah"] < start_surah]
+                    # WHY: Checkpoint disimpan per-surah selesai, jadi resume aman dimulai
+                    # dari surah berikutnya tanpa mengunduh ulang surah terakhir.
+                    last_completed_surah = int(dataset_quran[-1]["surah"])
+                    start_surah = last_completed_surah + 1
+
+                # WHY: Re-download hanya diperlukan ketika ditemukan surah bermasalah.
+                if surah_bermasalah:
+                    dataset_quran = [item for item in dataset_quran if item["surah"] < start_surah]
                 
                 if start_surah > 114:
                     print("Data sudah lengkap 114 Surah. Proses dihentikan.")
@@ -83,7 +121,11 @@ if os.path.exists(FILE_NAME):
         # file json-nya rusak total, lebih aman mulai dari nol
         print("File JSON rusak, memulai proses dari awal...")
 
-# mulai proses pengambilan data dari api kemenag
+existing_ayat_keys = _build_existing_key_set(dataset_quran)
+if existing_ayat_keys:
+    print(f"Idempotency guard aktif: {len(existing_ayat_keys)} key ayat unik terdeteksi di dataset lokal.")
+
+# Tahap 1: Ambil metadata 114 surah sebagai referensi enrichment.
 print("1. Mengambil metadata 114 Surah...")
 try:
     res_surah = requests.get(f"{BASE_URL}/surah/local/1/114", headers=HEADERS).json()
@@ -96,7 +138,7 @@ if not data_surah_list:
     print("ERROR: Gagal mendapatkan daftar Surah. Token kedaluwarsa atau limit habis.")
     sys.exit(1)
 
-# simpan metadata tiap surah ke dictionary biar gampang diakses pakai nomor surah
+# WHY: Lookup dictionary lebih cepat dan mengurangi parsing berulang.
 surah_metadata = {
     s['id']: {
         "nama_surah": s['nama'],
@@ -110,23 +152,25 @@ print("2. Memulai proses akuisisi Ayat dan Tafsir secara utuh...")
 
 for surah_num in range(start_surah, 115):
     try:
-        # ambil semua ayat untuk surah ini
+        # Ambil seluruh ayat per surah agar checkpoint bisa disimpan granular.
         res_ayat = requests.get(f"{BASE_URL}/ayat/local/{surah_num}", headers=HEADERS).json()
         
-        # kalau kena rate limit, hentikan dan biarkan resume di lain waktu
+        # WHY: Hentikan loop saat limit tercapai, lanjutkan nanti via resume.
         if res_ayat.get("code") == 429 or res_ayat.get("res") == "error":
             print(f"PERINGATAN: Limit API harian tercapai saat mengakses Surah {surah_num}.")
             break
             
         data_ayat = res_ayat.get('data', [])
         
+        inserted_count = 0
+        skipped_duplicate_count = 0
+
         for ayat_data in data_ayat:
-            # id global ayat dipakai untuk mengambil tafsir per ayat
+            # ID global dibutuhkan endpoint tafsir granular per ayat.
             ayat_global_id = ayat_data["id"] 
             tafsir_data = None
             
-            # coba ambil tafsir maksimal tiga kali sebelum menyerah.
-            # api kemenag kadang lambat atau tidak stabil.
+            # WHY: Retry pendek menutup gangguan transien pada endpoint tafsir.
             for _ in range(3): 
                 try:
                     res_tafsir = requests.get(
@@ -142,19 +186,18 @@ for surah_num in range(start_surah, 115):
                         tafsir_data = res_tafsir["data"][0]
                         break 
                 except Exception:
-                    # tunggu sebentar sebelum coba lagi
+                    # Backoff sederhana agar tidak spam endpoint saat error beruntun.
                     time.sleep(1)
             
-            # kalau setelah tiga kali tetap gagal, hentikan total.
-            # lebih baik berhenti daripada menyimpan data yang bolong.
+            # WARNING: Fail-fast dipilih untuk menjaga integritas dataset teologis.
             if tafsir_data is None:
                 raise Exception(
                     f"Gagal mengambil tafsir untuk Surah {surah_num} Ayat {ayat_data['ayat']}. "
                     "Koneksi diputus agar data tidak bolong."
                 )
             
-            # susun satu record lengkap dari data ayat dan tafsir
-            dataset_quran.append({
+            # Normalisasi payload: satukan ayat + tafsir + metadata surah.
+            payload = {
                 "surah": surah_num,               
                 "ayat": ayat_data["ayat"],        
                 "juz": ayat_data["juz"],
@@ -168,20 +211,27 @@ for surah_num in range(start_surah, 115):
                 "transliterasi": ayat_data.get("teks", ""), 
                 "catatan_kaki": ayat_data.get("teks_foot", ""), 
                 "tafsir_tahlili": bersihkan_html(tafsir_data.get("tahlili", ""))
-            })
+            }
 
-            # jeda antar ayat supaya tidak membebani server kemenag
+            if _append_unique_ayat(dataset_quran, existing_ayat_keys, payload):
+                inserted_count += 1
+            else:
+                skipped_duplicate_count += 1
+
+            # WHY: Throttling eksplisit untuk etika penggunaan API publik.
             time.sleep(1)
             
-        print(f"Surah {surah_num} - Berhasil mengekstrak {len(data_ayat)} ayat penuh.")
+        print(
+            f"Surah {surah_num} - Insert {inserted_count} ayat, "
+            f"skip duplikat {skipped_duplicate_count}."
+        )
         
-        # simpan ke file setiap selesai satu surah sebagai checkpoint
+        # WHY: Checkpoint per surah menekan risiko kehilangan progres besar.
         with open(FILE_NAME, "w", encoding="utf-8") as file:
             json.dump(dataset_quran, file, ensure_ascii=False, indent=2)
             
     except Exception as e:
-        # kalau terjadi error, data yang sudah terkumpul tetap tersimpan
-        # karena kita simpan per surah di atas
+        # Data sebelumnya aman karena checkpoint dilakukan setiap surah.
         print(f"Proses terhenti pada Surah {surah_num}: {e}")
         break 
 

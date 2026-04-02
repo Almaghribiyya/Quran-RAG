@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +25,9 @@ class WelcomeView extends StatefulWidget {
 
 class _WelcomeViewState extends State<WelcomeView>
     with SingleTickerProviderStateMixin {
+  static const Duration _authTimeout = Duration(seconds: 20);
+  static const Duration _ioTimeout = Duration(seconds: 15);
+
   final AuthService _authService = AuthService();
   final FirestoreService _firestoreService = FirestoreService();
   bool _isLoading = false;
@@ -44,7 +49,12 @@ class _WelcomeViewState extends State<WelcomeView>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null && mounted) {
-        await context.read<ChatViewModel>().loadUserSessions(user.uid);
+        try {
+          await context
+              .read<ChatViewModel>()
+              .loadUserSessions(user.uid)
+              .timeout(_ioTimeout);
+        } catch (_) {}
         if (mounted) Navigator.pushReplacementNamed(context, '/chat');
       }
     });
@@ -69,36 +79,56 @@ class _WelcomeViewState extends State<WelcomeView>
     );
   }
 
+  Future<void> _navigateToChatIfAuthenticated() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !mounted) return;
+
+    try {
+      await context.read<ChatViewModel>().loadUserSessions(user.uid).timeout(
+            _ioTimeout,
+          );
+    } catch (_) {}
+
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/chat', (route) => false);
+  }
+
   Future<void> _handleGoogleSignIn() async {
     if (_isLoading) return;
     setState(() => _isLoading = true);
 
     try {
-      final result = await _authService.signInWithGoogle();
+      final result = await _authService
+          .signInWithGoogle()
+          .timeout(_authTimeout);
       if (result == null && FirebaseAuth.instance.currentUser == null) {
-        // user membatalkan dialog sign-in Google
-        if (mounted) setState(() => _isLoading = false);
+        _showError(
+          'Login Google dibatalkan atau gagal. '
+          'Jika terus gagal, pastikan konfigurasi OAuth Firebase (SHA-1/SHA-256) sudah benar.',
+        );
         return;
+      }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        try {
+          await _firestoreService.saveUserProfile(user).timeout(_ioTimeout);
+        } catch (_) {}
+      }
+
+      await _navigateToChatIfAuthenticated();
+    } on TimeoutException {
+      if (FirebaseAuth.instance.currentUser == null) {
+        _showError('Login Google timeout. Coba lagi.');
       }
     } catch (e) {
       if (FirebaseAuth.instance.currentUser == null) {
         _showError('Login Google gagal. Silakan coba lagi.');
-        if (mounted) setState(() => _isLoading = false);
-        return;
       }
-    }
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await _firestoreService.saveUserProfile(user);
+    } finally {
+      await _navigateToChatIfAuthenticated();
       if (mounted) {
-        await context.read<ChatViewModel>().loadUserSessions(user.uid);
+        setState(() => _isLoading = false);
       }
-    }
-
-    if (mounted) {
-      setState(() => _isLoading = false);
-      Navigator.pushReplacementNamed(context, '/chat');
     }
   }
 

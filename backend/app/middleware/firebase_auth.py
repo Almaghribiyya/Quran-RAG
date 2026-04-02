@@ -1,9 +1,5 @@
-# middleware autentikasi firebase untuk fastapi.
-# alur kerjanya: flutter login lewat firebase auth, dapat id token,
-# kirim ke backend lewat header authorization bearer, lalu backend
-# verifikasi token pakai firebase admin sdk.
-# kalau auth_enabled diset false, autentikasi dilewati sepenuhnya
-# supaya bisa development tanpa perlu setup firebase.
+# WHY: Middleware ini memverifikasi Firebase ID token di boundary request,
+# sehingga endpoint bisnis tetap bersih dari detail autentikasi provider.
 
 import logging
 from typing import Optional
@@ -15,8 +11,8 @@ from app.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
-# firebase admin sdk diinisialisasi secara lazy, baru jalan saat ada
-# request pertama yang butuh verifikasi token
+# WHY: Lazy init menghindari kegagalan startup ketika endpoint publik
+# (mis. `/health`) dipakai tanpa kebutuhan auth.
 _firebase_app_initialized = False
 _security = HTTPBearer(auto_error=False)
 
@@ -32,12 +28,18 @@ def _ensure_firebase_initialized(settings: Settings) -> None:
         import firebase_admin
         from firebase_admin import credentials as fb_credentials
 
+        options = (
+            {"projectId": settings.firebase_project_id}
+            if settings.firebase_project_id
+            else None
+        )
+
         if settings.firebase_credentials_path:
             cred = fb_credentials.Certificate(settings.firebase_credentials_path)
-            firebase_admin.initialize_app(cred)
+            firebase_admin.initialize_app(cred, options=options)
         else:
-            # pakai application default credentials kalau path tidak diisi
-            firebase_admin.initialize_app()
+            # Fallback ke ADC (Application Default Credentials).
+            firebase_admin.initialize_app(options=options)
 
         _firebase_app_initialized = True
         logger.info("Firebase Admin SDK initialized successfully.")
@@ -51,11 +53,15 @@ async def verify_firebase_token(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_security),
     settings: Settings = Depends(get_settings),
 ) -> Optional[dict]:
-    """Verifikasi firebase id token dari header authorization.
-    Mengembalikan decoded token kalau valid, none kalau auth dinonaktifkan,
-    atau raise http 401 kalau token tidak valid atau kedaluwarsa."""
+    """Verifikasi Firebase ID token dari header Authorization.
 
-    # kalau auth dinonaktifkan, langsung lewat tanpa cek token
+    Return:
+    - decoded token dict jika valid
+    - None jika `AUTH_ENABLED=false`
+    Raise 401 bila token hilang/tidak valid/kedaluwarsa.
+    """
+
+    # WHY: Mode dev lokal tanpa Firebase harus tetap bisa uji endpoint.
     if not settings.auth_enabled:
         return None
 
@@ -77,7 +83,7 @@ async def verify_firebase_token(
         return decoded_token
 
     except Exception as e:
-        # bedakan pesan error supaya user tahu harus ngapain
+        # WHY: Pesan spesifik membantu UX klien (mis. trigger login ulang).
         error_msg = str(e).lower()
         if "expired" in error_msg:
             detail = "Token telah kedaluwarsa. Silakan login ulang."

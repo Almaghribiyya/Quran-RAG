@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../config/app_theme.dart';
 import '../models/message_model.dart';
 import '../viewmodels/chat_viewmodel.dart';
@@ -65,9 +66,8 @@ class _ChatViewState extends State<ChatView> {
                                 ? SnackBarAction(
                                     label: 'Login Ulang',
                                     textColor: Colors.white,
-                                    onPressed: () {
-                                      Navigator.pushReplacementNamed(
-                                          context, '/');
+                                    onPressed: () async {
+                                      await _handleReLogin(context);
                                     },
                                   )
                                 : null,
@@ -110,7 +110,12 @@ class _ChatViewState extends State<ChatView> {
                                 : null,
                             onDelete: vm.isLoading
                                 ? null
-                                : () => vm.deleteMessage(index),
+                                : () => _confirmDeleteMessage(
+                                      context,
+                                      vm: vm,
+                                      messageIndex: index,
+                                      isUserMessage: true,
+                                    ),
                           );
                         }
                         // cek apakah ini pesan AI terakhir
@@ -123,7 +128,12 @@ class _ChatViewState extends State<ChatView> {
                               : null,
                           onDelete: vm.isLoading
                               ? null
-                              : () => vm.deleteMessage(index),
+                              : () => _confirmDeleteMessage(
+                                    context,
+                                    vm: vm,
+                                    messageIndex: index,
+                                    isUserMessage: false,
+                                  ),
                         );
                       },
                     );
@@ -142,6 +152,60 @@ class _ChatViewState extends State<ChatView> {
         ],
       ),
     );
+  }
+
+  // cek apakah pesan pada index ini adalah user message terakhir di list
+  Future<void> _handleReLogin(BuildContext context) async {
+    final vm = context.read<ChatViewModel>();
+
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+
+    vm.clearAllSessions();
+
+    if (!context.mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+  }
+
+  Future<void> _confirmDeleteMessage(
+    BuildContext context, {
+    required ChatViewModel vm,
+    required int messageIndex,
+    required bool isUserMessage,
+  }) async {
+    final title = isUserMessage ? 'Hapus Prompt?' : 'Hapus Jawaban AI?';
+    final content = isUserMessage
+        ? 'Prompt ini dan jawaban AI setelahnya akan dihapus.'
+        : 'Jawaban AI ini akan dihapus dari percakapan.';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      vm.deleteMessage(messageIndex);
+    }
   }
 
   // cek apakah pesan pada index ini adalah user message terakhir di list

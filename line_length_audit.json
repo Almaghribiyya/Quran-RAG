@@ -1,0 +1,39 @@
+﻿{
+    "summary":  {
+                    "flagged_count":  0,
+                    "excluded_count":  3,
+                    "scanned_count":  58
+                },
+    "flagged":  [
+
+                ],
+    "excluded":  [
+                     {
+                         "File":  "data_pipeline/quran_hybrid_dataset.json",
+                         "Lines":  93542,
+                         "Type":  "Backend/Logic Umum",
+                         "Limit":  300,
+                         "Flagged":  false,
+                         "Excluded":  true,
+                         "ExcludedReason":  "Artefak dataset mentah non-source"
+                     },
+                     {
+                         "File":  "claude.MD",
+                         "Lines":  1421,
+                         "Type":  "Backend/Logic Umum",
+                         "Limit":  300,
+                         "Flagged":  false,
+                         "Excluded":  true,
+                         "ExcludedReason":  "Dokumen akademik/analisis non-executable"
+                     },
+                     {
+                         "File":  "rag_retrieval_analysis.md",
+                         "Lines":  687,
+                         "Type":  "Backend/Logic Umum",
+                         "Limit":  300,
+                         "Flagged":  false,
+                         "Excluded":  true,
+                         "ExcludedReason":  "Dokumen akademik/analisis non-executable"
+                     }
+                 ]
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,6 +8,7 @@ import '../config/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../viewmodels/chat_viewmodel.dart';
+import 'widgets/common/google_sign_in_cta.dart';
 
 class LoginView extends StatefulWidget {
   const LoginView({super.key});
@@ -15,6 +18,8 @@ class LoginView extends StatefulWidget {
 }
 
 class _LoginViewState extends State<LoginView> {
+  static const Duration _ioTimeout = Duration(seconds: 15);
+
   // step 1 = email, step 2 = password
   int _step = 1;
   bool _isObscure = true;
@@ -56,6 +61,9 @@ class _LoginViewState extends State<LoginView> {
   }
 
   String _friendlyAuthError(Object e) {
+    if (e is TimeoutException) {
+      return 'Proses login timeout. Coba lagi.';
+    }
     final msg = e.toString().toLowerCase();
     if (msg.contains('user-not-found') || msg.contains('no user record')) {
       return 'Akun dengan email ini tidak ditemukan.';
@@ -77,6 +85,20 @@ class _LoginViewState extends State<LoginView> {
       return 'Email atau password salah.';
     }
     return 'Terjadi kesalahan. Silakan coba lagi.';
+  }
+
+  Future<void> _navigateToChatIfAuthenticated() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !mounted) return;
+
+    try {
+      await context.read<ChatViewModel>().loadUserSessions(user.uid).timeout(
+            _ioTimeout,
+          );
+    } catch (_) {}
+
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/chat', (route) => false);
   }
 
   // validasi email di step 1
@@ -102,6 +124,8 @@ class _LoginViewState extends State<LoginView> {
   // proses login atau daftar di step 2
 
   Future<void> _handleSubmitPassword() async {
+    if (_isLoading) return;
+
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
@@ -117,82 +141,86 @@ class _LoginViewState extends State<LoginView> {
     setState(() => _isLoading = true);
 
     try {
-      // coba login dulu
-      await _authService.signInWithEmail(email, password);
-    } catch (signInError) {
-      final msg = signInError.toString().toLowerCase();
-      // di Firebase modern, 'invalid-credential' mencakup user-not-found & wrong-password
-      final isNotFound = msg.contains('user-not-found') ||
-          msg.contains('no user record') ||
-          msg.contains('invalid-credential');
+      try {
+        // coba login dulu
+        await _authService.signInWithEmail(email, password);
+      } catch (signInError) {
+        final msg = signInError.toString().toLowerCase();
+        // di Firebase modern, 'invalid-credential' mencakup user-not-found & wrong-password
+        final isNotFound = msg.contains('user-not-found') ||
+            msg.contains('no user record') ||
+            msg.contains('invalid-credential');
 
-      if (isNotFound) {
-        // akun mungkin belum ada, coba daftarkan otomatis
-        try {
-          await _authService.signUpWithEmail(email, password);
-        } catch (signUpError) {
-          if (FirebaseAuth.instance.currentUser == null) {
-            final signUpMsg = signUpError.toString().toLowerCase();
-            // kalau sign-up gagal karena email sudah ada, berarti password-nya salah
-            if (signUpMsg.contains('email-already-in-use')) {
-              _showError('Password yang Anda masukkan salah.');
-            } else {
-              _showError(_friendlyAuthError(signUpError));
+        if (isNotFound) {
+          // akun mungkin belum ada, coba daftarkan otomatis
+          try {
+            await _authService.signUpWithEmail(email, password);
+          } catch (signUpError) {
+            if (FirebaseAuth.instance.currentUser == null) {
+              final signUpMsg = signUpError.toString().toLowerCase();
+              // kalau sign-up gagal karena email sudah ada, berarti password-nya salah
+              if (signUpMsg.contains('email-already-in-use')) {
+                _showError('Password yang Anda masukkan salah.');
+              } else {
+                _showError(_friendlyAuthError(signUpError));
+              }
+              return;
             }
-            if (mounted) setState(() => _isLoading = false);
-            return;
           }
+        } else if (FirebaseAuth.instance.currentUser == null) {
+          _showError(_friendlyAuthError(signInError));
+          return;
         }
-      } else if (FirebaseAuth.instance.currentUser == null) {
-        _showError(_friendlyAuthError(signInError));
-        if (mounted) setState(() => _isLoading = false);
-        return;
       }
-    }
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await _firestoreService.saveUserProfile(user);
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        try {
+          await _firestoreService.saveUserProfile(user).timeout(_ioTimeout);
+        } catch (_) {}
+      }
+
+      await _navigateToChatIfAuthenticated();
+    } finally {
+      await _navigateToChatIfAuthenticated();
       if (mounted) {
-        await context.read<ChatViewModel>().loadUserSessions(user.uid);
+        setState(() => _isLoading = false);
       }
-    }
-
-    if (mounted) {
-      setState(() => _isLoading = false);
-      Navigator.pushReplacementNamed(context, '/chat');
     }
   }
 
   // login pakai Google
 
   Future<void> _handleGoogleSignIn() async {
+    if (_isLoading) return;
+
     setState(() => _isLoading = true);
     try {
       final result = await _authService.signInWithGoogle();
       if (result == null && FirebaseAuth.instance.currentUser == null) {
-        if (mounted) setState(() => _isLoading = false);
+        _showError(
+          'Login Google dibatalkan atau gagal. '
+          'Jika terus gagal, periksa konfigurasi OAuth Firebase (SHA-1/SHA-256).',
+        );
         return;
       }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        try {
+          await _firestoreService.saveUserProfile(user).timeout(_ioTimeout);
+        } catch (_) {}
+      }
+
+      await _navigateToChatIfAuthenticated();
     } catch (e) {
       if (FirebaseAuth.instance.currentUser == null) {
         _showError(_friendlyAuthError(e));
-        if (mounted) setState(() => _isLoading = false);
-        return;
       }
-    }
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await _firestoreService.saveUserProfile(user);
+    } finally {
+      await _navigateToChatIfAuthenticated();
       if (mounted) {
-        await context.read<ChatViewModel>().loadUserSessions(user.uid);
+        setState(() => _isLoading = false);
       }
-    }
-
-    if (mounted) {
-      setState(() => _isLoading = false);
-      Navigator.pushReplacementNamed(context, '/chat');
     }
   }
 
@@ -438,22 +466,10 @@ class _LoginViewState extends State<LoginView> {
   // tombol Google
 
   Widget _buildGoogleButton() {
-    return OutlinedButton(
-      onPressed: _isLoading ? null : _handleGoogleSignIn,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(double.infinity, 54),
-        side: BorderSide(color: Colors.grey[800]!),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        backgroundColor: inputBg.withValues(alpha: 0.5),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.g_mobiledata, color: Colors.white, size: 28),
-          SizedBox(width: 12),
-          Text("Masuk dengan Google", style: TextStyle(color: Colors.white, fontSize: 14)),
-        ],
-      ),
+    return GoogleSignInCta(
+      onPressed: _handleGoogleSignIn,
+      variant: GoogleSignInCtaVariant.outlined,
+      enabled: !_isLoading,
     );
   }
 }

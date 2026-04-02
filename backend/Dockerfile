@@ -22,9 +22,14 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends gcc && \
     rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt requirements-core.txt requirements-ml.txt ./
+
+# Tahap 1: dependency core (lebih kecil, sering berubah)
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements-core.txt
+
+# Tahap 2: dependency ML (berat, di-cache terpisah)
+RUN pip install --no-cache-dir -r requirements-ml.txt
 
 # ── Stage: Application ──────────────────────────────────────
 FROM base AS application
@@ -39,9 +44,7 @@ COPY . .
 # Expose port
 EXPOSE 8000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/')" || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=5 CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
 
 # Jalankan dengan uvicorn
 # --host 0.0.0.0 agar bisa diakses dari luar container

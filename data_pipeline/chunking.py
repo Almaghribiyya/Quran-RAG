@@ -1,12 +1,12 @@
-# script utama pipeline chunking: membaca dataset json, memanggil
-# document_builder untuk membuat dokumen, lalu menyimpan vektor
-# embedding ke qdrant secara bertahap dalam batch.
-# kalau prosesnya terhenti, tinggal jalankan ulang untuk resume.
+# WHY: Pipeline ini fokus pada indexing yang dapat di-resume, sehingga
+# kegagalan di tengah proses tidak mengulang seluruh embedding dari nol.
+# Ref: docs/commenting-guidelines.md (jelaskan alasan operasional, bukan WHAT).
 
 import json
 import os
 import sys
 import time
+import argparse
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -18,9 +18,9 @@ from qdrant_client.models import (
 )
 from langchain_huggingface import HuggingFaceEmbeddings
 
-from document_builder import build_documents, CHUNK_SIZE, CHUNK_OVERLAP
+from document_builder import build_documents
 
-# ─── konstanta konfigurasi ───────────────────────────────────────
+# Konstanta runtime lokal. Untuk deployment fleksibel, bisa dipindah ke env.
 DATASET_PATH = "quran_hybrid_dataset.json"
 PROGRESS_PATH = "chunking_progress.json"
 QDRANT_URL = "http://localhost:6333"
@@ -30,10 +30,10 @@ EMBEDDING_DIM = 768
 MODEL_NAME = "intfloat/multilingual-e5-base"
 
 
-# ─── progress tracking ──────────────────────────────────────────
+# WHY: Progress file menjaga idempotensi parsial saat batch upload terhenti.
 
 def load_progress() -> int:
-    """Baca file progress untuk resume dari batch terakhir yang berhasil."""
+    """Baca checkpoint jumlah dokumen yang sudah sukses di-upsert."""
     if os.path.exists(PROGRESS_PATH):
         with open(PROGRESS_PATH, "r") as f:
             return json.load(f).get("uploaded_count", 0)
@@ -41,21 +41,21 @@ def load_progress() -> int:
 
 
 def save_progress(count: int):
-    """Simpan jumlah dokumen yang sudah berhasil di-upload."""
+    """Simpan checkpoint setelah satu batch selesai penuh."""
     with open(PROGRESS_PATH, "w") as f:
         json.dump({"uploaded_count": count}, f)
 
 
 def clear_progress():
-    """Hapus file progress setelah semua dokumen selesai diproses."""
+    """Hapus checkpoint ketika indexing selesai agar run berikutnya bersih."""
     if os.path.exists(PROGRESS_PATH):
         os.remove(PROGRESS_PATH)
 
 
-# ─── qdrant helpers ──────────────────────────────────────────────
+# WHY: Collection dibuat eksplisit untuk memastikan config HNSW konsisten.
 
 def _create_collection(client: QdrantClient):
-    """Buat collection baru dengan HNSW config optimal untuk recall tinggi."""
+    """Buat collection dengan konfigurasi HNSW untuk recall retrieval lebih baik."""
     client.create_collection(
         collection_name=COLLECTION_NAME,
         vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
@@ -67,7 +67,7 @@ def _create_collection(client: QdrantClient):
 
 
 def _upload_batches(client, embeddings, documents, uploaded_count):
-    """Vektorisasi dan upload dokumen ke Qdrant dalam batch."""
+    """Embed lalu upsert dokumen ke Qdrant secara bertahap per batch."""
     total_docs = len(documents)
     remaining = documents[uploaded_count:]
     total_batches = (len(remaining) + BATCH_SIZE - 1) // BATCH_SIZE
@@ -107,26 +107,29 @@ def _upload_batches(client, embeddings, documents, uploaded_count):
                   f"({g_end*100//total_docs}%)")
 
         except KeyboardInterrupt:
+            # WHY: Exit code 0 menandakan interupsi user yang disengaja.
             print(f"\n\nDihentikan pada batch {batch_idx+1}. "
                   f"Progress: {g_start}/{total_docs}.")
             sys.exit(0)
 
         except Exception as e:
+            # WARNING: Error batch bisa berasal dari OOM, jaringan, atau timeout.
+            # Progress terakhir tetap aman karena disimpan per batch sukses.
             print(f"\n    ✗ ERROR batch {batch_idx+1}: {e}")
             print(f"    Progress: {g_start}/{total_docs}. Jalankan ulang.")
             sys.exit(1)
 
 
-# ─── pipeline utama ──────────────────────────────────────────────
+# Pipeline utama: load dataset -> build docs -> embed -> upsert Qdrant.
 
-def main():
+def main(force_recreate: bool = False):
     if not os.path.exists(DATASET_PATH):
         print(f"Error: {DATASET_PATH} tidak ditemukan. "
               "Jalankan ingestion.py terlebih dahulu.")
         sys.exit(1)
 
     print("=" * 60)
-    print("CHUNKING PIPELINE v2 — Hybrid Embedding + Metadata")
+    print("CHUNKING PIPELINE v2 — 1 Dokumen per Ayat")
     print("=" * 60)
 
     print("\n1. Membaca dataset hybrid MSI Kemenag...")
@@ -134,7 +137,7 @@ def main():
         dataset = json.load(f)
     print(f"   Total ayat mentah: {len(dataset)}")
 
-    print("\n2. Data cleansing & chunking...")
+    print("\n2. Data cleansing & build documents (tanpa chunking tafsir)...")
     documents = build_documents(dataset)
     if not documents:
         print("Error: 0 dokumen valid setelah cleansing.")
@@ -162,13 +165,25 @@ def main():
     print("\n4. Menghubungkan ke Qdrant...")
     client = QdrantClient(url=QDRANT_URL, timeout=120)
 
-    if uploaded == 0:
-        print("   Membuat collection baru (force recreate)...")
+    # WHY: Recreate wajib saat strategi embedding/index berubah agar
+    # koleksi lama tidak mencampur distribusi vektor berbeda.
+    if force_recreate:
+        print("   --force-recreate aktif: reset collection + progress...")
+        if client.collection_exists(COLLECTION_NAME):
+            client.delete_collection(COLLECTION_NAME)
+        uploaded = 0
+        save_progress(0)
+        _create_collection(client)
+        print("   Collection dibuat ulang dengan HNSW config optimal.")
+    elif uploaded == 0:
+        print("   Belum ada progress: membuat collection baru...")
         if client.collection_exists(COLLECTION_NAME):
             client.delete_collection(COLLECTION_NAME)
         _create_collection(client)
         print("   Collection dibuat dengan HNSW config optimal.")
     elif not client.collection_exists(COLLECTION_NAME):
+        # WARNING: Progress file ada tetapi collection hilang (inconsistent state).
+        # Solusi aman: reset progres dan mulai indexing dari awal.
         print("   Collection hilang. Mulai ulang dari awal...")
         uploaded = 0
         save_progress(0)
@@ -181,9 +196,21 @@ def main():
     print(f"\n{'='*60}")
     print(f"SELESAI! Total vektor: {info.points_count}")
     print(f"  HNSW: m=32, ef_construct=200")
-    print(f"  Chunk: size={CHUNK_SIZE}, overlap={CHUNK_OVERLAP}")
+    print(f"  Strategi index: 1 dokumen per ayat (tanpa chunking tafsir)")
     print(f"{'='*60}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description=(
+            "Bangun ulang index Qdrant dari dataset Quran hybrid "
+            "dengan strategi 1 dokumen per ayat."
+        )
+    )
+    parser.add_argument(
+        "--force-recreate",
+        action="store_true",
+        help="Hapus collection Qdrant yang ada dan mulai indexing dari nol.",
+    )
+    args = parser.parse_args()
+    main(force_recreate=args.force_recreate)

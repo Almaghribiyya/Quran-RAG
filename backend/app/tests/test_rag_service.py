@@ -4,6 +4,7 @@
 
 import pytest
 from unittest.mock import MagicMock, AsyncMock
+from types import SimpleNamespace
 
 from app.config import Settings
 from app.models.schemas import QueryResponse
@@ -46,6 +47,17 @@ def _make_rag_service(
 
     settings = MagicMock(spec=Settings)
     settings.similarity_threshold = threshold
+    settings.rag_max_arabic_chars = 260
+    settings.rag_max_transliteration_chars = 180
+    settings.rag_max_terjemahan_chars = 360
+    settings.rag_max_tafsir_wajiz_chars = 480
+    settings.rag_max_tafsir_tahlili_chars = 900
+    settings.rag_max_tafsir_tahlili_compact_chars = 380
+    settings.rag_max_context_total_chars = 5200
+    settings.rag_max_history_item_chars = 260
+    settings.hybrid_bm25_enabled = True
+    settings.hybrid_bm25_alpha = 0.75
+    settings.hybrid_bm25_candidate_pool = 12
 
     return RAGService(
         embedding_service=mock_embedding,
@@ -108,6 +120,45 @@ async def test_multiple_chunks_sorted_by_score():
     assert scores == sorted(scores, reverse=True)
 
 
+def test_build_context_is_compact_and_bounded():
+    """Konteks harus dibatasi panjangnya dan tetap menyimpan info inti surah:ayat."""
+    long_text = "x" * 6000
+    chunks = [
+        _make_chunk(score=0.95, surah="Al-Fatihah", ayat=1),
+        _make_chunk(score=0.92, surah="Al-Baqarah", ayat=255),
+    ]
+    for chunk in chunks:
+        chunk.teks_arab = long_text
+        chunk.transliterasi = long_text
+        chunk.terjemahan = long_text
+        chunk.tafsir_wajiz = long_text
+        chunk.tafsir_tahlili = long_text
+
+    rag = _make_rag_service(chunks=chunks)
+    context = rag._build_context(chunks)
+
+    assert "Skor:" not in context
+    assert "Surah Al-Fatihah:1" in context
+    assert "Surah Al-Baqarah:255" in context
+    assert len(context) <= rag._max_context_total_chars + 3
+
+
+def test_build_riwayat_is_trimmed():
+    """Riwayat percakapan harus dipangkas sesuai batas per item."""
+    riwayat = [
+        SimpleNamespace(peran="user", konten="a" * 3000),
+        SimpleNamespace(peran="ai", konten="b" * 3000),
+    ]
+
+    rag = _make_rag_service(chunks=[])
+    built = rag._build_riwayat(riwayat)
+
+    assert "Pengguna:" in built
+    assert "Asisten:" in built
+    assert "..." in built
+    assert len(built) < 800
+
+
 @pytest.mark.asyncio
 async def test_exact_threshold_passes():
     """Skor yang tepat sama dengan threshold harus lolos gate."""
@@ -130,3 +181,31 @@ async def test_response_schema_completeness():
     assert hasattr(result, "jawaban_llm")
     assert hasattr(result, "referensi")
     assert hasattr(result, "skor_tertinggi")
+
+
+@pytest.mark.asyncio
+async def test_off_domain_query_rejected_early_without_retrieve_or_llm():
+    """Query non-domain harus ditolak dini tanpa retrieve dan tanpa LLM call."""
+    chunks = [_make_chunk(score=0.99)]  # tidak boleh dipakai jika early rejection berjalan
+    rag = _make_rag_service(chunks=chunks)
+
+    result = await rag.answer("Jelaskan teori relativitas umum Einstein secara lengkap")
+
+    assert result.jawaban_llm == LOW_RELEVANCE_MESSAGE
+    assert result.referensi == []
+    assert result.skor_tertinggi == 0.0
+    rag._embedding.retrieve.assert_not_awaited()
+    rag._llm.generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_off_domain_keyword_with_quran_context_should_not_early_reject():
+    """Jika ada konteks Al-Qur'an eksplisit, query tetap diproses normal."""
+    chunks = [_make_chunk(score=0.85)]
+    rag = _make_rag_service(chunks=chunks, llm_answer="Al-Qur'an mendorong tadabbur alam.")
+
+    result = await rag.answer("Apa kata Al-Qur'an tentang teori relativitas?")
+
+    assert result.jawaban_llm == "Al-Qur'an mendorong tadabbur alam."
+    rag._embedding.retrieve.assert_awaited_once()
+    rag._llm.generate.assert_awaited_once()

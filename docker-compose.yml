@@ -33,14 +33,19 @@ services:
     environment:
       - QDRANT_URL=http://qdrant:6333
       - AUTH_ENABLED=true
+      - FIREBASE_PROJECT_ID=qur-an-rag
+      - GOOGLE_CLOUD_PROJECT=qur-an-rag
     depends_on:
       qdrant:
         condition: service_healthy
     restart: unless-stopped
     volumes:
       # mount firebase credentials (opsional, kalau ada)
-      - ./backend/firebase-credentials.json:/app/firebase-credentials.json:ro
+      - ./backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
+      - huggingface_cache:/root/.cache/huggingface
 
 volumes:
   qdrant_data:
+    driver: local
+  huggingface_cache:
     driver: local

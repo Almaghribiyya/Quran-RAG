@@ -1,7 +1,5 @@
-# file utama aplikasi backend. tanggung jawabnya cuma:
-# membuat instance fastapi, pasang middleware, daftarkan router,
-# dan inisialisasi service saat startup lewat lifespan.
-# semua business logic ada di layer service dan router.
+# WHY: `main.py` hanya untuk application composition (startup, middleware,
+# router wiring). Business logic tetap di service layer agar mudah diuji.
 
 import logging
 from contextlib import asynccontextmanager
@@ -17,7 +15,7 @@ from app.dependencies import init_services
 from app.routers import health, ask
 from app.routers.ask import limiter
 
-# setup logging supaya output di terminal rapi dan mudah dibaca
+# WHY: Format log konsisten memudahkan tracing antar layer di runtime.
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s │ %(levelname)-8s │ %(name)s │ %(message)s",
@@ -36,6 +34,7 @@ async def lifespan(application: FastAPI):
     logger.info("STARTING %s v%s", settings.app_title, settings.app_version)
     logger.info("=" * 60)
 
+    logger.info("Service initialization mode: eager on startup.")
     init_services(settings)
 
     logger.info("Auth enabled: %s", settings.auth_enabled)
@@ -44,16 +43,16 @@ async def lifespan(application: FastAPI):
     logger.info("Application ready to serve requests.")
     logger.info("=" * 60)
 
-    yield  # aplikasi berjalan di sini
+    # FastAPI melayani request selama context ini aktif.
+    yield
 
     logger.info("Shutting down application.")
 
 
-# baca settings dan buat instance aplikasi
+# Settings dibaca sekali via cache pydantic-settings.
 settings = get_settings()
 
-# rate limiter: pakai instance tunggal dari modul ask supaya
-# state tracking request tidak terpecah di dua objek berbeda.
+# WARNING: Limiter harus singleton (shared dengan router) agar state quota konsisten.
 
 app = FastAPI(
     title=settings.app_title,
@@ -64,11 +63,11 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# pasang rate limiter ke state aplikasi
+# Register limiter + handler global 429.
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# pasang cors supaya frontend bisa akses api dari domain berbeda
+# WHY: Frontend mobile/web berjalan di origin berbeda saat development.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -80,8 +79,10 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """Tangkap semua error yang tidak tertangani supaya user tetap
-    dapat response json yang rapi, bukan html error bawaan."""
+    """Fallback handler untuk exception tak tertangani.
+
+    WHY: Menjaga kontrak response JSON agar klien tidak menerima HTML error page.
+    """
     logger.error("Unhandled Exception on %s %s: %s", request.method, request.url.path, str(exc))
     return JSONResponse(
         status_code=500,
@@ -89,6 +90,6 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-# daftarkan semua router ke aplikasi
+# Router registration dipisah agar mudah menambah modul endpoint baru.
 app.include_router(health.router)
 app.include_router(ask.router)

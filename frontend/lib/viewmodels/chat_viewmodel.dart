@@ -4,9 +4,9 @@ import '../models/message_model.dart';
 import '../services/nlp_service.dart';
 import '../services/firestore_service.dart';
 
-// viewmodel utama untuk fitur chat.
-// mengelola multi-sesi, pengiriman pesan, loading state,
-// error handling, dan penyimpanan ke firestore.
+// WHY: Satu source-of-truth state chat agar View tetap deklaratif.
+// ViewModel ini mengorkestrasi multi-sesi, kirim pesan, cancellation,
+// serta sinkronisasi Firestore tanpa membebani layer widget.
 class ChatViewModel extends ChangeNotifier {
   final TextEditingController textController = TextEditingController();
   final ScrollController scrollController = ScrollController();
@@ -17,16 +17,17 @@ class ChatViewModel extends ChangeNotifier {
   String? activeSessionId;
   bool isLoading = false;
 
-  // pesan error terakhir, ditampilkan sebagai snackbar oleh ui lalu di-clear
+  // WHY: UI membaca `lastError` sekali lalu memanggil `clearError()`.
   String? lastError;
 
-  // flag kalau error terakhir butuh login ulang
+  // WHY: 401 perlu CTA khusus "Login Ulang", bukan snackbar generik.
   bool requiresReLogin = false;
 
-  // flag mode edit, true saat pengguna mengedit prompt lama
+  // WHY: Menyamakan UX dengan ChatGPT/Gemini untuk edit prompt terakhir.
   bool isEditingMessage = false;
 
-  // http client aktif untuk membatalkan request yang sedang berjalan
+  // WARNING: Hanya satu request aktif per ViewModel; membuat request paralel
+  // akan menimpa referensi client ini dan mempersulit stop/cancel.
   http.Client? _activeClient;
 
   String? _currentUid;
@@ -44,13 +45,14 @@ class ChatViewModel extends ChangeNotifier {
     createNewSession();
   }
 
-  // reset error state setelah ditampilkan oleh ui
+  // WHY: Mencegah snackbar duplikat saat widget rebuild.
   void clearError() {
     lastError = null;
     requiresReLogin = false;
   }
 
-  // dipanggil setelah login berhasil, muat sesi obrolan dari firestore
+  // WHY: Firestore adalah source persistence lintas device/login.
+  // Jika user belum punya sesi, pertahankan sesi lokal awal sebagai seed.
   Future<void> loadUserSessions(String uid) async {
     _currentUid = uid;
     try {
@@ -120,15 +122,14 @@ class ChatViewModel extends ChangeNotifier {
     createNewSession();
   }
 
-  // jumlah pesan riwayat yang dikirim ke backend (5 giliran = 10 pesan)
+  // WHY: Batasi history untuk menekan token dan latensi request backend.
   static const int _maxHistoryMessages = 10;
 
-  // index pesan yang sedang diedit, untuk auto-send setelah edit
+  // WHY: Menandai titik truncation saat user men-submit hasil edit.
   int? _editingAtIndex;
 
-  // edit prompt pengguna di posisi tertentu (seperti Gemini/ChatGPT).
-  // hapus pesan dari posisi itu sampai akhir, masukkan teks ke input.
-  // saat user menekan kirim, pesan langsung terkirim dari posisi itu.
+  // WHY: Model edit "lazy delete" menjaga data aman saat user batal edit.
+  // Pesan lama baru dipangkas ketika user benar-benar mengirim ulang.
   void editUserMessage(int messageIndex) {
     if (activeSessionId == null || isLoading) return;
     final sessionIndex = sessions.indexWhere((s) => s.id == activeSessionId);
@@ -140,12 +141,10 @@ class ChatViewModel extends ChangeNotifier {
 
     final editText = messages[messageIndex].text;
 
-    // simpan index pesan yang diedit — pesan BELUM dihapus sampai user
-    // benar-benar menekan kirim (seperti ChatGPT/Gemini mobile).
-    // jika user membatalkan edit, pesan asli tetap utuh.
+    // WHY: Menunda penghapusan mencegah kehilangan konteks saat cancel.
     _editingAtIndex = messageIndex;
 
-    // masukkan teks ke input field
+    // WHY: Cursor dipindah ke akhir agar siap lanjut mengetik.
     textController.text = editText;
     textController.selection = TextSelection.fromPosition(
       TextPosition(offset: editText.length),
@@ -155,8 +154,8 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // regenerate: hapus jawaban AI terakhir lalu minta ulang.
-  // mirip tombol "Regenerate" di ChatGPT/Gemini.
+  // WHY: Regenerate mempertahankan prompt user terakhir untuk variasi jawaban
+  // tanpa menambah duplikasi pesan user di timeline.
   void regenerateLastResponse() {
     if (activeSessionId == null || isLoading) return;
     final sessionIndex = sessions.indexWhere((s) => s.id == activeSessionId);
@@ -165,10 +164,9 @@ class ChatViewModel extends ChangeNotifier {
     final messages = sessions[sessionIndex].messages;
     if (messages.isEmpty) return;
 
-    // cari pesan AI terakhir
     if (messages.last.sender != MessageSender.ai) return;
 
-    // cari pesan user sebelum AI terakhir
+    // WHY: Ambil prompt user yang memicu jawaban AI terakhir.
     String? lastUserText;
     for (int i = messages.length - 2; i >= 0; i--) {
       if (messages[i].sender == MessageSender.user) {
@@ -178,17 +176,14 @@ class ChatViewModel extends ChangeNotifier {
     }
     if (lastUserText == null) return;
 
-    // hapus jawaban AI terakhir
     messages.removeLast();
     notifyListeners();
 
-    // kirim ulang pertanyaan yang sama
     textController.text = lastUserText;
     sendMessage(isRegenerate: true);
   }
 
-  // hapus satu pesan tertentu beserta response AI-nya (jika ada).
-  // jika user message dihapus, ai response langsung setelahnya juga dihapus.
+  // WHY: Menjaga konsistensi pasangan user->ai di timeline chat.
   void deleteMessage(int messageIndex) {
     if (activeSessionId == null || isLoading) return;
     final sessionIndex = sessions.indexWhere((s) => s.id == activeSessionId);
@@ -199,7 +194,6 @@ class ChatViewModel extends ChangeNotifier {
 
     final msg = messages[messageIndex];
     if (msg.sender == MessageSender.user) {
-      // hapus user message + ai response setelahnya (jika ada)
       int endIdx = messageIndex + 1;
       if (endIdx < messages.length &&
           messages[endIdx].sender == MessageSender.ai) {
@@ -207,7 +201,6 @@ class ChatViewModel extends ChangeNotifier {
       }
       messages.removeRange(messageIndex, endIdx);
     } else {
-      // hapus hanya pesan AI
       messages.removeAt(messageIndex);
     }
 
@@ -215,16 +208,15 @@ class ChatViewModel extends ChangeNotifier {
     _saveSessionToFirestore(sessions[sessionIndex]);
   }
 
-  // flag untuk konfirmasi hapus sesi, UI harus memanggil confirmDeleteSession
+  // WHY: Delete dialog memakai two-step confirmation untuk cegah salah hapus.
   String? pendingDeleteSessionId;
 
-  // request hapus sesi — set pending ID lalu UI tampilkan dialog
+  // WHY: View bertugas menampilkan dialog, ViewModel simpan intent.
   void requestDeleteSession(String sessionId) {
     pendingDeleteSessionId = sessionId;
     notifyListeners();
   }
 
-  // konfirmasi hapus sesi setelah dialog
   void confirmDeleteSession() {
     if (pendingDeleteSessionId != null) {
       deleteSession(pendingDeleteSessionId!);
@@ -232,13 +224,12 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  // batalkan hapus sesi
   void cancelDeleteSession() {
     pendingDeleteSessionId = null;
     notifyListeners();
   }
 
-  // batalkan mode edit
+  // WHY: Dipanggil saat user pindah sesi atau menutup banner edit.
   void cancelEditMode() {
     isEditingMessage = false;
     _editingAtIndex = null;
@@ -246,13 +237,13 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // hentikan response yang sedang di-generate.
-  // tutup http client aktif sehingga request dibatalkan.
+  // WHY: Meniru UX modern chat AI; user bisa membatalkan generasi panjang.
+  // WARNING: Jangan reuse `_activeClient` setelah `close()`, buat instance baru.
   void stopResponse() {
     if (!isLoading || _activeClient == null) return;
     _activeClient!.close();
     _activeClient = null;
-    // state akan di-update oleh catch block di sendMessage
+    // State final (`isLoading=false`) diselesaikan di `finally` sendMessage.
   }
 
   void sendMessage({bool isRegenerate = false}) async {
@@ -263,9 +254,7 @@ class ChatViewModel extends ChangeNotifier {
     int sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
     if (sessionIndex == -1) return;
 
-    // jika sedang dalam mode edit, hapus pesan dari titik edit ke akhir.
-    // pesan asli baru dibuang di sini (bukan saat editUserMessage dipanggil)
-    // supaya cancel edit tidak menghancurkan pesan.
+    // WHY: Commit perubahan edit hanya saat submit, bukan saat masuk mode edit.
     if (_editingAtIndex != null) {
       final editIdx = _editingAtIndex!;
       final msgs = sessions[sessionIndex].messages;
@@ -274,13 +263,13 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
 
-    // auto-title dari pesan pertama
+    // WHY: Judul sesi diambil dari prompt pertama untuk memudahkan scan drawer.
     if (sessions[sessionIndex].messages.isEmpty) {
       sessions[sessionIndex].title =
           text.length > 25 ? "${text.substring(0, 25)}..." : text;
     }
 
-    // saat regenerate, pesan user sudah ada di list, tidak perlu tambah lagi
+    // WHY: Hindari duplikasi pesan user saat aksi regenerate.
     if (!isRegenerate) {
       sessions[sessionIndex].messages.add(MessageModel(
         id: DateTime.now().toString(),
@@ -299,16 +288,14 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
     _scrollToBottom();
 
-    // buat client baru untuk request ini supaya bisa di-cancel
+    // WHY: Isolasi lifecycle per request agar stop hanya mengenai request aktif.
     _activeClient = http.Client();
 
-    // kumpulkan riwayat percakapan sebelumnya untuk memory buffer.
-    // ambil maksimal _maxHistoryMessages pesan terakhir SEBELUM pesan
-    // yang baru ditambahkan (pesan terakhir di list adalah yang baru).
+    // WHY: History harus mengecualikan prompt yang baru dikirim agar backend
+    // tidak menerima duplikasi konteks pada giliran yang sama.
     List<Map<String, String>>? chatHistory;
     final allMessages = sessions[sessionIndex].messages;
     if (allMessages.length > 1) {
-      // ambil pesan sebelum pesan user yang baru saja ditambahkan
       final historyMessages = allMessages.sublist(
         (allMessages.length - 1 - _maxHistoryMessages).clamp(0, allMessages.length - 1),
         allMessages.length - 1,
@@ -347,7 +334,7 @@ class ChatViewModel extends ChangeNotifier {
       ));
 
     } on NlpCancelledException {
-      // user menekan tombol stop, tidak perlu tampilkan error
+      // WHY: Stop adalah aksi eksplisit user, bukan fault sistem.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
@@ -359,11 +346,11 @@ class ChatViewModel extends ChangeNotifier {
       ));
 
     } on NlpException catch (e) {
-      // error dari nlp service dengan status code spesifik
+      // WHY: Error mapping dari service menjaga pesan konsisten lintas flow.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
-      // kalau 401, tandai untuk login ulang
+      // WHY: UI menampilkan tombol khusus login ulang ketika token invalid.
       if (e.statusCode == 401) {
         requiresReLogin = true;
         lastError = e.message;
@@ -379,7 +366,7 @@ class ChatViewModel extends ChangeNotifier {
       ));
 
     } catch (e) {
-      // fallback untuk error tak terduga
+      // WARNING: Jangan tampilkan exception mentah ke pengguna akhir.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
@@ -407,9 +394,8 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  // penyimpanan firestore
-
-  // simpan satu sesi ke firestore (non-blocking)
+  // WHY: Persistensi dibuat non-blocking agar UI tetap responsif.
+  // TODO: Tambahkan retry queue lokal jika butuh jaminan durability offline.
   void _saveSessionToFirestore(ChatSession session) {
     if (_currentUid == null) return;
     _firestoreService.saveChatSession(_currentUid!, session).catchError((e) {
@@ -417,7 +403,7 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
-  // hapus satu sesi dari firestore (non-blocking)
+  // WHY: Kegagalan hapus tidak boleh membuat app crash; cukup log warning.
   void _deleteSessionFromFirestore(String sessionId) {
     if (_currentUid == null) return;
     _firestoreService.deleteChatSession(_currentUid!, sessionId).catchError((e) {
@@ -439,6 +425,8 @@ class ChatViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _activeClient?.close();
+    _activeClient = null;
     textController.dispose();
     scrollController.dispose();
     super.dispose();

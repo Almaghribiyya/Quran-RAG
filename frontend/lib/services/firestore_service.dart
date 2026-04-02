@@ -5,19 +5,24 @@ import '../models/message_model.dart';
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  // simpan atau update profil pengguna di koleksi 'users'.
-  // dipanggil setelah login atau register berhasil.
+  // WHY: Profil dipisah dari sesi chat agar query metadata user tetap ringan.
   Future<void> saveUserProfile(User user) async {
     final docRef = _db.collection('users').doc(user.uid);
     final doc = await docRef.get();
 
     if (doc.exists) {
-      // user lama, update lastLogin saja
+      // WHY: Sinkronkan profil terbaru saat login ulang (nama/foto/email/provider).
       await docRef.update({
+        'email': user.email ?? '',
+        'displayName': user.displayName ?? '',
+        'photoURL': user.photoURL ?? '',
+        'provider': user.providerData.isNotEmpty
+            ? user.providerData.first.providerId
+            : 'unknown',
         'lastLogin': FieldValue.serverTimestamp(),
       });
     } else {
-      // user baru, buat profil lengkap
+      // WHY: Simpan snapshot awal provider untuk audit sederhana.
       await docRef.set({
         'uid': user.uid,
         'email': user.email ?? '',
@@ -32,24 +37,23 @@ class FirestoreService {
     }
   }
 
-  // ambil data profil pengguna berdasarkan uid
+  // WHY: Return null jika belum ada dokumen agar caller bisa fallback aman.
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
     final doc = await _db.collection('users').doc(uid).get();
     return doc.exists ? doc.data() : null;
   }
 
-  // penyimpanan sesi obrolan ke firestore
-
-  // referensi sub-koleksi chat_sessions milik user tertentu
+  // WHY: Path helper mencegah typo path koleksi di banyak method.
   CollectionReference<Map<String, dynamic>> _sessionsRef(String uid) =>
       _db.collection('users').doc(uid).collection('chat_sessions');
 
-  // simpan atau update satu sesi obrolan ke firestore
+  // WARNING: Menyimpan `messages` sebagai array dalam satu dokumen sesi.
+  // Pantau limit dokumen Firestore (1MB) bila percakapan sangat panjang.
   Future<void> saveChatSession(String uid, ChatSession session) async {
     await _sessionsRef(uid).doc(session.id).set(session.toJson());
   }
 
-  // muat semua sesi obrolan milik user, urut dari terbaru
+  // WHY: Urut terbaru dulu agar UX drawer langsung menampilkan sesi aktif terkini.
   Future<List<ChatSession>> loadChatSessions(String uid) async {
     final snapshot = await _sessionsRef(uid)
         .orderBy('createdAt', descending: true)
@@ -59,7 +63,7 @@ class FirestoreService {
         .toList();
   }
 
-  // hapus satu sesi obrolan dari firestore
+  // WHY: Delete langsung pada dokumen sesi; tidak menyentuh profil user.
   Future<void> deleteChatSession(String uid, String sessionId) async {
     await _sessionsRef(uid).doc(sessionId).delete();
   }

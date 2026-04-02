@@ -22,12 +22,24 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
   void initState() {
     super.initState();
     _focusNode = FocusNode();
+  }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _vm = context.read<ChatViewModel>();
-      _vm!.textController.addListener(_onTextChanged);
-      _hasText = _vm!.textController.text.trim().isNotEmpty;
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextVm = context.read<ChatViewModel>();
+    if (identical(_vm, nextVm)) return;
+
+    _vm?.textController.removeListener(_onTextChanged);
+    _vm = nextVm;
+    _vm!.textController.addListener(_onTextChanged);
+
+    final nextHasText = _vm!.textController.text.trim().isNotEmpty;
+    if (_hasText != nextHasText && mounted) {
+      setState(() => _hasText = nextHasText);
+    } else {
+      _hasText = nextHasText;
+    }
   }
 
   void _onTextChanged() {

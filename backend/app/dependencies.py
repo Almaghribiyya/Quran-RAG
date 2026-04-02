@@ -1,7 +1,5 @@
-# modul ini mengatur dependency injection untuk fastapi.
-# semua service berat seperti embedding model, koneksi llm, dan qdrant
-# diinisialisasi sekali saat startup lalu di-inject lewat depends().
-# cara ini juga memudahkan testing karena tinggal di-mock.
+# WHY: Dependency container ini memastikan resource berat dibuat sekali saat
+# startup lalu di-inject ke endpoint via `Depends`.
 
 import logging
 from functools import lru_cache
@@ -13,42 +11,51 @@ from app.services.rag_service import RAGService
 
 logger = logging.getLogger(__name__)
 
-# instance singleton, dibuat sekali saat startup dan dipakai terus
+# Singleton service holder untuk lifecycle aplikasi.
 _embedding_service: EmbeddingService | None = None
 _llm_service: LLMService | None = None
 _rag_service: RAGService | None = None
 
 
-def init_services(settings: Settings) -> None:
-    """Inisialisasi semua service berat saat aplikasi pertama kali jalan.
-    Dipanggil dari lifespan event di main.py."""
+def _ensure_services_initialized(settings: Settings | None = None) -> None:
+    """Inisialisasi service berat secara lazy saat pertama kali dibutuhkan."""
     global _embedding_service, _llm_service, _rag_service
 
-    logger.info("Initializing services...")
+    if _rag_service is not None:
+        return
 
-    _embedding_service = EmbeddingService(settings)
-    _llm_service = LLMService(settings)
+    effective_settings = settings or get_settings()
+    logger.info("Lazy-initializing services on first access...")
+
+    _embedding_service = EmbeddingService(effective_settings)
+    _llm_service = LLMService(effective_settings)
     _rag_service = RAGService(
         embedding_service=_embedding_service,
         llm_service=_llm_service,
-        settings=settings,
+        settings=effective_settings,
     )
 
     logger.info("All services initialized successfully.")
 
 
+def init_services(settings: Settings) -> None:
+    """Inisialisasi semua service berat saat aplikasi pertama kali jalan.
+    Dipanggil dari lifespan event di main.py."""
+    _ensure_services_initialized(settings)
+
+
 def get_rag_service() -> RAGService:
-    """Dependency untuk inject rag service ke endpoint yang membutuhkan."""
+    """Dependency provider untuk `RAGService`.
+
+    WHY: Fail-fast jika startup belum menginisialisasi service.
+    """
     if _rag_service is None:
-        raise RuntimeError(
-            "RAGService belum diinisialisasi. "
-            "Pastikan init_services() dipanggil saat startup."
-        )
+        _ensure_services_initialized()
     return _rag_service
 
 
 def get_embedding_service() -> EmbeddingService:
-    """Dependency untuk inject embedding service, dipakai di health check."""
+    """Dependency provider untuk `EmbeddingService` (mis. health check)."""
     if _embedding_service is None:
-        raise RuntimeError("EmbeddingService belum diinisialisasi.")
+        _ensure_services_initialized()
     return _embedding_service

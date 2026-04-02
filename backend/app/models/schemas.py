@@ -1,14 +1,13 @@
-# pydantic schema untuk request dan response rest api.
-# dipisahkan dari business logic supaya file tetap fokus
-# dan dokumentasi openapi otomatis terbentuk dari sini.
+# WHY: Schema layer menjadi kontrak API tunggal untuk validasi boundary
+# dan generasi dokumentasi OpenAPI otomatis.
 
 from pydantic import BaseModel, Field
 
 
-# schema untuk request masuk dari user
+# Request models
 
 class RiwayatItem(BaseModel):
-    """Satu item riwayat percakapan sebelumnya."""
+    """Satu item memori percakapan dari klien."""
 
     peran: str = Field(
         ...,
@@ -23,7 +22,7 @@ class RiwayatItem(BaseModel):
 
 
 class QueryRequest(BaseModel):
-    """Payload pertanyaan yang dikirim user ke endpoint tanya jawab."""
+    """Payload endpoint `/api/ask` dan `/api/ask/stream`."""
 
     pertanyaan: str = Field(
         ...,
@@ -48,10 +47,10 @@ class QueryRequest(BaseModel):
     )
 
 
-# schema untuk response yang dikirim balik ke user
+# Response models
 
 class ReferensiItem(BaseModel):
-    """Satu item referensi ayat yang ditemukan dari vector search."""
+    """Satu referensi ayat hasil retrieval vektor."""
 
     skor_kemiripan: float = Field(
         ..., description="Skor cosine similarity (0–1, semakin tinggi semakin relevan)."
@@ -66,7 +65,7 @@ class ReferensiItem(BaseModel):
 
 
 class QueryResponse(BaseModel):
-    """Response lengkap dari endpoint tanya jawab berisi jawaban dan referensi."""
+    """Response sukses berisi jawaban LLM + referensi ayat."""
 
     status: str = Field("success", description="Status respons: 'success' atau 'error'.")
     pertanyaan: str = Field(..., description="Echo pertanyaan pengguna.")
@@ -87,7 +86,7 @@ class QueryResponse(BaseModel):
 
 
 class ErrorResponse(BaseModel):
-    """Response standar kalau terjadi error."""
+    """Response standar ketika request gagal."""
 
     status: str = Field("error")
     message: str = Field(..., description="Pesan error yang ramah pengguna.")

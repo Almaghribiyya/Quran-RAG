@@ -154,12 +154,26 @@ void main() {
   // ---------- Network Errors ----------
 
   group('Network Errors', () {
-    test('ClientException throw NlpCancelledException', () async {
+    test('ClientException jaringan throw NlpException', () async {
       when(() => mockClient.post(
             any(),
             headers: any(named: 'headers'),
             body: any(named: 'body'),
           )).thenThrow(http.ClientException('Connection closed'));
+
+      expect(
+        () => service.getAnswerFromVectorDB('Test', client: mockClient),
+        throwsA(isA<NlpException>()
+            .having((e) => e.message, 'message', contains('Tidak dapat terhubung'))),
+      );
+    });
+
+    test('ClientException client closed throw NlpCancelledException', () async {
+      when(() => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          )).thenThrow(http.ClientException('Client is closed'));
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),

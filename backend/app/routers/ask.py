@@ -1,5 +1,5 @@
-# router untuk endpoint utama tanya jawab al-quran.
-# mendukung dua mode: /api/ask (langsung) dan /api/ask/stream (SSE).
+# WHY: Router ini menjadi transport layer endpoint Q&A (JSON + SSE),
+# sementara retrieval/generation tetap dipusatkan di `RAGService`.
 
 import json
 import logging
@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["Q&A Al-Qur'an"])
 
-# instance rate limiter singleton — dipakai juga oleh main.py
-# untuk exception handler. satu instance supaya state tidak terpecah.
+# WARNING: Limiter wajib singleton dan dibagi dengan `main.py` agar quota IP
+# tidak terpecah antar instance.
 limiter = Limiter(key_func=get_remote_address)
 
 
@@ -43,7 +43,10 @@ async def ask_quran(
     rag_service: RAGService = Depends(get_rag_service),
     settings: Settings = Depends(get_settings),
 ):
-    """Pipeline rag async: retrieval, score gate, generation."""
+    """Endpoint ask sinkron.
+
+    Alur ringkas: retrieval -> score gate -> grounded generation.
+    """
     uid = user.get("uid", "anonymous") if user else "auth-disabled"
     logger.info("Pertanyaan dari user=%s: '%s'", uid, payload.pertanyaan[:80])
 
@@ -75,11 +78,15 @@ async def ask_quran_stream(
     user: dict = Depends(verify_firebase_token),
     rag_service: RAGService = Depends(get_rag_service),
 ):
-    """Pipeline rag dengan SSE streaming untuk jawaban LLM token-by-token."""
+    """Endpoint ask streaming berbasis SSE.
+
+    Event sequence: referensi -> token* -> done -> complete.
+    """
     uid = user.get("uid", "anonymous") if user else "auth-disabled"
     logger.info("Stream dari user=%s: '%s'", uid, payload.pertanyaan[:80])
 
     async def _event_generator():
+        # WHY: Gunakan generator async agar token dapat dikirim bertahap.
         async for event in rag_service.stream_answer(
             pertanyaan=payload.pertanyaan,
             top_k=payload.top_k,
