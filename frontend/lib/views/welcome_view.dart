@@ -10,7 +10,6 @@ import 'widgets/welcome/logo_glow_widget.dart';
 import 'widgets/welcome/title_section.dart';
 import 'widgets/welcome/image_grid_decoration.dart';
 import 'widgets/welcome/google_sign_in_button.dart';
-import 'widgets/welcome/email_sign_in_button.dart';
 import 'widgets/welcome/terms_text.dart';
 
 // halaman welcome fullscreen, jadi entry point utama pengganti SplashView
@@ -116,10 +115,6 @@ class _WelcomeViewState extends State<WelcomeView>
     }
   }
 
-  void _handleEmailSignIn() {
-    Navigator.pushNamed(context, '/login');
-  }
-
   // tampilan utama
 
   @override
@@ -204,8 +199,6 @@ class _WelcomeViewState extends State<WelcomeView>
     return Column(
       children: [
         GoogleSignInButton(onPressed: _handleGoogleSignIn),
-        const SizedBox(height: 12),
-        EmailSignInButton(onPressed: _handleEmailSignIn),
       ],
     );
   }

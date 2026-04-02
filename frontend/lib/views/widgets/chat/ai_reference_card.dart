@@ -93,7 +93,7 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                   Expanded(
                     child: Text(
                       label,
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.roboto(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.primary,
@@ -166,7 +166,7 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                       if (ref.transliteration.isNotEmpty) ...[
                         Text(
                           ref.transliteration,
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.roboto(
                             fontSize: 14,
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w500,
@@ -181,7 +181,7 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                       // ── terjemahan ─────────────────────────────
                       Text(
                         '"${ref.translation}"',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.roboto(
                           fontSize: 14,
                           fontStyle: FontStyle.italic,
                           height: 1.6,

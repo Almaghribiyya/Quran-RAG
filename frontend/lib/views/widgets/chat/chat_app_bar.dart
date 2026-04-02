@@ -56,7 +56,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                   child: Text(
                     'Qur\'an RAG',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.roboto(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.25,

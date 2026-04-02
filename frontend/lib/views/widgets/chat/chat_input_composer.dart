@@ -115,7 +115,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                           Expanded(
                             child: Text(
                               'Mengedit pesan',
-                              style: GoogleFonts.inter(
+                              style: GoogleFonts.roboto(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
                                 color: AppColors.primary,
@@ -172,14 +172,14 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                             focusNode: _focusNode,
                             maxLines: null,
                             textInputAction: TextInputAction.newline,
-                            style: GoogleFonts.inter(
+                            style: GoogleFonts.roboto(
                               fontSize: 16,
                               color: isDark ? Colors.white : AppColors.textDark,
                               height: 1.4,
                             ),
                             decoration: InputDecoration(
                               hintText: "Tanya Qur'an RAG",
-                              hintStyle: GoogleFonts.inter(
+                              hintStyle: GoogleFonts.roboto(
                                 fontSize: 16,
                                 color: isDark
                                     ? AppColors.gray500
@@ -220,7 +220,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                   child: Text(
                     'Jawaban dihasilkan dari dataset Al-Qur\'an LPMQ Kemenag.',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.roboto(
                       fontSize: 10,
                       fontWeight: FontWeight.w500,
                       color: isDark ? AppColors.gray500 : AppColors.gray400,

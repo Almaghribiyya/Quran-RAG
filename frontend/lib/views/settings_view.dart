@@ -34,28 +34,6 @@ class SettingsView extends StatelessWidget {
                   // profil
                   _ProfileSection(user: user, isDark: isDark),
 
-                  // daftar pengaturan
-                  Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: _SettingsGroup(
-                      isDark: isDark,
-                      children: [
-                        _SettingsTile(
-                          icon: Icons.palette_outlined,
-                          iconBgColor: isDark
-                            ? AppColors.primary.withValues(alpha: 0.15)
-                            : AppColors.primary.withValues(alpha: 0.10),
-                          iconColor: AppColors.primary,
-                          title: 'Tema Aplikasi',
-                          subtitle: isDark ? 'Gelap' : 'Terang',
-                          isDark: isDark,
-                          onTap: () => _showThemeSheet(context, isDark),
-                        ),
-                      ],
-                    ),
-                  ),
-
                   // tombol keluar
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
@@ -70,7 +48,7 @@ class SettingsView extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 16, bottom: 32),
                     child: Text(
                       "Qur'an RAG v1.0.0",
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.roboto(
                         fontSize: 12,
                         color: isDark ? AppColors.slate700 : AppColors.slate400,
                       ),
@@ -86,71 +64,6 @@ class SettingsView extends StatelessWidget {
   }
 
   // aksi
-
-  void _showThemeSheet(BuildContext context, bool isDark) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor:
-          isDark ? AppColors.surfaceDark : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // garis handle
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.slate700 : AppColors.slate300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Tema Aplikasi',
-                  style: GoogleFonts.inter(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : AppColors.slate900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Fitur tema akan dikembangkan lebih lanjut.',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: isDark ? AppColors.slate400 : AppColors.slate500,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _ThemeOption(
-                  icon: Icons.dark_mode,
-                  label: 'Gelap',
-                  isSelected: isDark,
-                  isDark: isDark,
-                ),
-                _ThemeOption(
-                  icon: Icons.light_mode,
-                  label: 'Terang',
-                  isSelected: !isDark,
-                  isDark: isDark,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   void _handleLogout(BuildContext context) async {
     final navigator = Navigator.of(context);
@@ -205,7 +118,7 @@ class _SettingsHeader extends StatelessWidget {
                 child: Text(
                   'Pengaturan',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                     color: isDark ? Colors.white : AppColors.slate900,
@@ -272,7 +185,7 @@ class _ProfileSection extends StatelessWidget {
           // nama
           Text(
             displayName,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: isDark ? Colors.white : AppColors.slate900,
@@ -282,7 +195,7 @@ class _ProfileSection extends StatelessWidget {
           // email
           Text(
             email,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 14,
               fontWeight: FontWeight.w500,
               color: isDark ? AppColors.slate400 : AppColors.slate500,
@@ -306,7 +219,7 @@ class _ProfileSection extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         initials.isEmpty ? '?' : initials,
-        style: GoogleFonts.inter(
+        style: GoogleFonts.roboto(
           fontSize: 32,
           fontWeight: FontWeight.w700,
           color: AppColors.primary,
@@ -316,144 +229,6 @@ class _ProfileSection extends StatelessWidget {
   }
 }
 
-// grup pengaturan dalam kartu
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({
-    required this.isDark,
-    required this.children,
-  });
-
-  final bool isDark;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.surfaceDark : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark
-              ? AppColors.slate700.withValues(alpha: 0.50)
-              : AppColors.slate200,
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: _interleave(children),
-      ),
-    );
-  }
-
-  List<Widget> _interleave(List<Widget> items) {
-    if (items.length <= 1) return items;
-    final result = <Widget>[];
-    for (var i = 0; i < items.length; i++) {
-      result.add(items[i]);
-      if (i < items.length - 1) {
-        result.add(
-          Padding(
-            padding: const EdgeInsets.only(left: 72),
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: isDark
-                  ? AppColors.slate700.withValues(alpha: 0.50)
-                  : AppColors.slate100,
-            ),
-          ),
-        );
-      }
-    }
-    return result;
-  }
-}
-
-// satu baris item pengaturan
-class _SettingsTile extends StatelessWidget {
-  const _SettingsTile({
-    required this.icon,
-    required this.iconBgColor,
-    required this.iconColor,
-    required this.title,
-    required this.isDark,
-    this.subtitle,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconBgColor;
-  final Color iconColor;
-  final String title;
-  final String? subtitle;
-  final bool isDark;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: iconBgColor,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: iconColor, size: 22),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? AppColors.slate100 : AppColors.slate900,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color:
-                            isDark ? AppColors.slate400 : AppColors.slate500,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: isDark ? AppColors.slate500 : AppColors.slate400,
-              size: 22,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 // tombol logout
 class _LogoutButton extends StatelessWidget {
@@ -479,7 +254,7 @@ class _LogoutButton extends StatelessWidget {
         child: Center(
           child: Text(
             'Keluar',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 16,
               fontWeight: FontWeight.w600,
               color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
@@ -491,54 +266,3 @@ class _LogoutButton extends StatelessWidget {
   }
 }
 
-// opsi tema di bottom sheet
-class _ThemeOption extends StatelessWidget {
-  const _ThemeOption({
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.isDark,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => Navigator.pop(context),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isSelected
-                  ? AppColors.primary
-                  : (isDark ? AppColors.slate400 : AppColors.slate500),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: GoogleFonts.inter(
-                  fontSize: 16,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: isSelected
-                      ? AppColors.primary
-                      : (isDark ? AppColors.slate300 : AppColors.slate700),
-                ),
-              ),
-            ),
-            if (isSelected)
-              const Icon(Icons.check, size: 20, color: AppColors.primary),
-          ],
-        ),
-      ),
-    );
-  }
-}

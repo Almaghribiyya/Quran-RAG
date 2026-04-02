@@ -53,7 +53,7 @@ class _GoogleSignInCtaState extends State<GoogleSignInCta> {
           const SizedBox(width: 12),
           Text(
             widget.label,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: fontSize,
               fontWeight: FontWeight.w700,
               color: textColor,

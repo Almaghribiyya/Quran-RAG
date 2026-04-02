@@ -13,7 +13,7 @@ class TermsText extends StatelessWidget {
       child: Text(
         'Dengan melanjutkan, Anda menyetujui Ketentuan Layanan & Kebijakan Privasi kami.',
         textAlign: TextAlign.center,
-        style: GoogleFonts.inter(
+        style: GoogleFonts.roboto(
           fontSize: 12,
           fontWeight: FontWeight.w400,
           color: AppColors.textMuted,

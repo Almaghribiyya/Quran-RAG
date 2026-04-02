@@ -58,7 +58,7 @@ class AiMessageBubble extends StatelessWidget {
                     children: [
                       Text(
                         'Qur\'an RAG',
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.roboto(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: isDark
@@ -69,7 +69,7 @@ class AiMessageBubble extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         _timeLabel,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.roboto(
                           fontSize: 12,
                           color: isDark ? AppColors.gray400 : AppColors.gray500,
                         ),
@@ -96,44 +96,44 @@ class AiMessageBubble extends StatelessWidget {
                     data: message.text,
                     selectable: true,
                     styleSheet: MarkdownStyleSheet(
-                      p: GoogleFonts.inter(
+                      p: GoogleFonts.roboto(
                         fontSize: 16,
                         fontWeight: FontWeight.w400,
                         height: 1.7,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      strong: GoogleFonts.inter(
+                      strong: GoogleFonts.roboto(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         height: 1.7,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      em: GoogleFonts.inter(
+                      em: GoogleFonts.roboto(
                         fontSize: 16,
                         fontWeight: FontWeight.w400,
                         fontStyle: FontStyle.italic,
                         height: 1.7,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      h1: GoogleFonts.inter(
+                      h1: GoogleFonts.roboto(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
                         height: 1.4,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      h2: GoogleFonts.inter(
+                      h2: GoogleFonts.roboto(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                         height: 1.4,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      h3: GoogleFonts.inter(
+                      h3: GoogleFonts.roboto(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                         height: 1.4,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
                       ),
-                      listBullet: GoogleFonts.inter(
+                      listBullet: GoogleFonts.roboto(
                         fontSize: 16,
                         height: 1.5,
                         color: isDark ? AppColors.textLight : AppColors.textDark,

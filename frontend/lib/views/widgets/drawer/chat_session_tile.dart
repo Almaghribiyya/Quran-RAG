@@ -67,7 +67,7 @@ class ChatSessionTile extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.roboto(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
                       color: isActive
@@ -160,7 +160,7 @@ class _ChatSessionContextMenu extends StatelessWidget {
                   color: isDark ? AppColors.slate300 : AppColors.slate700),
               const SizedBox(width: 10),
               Text('Ganti Nama',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 14,
                     color: isDark ? AppColors.slate100 : AppColors.slate900,
                   )),
@@ -174,7 +174,7 @@ class _ChatSessionContextMenu extends StatelessWidget {
               const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
               const SizedBox(width: 10),
               Text('Hapus',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 14,
                     color: Colors.redAccent,
                   )),

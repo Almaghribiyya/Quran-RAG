@@ -78,14 +78,22 @@ async def verify_firebase_token(
         _ensure_firebase_initialized(settings)
         from firebase_admin import auth as fb_auth
 
-        decoded_token = fb_auth.verify_id_token(token)
+        decoded_token = fb_auth.verify_id_token(
+            token,
+            clock_skew_seconds=60,
+        )
         logger.info("Token valid untuk user: %s", decoded_token.get("uid", "unknown"))
         return decoded_token
 
     except Exception as e:
         # WHY: Pesan spesifik membantu UX klien (mis. trigger login ulang).
         error_msg = str(e).lower()
-        if "expired" in error_msg:
+        if "used too early" in error_msg or "clock" in error_msg:
+            detail = (
+                "Waktu perangkat/server belum sinkron. "
+                "Silakan aktifkan setelan waktu otomatis lalu coba lagi."
+            )
+        elif "expired" in error_msg:
             detail = "Token telah kedaluwarsa. Silakan login ulang."
         elif "invalid" in error_msg or "decode" in error_msg:
             detail = "Token tidak valid."

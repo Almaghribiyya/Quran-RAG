@@ -261,7 +261,7 @@ class _LoginViewState extends State<LoginView> {
         const SizedBox(height: 24),
         Text(
           "Qur'an RAG",
-          style: GoogleFonts.inter(
+          style: GoogleFonts.roboto(
             fontSize: 30,
             fontWeight: FontWeight.bold,
             color: Colors.white,
@@ -270,7 +270,7 @@ class _LoginViewState extends State<LoginView> {
         const SizedBox(height: 8),
         Text(
           "Sistem Tanya Jawab Al-Qur'an",
-          style: GoogleFonts.inter(color: Colors.grey[400], fontSize: 14),
+          style: GoogleFonts.roboto(color: Colors.grey[400], fontSize: 14),
         ),
       ],
     );
@@ -282,7 +282,7 @@ class _LoginViewState extends State<LoginView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Email", style: GoogleFonts.inter(color: Colors.grey[200], fontSize: 14)),
+        Text("Email", style: GoogleFonts.roboto(color: Colors.grey[200], fontSize: 14)),
         const SizedBox(height: 8),
         TextField(
           controller: _emailController,
@@ -331,7 +331,7 @@ class _LoginViewState extends State<LoginView> {
             ),
             child: Text(
               "Lanjutkan",
-              style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              style: GoogleFonts.roboto(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
         ),
@@ -366,7 +366,7 @@ class _LoginViewState extends State<LoginView> {
                 Expanded(
                   child: Text(
                     _emailController.text.trim(),
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
+                    style: GoogleFonts.roboto(color: Colors.white, fontSize: 14),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -376,7 +376,7 @@ class _LoginViewState extends State<LoginView> {
           ),
         ),
         const SizedBox(height: 20),
-        Text("Password", style: GoogleFonts.inter(color: Colors.grey[200], fontSize: 14)),
+        Text("Password", style: GoogleFonts.roboto(color: Colors.grey[200], fontSize: 14)),
         const SizedBox(height: 8),
         TextField(
           controller: _passwordController,
@@ -408,7 +408,7 @@ class _LoginViewState extends State<LoginView> {
         const SizedBox(height: 8),
         Text(
           'Jika belum memiliki akun, akun baru akan dibuat otomatis.',
-          style: GoogleFonts.inter(color: Colors.grey[500], fontSize: 12),
+          style: GoogleFonts.roboto(color: Colors.grey[500], fontSize: 12),
         ),
         const SizedBox(height: 24),
         SizedBox(
@@ -429,7 +429,7 @@ class _LoginViewState extends State<LoginView> {
                   )
                 : Text(
                     "Masuk / Daftar",
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: GoogleFonts.roboto(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
           ),
         ),

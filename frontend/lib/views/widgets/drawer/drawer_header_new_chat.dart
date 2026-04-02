@@ -55,7 +55,7 @@ class _DrawerHeaderNewChatState extends State<DrawerHeaderNewChat> {
                 const SizedBox(width: 8),
                 Text(
                   'Obrolan Baru',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.3,

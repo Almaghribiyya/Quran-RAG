@@ -1,20 +1,75 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'config/app_theme.dart';
 import 'viewmodels/chat_viewmodel.dart';
-import 'views/auth_state_gate.dart';
+import 'views/welcome_view.dart';
 import 'views/login_view.dart';
 import 'views/chat_view.dart';
 import 'views/settings_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  runApp(const MyApp());
+
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: AppColors.backgroundDark,
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline,
+                    color: Colors.redAccent, size: 44),
+                const SizedBox(height: 12),
+                const Text(
+                  'Terjadi error tampilan aplikasi.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  details.exceptionAsString(),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+
+  await runZonedGuarded(() async {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      Zone.current.handleUncaughtError(
+        details.exception,
+        details.stack ?? StackTrace.current,
+      );
+    };
+
+    runApp(const MyApp());
+  }, (error, stackTrace) {
+    debugPrint('UNCAUGHT_APP_ERROR: $error');
+    debugPrint(stackTrace.toString());
+  });
 }
 
 class MyApp extends StatelessWidget {
@@ -27,12 +82,10 @@ class MyApp extends StatelessWidget {
       child: MaterialApp(
         title: "Qur'an RAG",
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.dark,
+        theme: AppTheme.app,
         initialRoute: '/',
         routes: {
-          '/': (context) => const AuthStateGate(),
+          '/': (context) => const WelcomeView(),
           '/login': (context) => const LoginView(),
           '/chat': (context) => const ChatView(),
           '/settings': (context) => const SettingsView(),

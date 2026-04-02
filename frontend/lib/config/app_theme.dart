@@ -6,58 +6,61 @@ import 'package:google_fonts/google_fonts.dart';
 /// - Emerald Green: aksen & bubble user
 /// - Sage Green: bubble AI & elemen sekunder
 abstract final class AppColors {
-  // ─── Emerald Green (aksen utama) ──────────────────────────────
-  static const Color primary = Color(0xFF10B981);         // emerald-500
-  static const Color primaryLight = Color(0xFF34D399);    // emerald-400
-  static const Color primaryDark = Color(0xFF059669);     // emerald-600
+  // ─── Emerald palette (maksimal 3 warna inti) ────────────────
+  static const Color emeraldBg = Color(0xFF052E2B);
+  static const Color emeraldSurface = Color(0xFF0B4F47);
+  static const Color emeraldAccent = Color(0xFF10B981);
 
-  // ─── Charcoal (background utama) ─────────────────────────────
-  static const Color backgroundLight = Color(0xFFF6F8F7);
-  static const Color backgroundDark = Color(0xFF1A1A2E);  // charcoal deep
-  static const Color surfaceDark = Color(0xFF16213E);      // charcoal surface
+  // Alias token utama
+  static const Color primary = emeraldAccent;
+  static const Color primaryLight = emeraldAccent;
+  static const Color primaryDark = emeraldAccent;
+
+  static const Color backgroundLight = emeraldBg;
+  static const Color backgroundDark = emeraldBg;
+  static const Color surfaceDark = emeraldSurface;
 
   // ─── Text ─────────────────────────────────────────────────────
-  static const Color textDark = Color(0xFF0F172A);
-  static const Color textLight = Color(0xFFF1F5F9);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color textMutedDark = Color(0xFF94A3B8);
+  static const Color textDark = Color(0xFFF3FFFA);
+  static const Color textLight = Color(0xFFF3FFFA);
+  static const Color textMuted = Color(0xFFB9DDD3);
+  static const Color textMutedDark = Color(0xFFB9DDD3);
 
   // ─── Border ───────────────────────────────────────────────────
-  static const Color borderDark = Color(0xFF334155);
-  static const Color borderLight = Color(0xFFCBD5E1);
+  static const Color borderDark = emeraldSurface;
+  static const Color borderLight = emeraldSurface;
 
   // ─── Chat-specific ────────────────────────────────────────────
-  static const Color chatBg = Color(0xFF1A1A2E);           // charcoal
-  static const Color bubbleAi = Color(0xFF2D4A3E);         // sage green gelap
-  static const Color bubbleUser = Color(0xFF065F46);       // emerald-800
-  static const Color inputSurface = Color(0xFF1E2D4A);
-  static const Color gray200 = Color(0xFFE5E7EB);
-  static const Color gray400 = Color(0xFF9CA3AF);
-  static const Color gray500 = Color(0xFF6B7280);
-  static const Color gray600 = Color(0xFF4B5563);
-  static const Color gray700 = Color(0xFF374151);
-  static const Color gray800 = Color(0xFF1F2937);
+  static const Color chatBg = emeraldBg;
+  static const Color bubbleAi = emeraldSurface;
+  static const Color bubbleUser = emeraldAccent;
+  static const Color inputSurface = emeraldSurface;
+  static const Color gray200 = Color(0xFFE8F7F2);
+  static const Color gray400 = Color(0xFFB9DDD3);
+  static const Color gray500 = Color(0xFF8FC5B5);
+  static const Color gray600 = emeraldSurface;
+  static const Color gray700 = emeraldSurface;
+  static const Color gray800 = emeraldBg;
 
   // ─── Sage Green (secondaries) ─────────────────────────────────
-  static const Color sageLight = Color(0xFF87AE9E);
-  static const Color sageMuted = Color(0xFF5C8A75);
+  static const Color sageLight = emeraldAccent;
+  static const Color sageMuted = emeraldSurface;
 
   // ─── Drawer ───────────────────────────────────────────────────
-  static const Color drawerSurface = Color(0xFF16213E);
-  static const Color slate100 = Color(0xFFF1F5F9);
-  static const Color slate200 = Color(0xFFE2E8F0);
-  static const Color slate300 = Color(0xFFCBD5E1);
-  static const Color slate400 = Color(0xFF94A3B8);
-  static const Color slate500 = Color(0xFF64748B);
-  static const Color slate700 = Color(0xFF334155);
-  static const Color slate900 = Color(0xFF0F172A);
-  static const Color scrollThumb = Color(0xFF2D4A3E);
+  static const Color drawerSurface = emeraldSurface;
+  static const Color slate100 = Color(0xFFE8F7F2);
+  static const Color slate200 = Color(0xFFD5EEE6);
+  static const Color slate300 = Color(0xFFB9DDD3);
+  static const Color slate400 = Color(0xFF8FC5B5);
+  static const Color slate500 = Color(0xFF7CB9A8);
+  static const Color slate700 = emeraldSurface;
+  static const Color slate900 = emeraldBg;
+  static const Color scrollThumb = emeraldAccent;
 }
 
-// konfigurasi tema aplikasi untuk mode terang dan gelap
+// konfigurasi tema aplikasi tunggal (sesuai desain hijau-charcoal)
 abstract final class AppTheme {
-  // tema gelap
-  static ThemeData get dark {
+  static ThemeData get app {
     final base = ThemeData.dark(useMaterial3: true);
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.backgroundDark,
@@ -65,19 +68,19 @@ abstract final class AppTheme {
         primary: AppColors.primary,
         secondary: AppColors.primaryLight,
         surface: AppColors.surfaceDark,
-        onPrimary: AppColors.backgroundDark,
+        onPrimary: Colors.white,
         onSurface: AppColors.textLight,
       ),
       textTheme: _buildTextTheme(base.textTheme, Colors.white),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.backgroundDark,
+          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
           minimumSize: const Size(double.infinity, 56),
-          textStyle: GoogleFonts.inter(
+          textStyle: GoogleFonts.roboto(
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -91,7 +94,7 @@ abstract final class AppTheme {
             borderRadius: BorderRadius.circular(12),
           ),
           minimumSize: const Size(double.infinity, 56),
-          textStyle: GoogleFonts.inter(
+          textStyle: GoogleFonts.roboto(
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -102,7 +105,7 @@ abstract final class AppTheme {
         elevation: 0,
         centerTitle: true,
         iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: GoogleFonts.roboto(
           color: Colors.white,
           fontSize: 18,
           fontWeight: FontWeight.bold,
@@ -111,92 +114,41 @@ abstract final class AppTheme {
     );
   }
 
-  // tema terang
-  static ThemeData get light {
-    final base = ThemeData.light(useMaterial3: true);
-    return base.copyWith(
-      scaffoldBackgroundColor: AppColors.backgroundLight,
-      colorScheme: ColorScheme.light(
-        primary: AppColors.primary,
-        secondary: AppColors.primaryLight,
-        surface: Colors.white,
-        onPrimary: Colors.white,
-        onSurface: AppColors.textDark,
-      ),
-      textTheme: _buildTextTheme(base.textTheme, AppColors.textDark),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          minimumSize: const Size(double.infinity, 56),
-          textStyle: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textMuted,
-          side: const BorderSide(color: AppColors.borderLight),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          minimumSize: const Size(double.infinity, 56),
-          textStyle: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.backgroundLight,
-        elevation: 0,
-        centerTitle: true,
-        iconTheme: const IconThemeData(color: AppColors.textDark),
-        titleTextStyle: GoogleFonts.inter(
-          color: AppColors.textDark,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
+  // Alias kompatibilitas agar referensi lama tidak rusak.
+  static ThemeData get dark => app;
+  static ThemeData get light => app;
 
   // text theme yang dipakai bersama oleh kedua mode tema
   static TextTheme _buildTextTheme(TextTheme base, Color defaultColor) {
-    return GoogleFonts.interTextTheme(base).copyWith(
-      displayLarge: GoogleFonts.inter(
+    return GoogleFonts.robotoTextTheme(base).copyWith(
+      displayLarge: GoogleFonts.roboto(
         fontSize: 36,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.5,
         color: defaultColor,
       ),
-      headlineMedium: GoogleFonts.inter(
+      headlineMedium: GoogleFonts.roboto(
         fontSize: 28,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.25,
         color: defaultColor,
       ),
-      titleLarge: GoogleFonts.inter(
+      titleLarge: GoogleFonts.roboto(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         color: defaultColor,
       ),
-      bodyLarge: GoogleFonts.inter(
+      bodyLarge: GoogleFonts.roboto(
         fontSize: 18,
         fontWeight: FontWeight.w500,
         color: defaultColor,
       ),
-      bodyMedium: GoogleFonts.inter(
+      bodyMedium: GoogleFonts.roboto(
         fontSize: 16,
         fontWeight: FontWeight.w400,
         color: defaultColor,
       ),
-      bodySmall: GoogleFonts.inter(
+      bodySmall: GoogleFonts.roboto(
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: defaultColor,

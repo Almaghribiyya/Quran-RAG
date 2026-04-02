@@ -1,11 +1,15 @@
 // WHY: Satu sumber konfigurasi endpoint agar perpindahan dev/staging/prod
-// tidak tersebar di banyak service.
 // WARNING: Pastikan build release tidak memakai host lokal.
 library;
 
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 abstract final class ApiConfig {
+  // WHY: Override universal (dev/release) agar tidak perlu edit source saat ganti jaringan.
+  // Contoh: --dart-define=API_BASE_URL=http://192.168.43.120:8000
+  static const String _baseUrlFromEnv =
+      String.fromEnvironment('API_BASE_URL', defaultValue: '');
+
   // WHY: Mode produksi dapat diaktifkan saat build tanpa edit source code.
   // Contoh: flutter build apk --release --dart-define=PRODUCTION_MODE=true
   static const bool isProduction =
@@ -26,14 +30,13 @@ abstract final class ApiConfig {
   // IP LAN host backend 
   static const String _mobileDevUrl = 'http://192.168.0.101:8000';
 
-  // WHY: URL  produksi/demo.
+  // WHY: URL produksi/demo fallback bila env belum diset.
   static const String _productionUrl = 'http://192.168.0.101:8000';
 
   // WHY: Mendukung override saat build tanpa mengubah source code.
   // Contoh: flutter build apk --release --dart-define=API_BASE_URL=https://api.domain.com
   static String get productionUrl {
-    const fromEnv = String.fromEnvironment('API_BASE_URL', defaultValue: '');
-    final trimmed = fromEnv.trim();
+    final trimmed = _baseUrlFromEnv.trim();
     return trimmed.isNotEmpty ? trimmed : _productionUrl;
   }
 
@@ -42,22 +45,22 @@ abstract final class ApiConfig {
 
   // WHY: Web emulator tidak bisa akses host LAN yang sama dengan device native.
   static String get baseUrl {
+    final envUrl = _baseUrlFromEnv.trim();
+    if (envUrl.isNotEmpty) {
+      return envUrl;
+    }
+
     if (isProduction) {
       if (!hasValidProductionUrl) {
-        throw StateError(
-          'Production URL belum valid. Set API_BASE_URL via --dart-define '
-          'atau ubah _productionUrl dari placeholder.',
-        );
+        return _productionUrl;
       }
       return productionUrl;
     }
 
-    // WARNING: Build release seharusnya tidak mengarah ke dev URL.
+    // WARNING: Jika release tanpa override env, app akan memakai dev URL fallback.
+    // Pastikan API_BASE_URL diset saat distribusi ke pengguna.
     if (kReleaseMode && !isProduction) {
-      throw StateError(
-        'Build release terdeteksi saat isProduction=false. '
-        'Set isProduction=true untuk rilis produksi.',
-      );
+      return _mobileDevUrl;
     }
     return kIsWeb ? _webDevUrl : _mobileDevUrl;
   }

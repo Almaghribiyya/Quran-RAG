@@ -79,7 +79,7 @@ class ChatSessionGroupedList extends StatelessWidget {
           child: Text(
             'Belum ada percakapan.\nKetuk "Obrolan Baru" untuk memulai.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 14,
               color: isDark ? AppColors.slate500 : AppColors.slate400,
               height: 1.5,
@@ -128,7 +128,7 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Text(
         label.toUpperCase(),
-        style: GoogleFonts.inter(
+        style: GoogleFonts.roboto(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           letterSpacing: 1.0,

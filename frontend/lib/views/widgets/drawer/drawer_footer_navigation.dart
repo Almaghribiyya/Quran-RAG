@@ -72,7 +72,7 @@ class _FooterButton extends StatelessWidget {
               const SizedBox(width: 12),
               Text(
                 label,
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: isDark ? AppColors.slate300 : AppColors.slate700,

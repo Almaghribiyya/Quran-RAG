@@ -20,7 +20,7 @@ class TitleSection extends StatelessWidget {
               children: [
                 TextSpan(
                   text: 'Selamat Datang di\n',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 36,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.5,
@@ -35,7 +35,7 @@ class TitleSection extends StatelessWidget {
                     ).createShader(bounds),
                     child: Text(
                       'Qur\'an RAG',
-                      style: GoogleFonts.inter(
+                      style: GoogleFonts.roboto(
                         fontSize: 36,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.5,
@@ -56,7 +56,7 @@ class TitleSection extends StatelessWidget {
             child: Text(
               'Teman bertanya Al-Qur\'an',
               textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
+              style: GoogleFonts.roboto(
                 fontSize: 18,
                 fontWeight: FontWeight.w500,
                 height: 1.5,

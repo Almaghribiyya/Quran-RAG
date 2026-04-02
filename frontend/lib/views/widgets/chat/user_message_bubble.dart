@@ -79,7 +79,7 @@ class UserMessageBubble extends StatelessWidget {
                   ),
                   child: SelectableText(
                     text,
-                    style: GoogleFonts.inter(
+                    style: GoogleFonts.roboto(
                       fontSize: 16,
                       fontWeight: FontWeight.w400,
                       height: 1.5,
@@ -96,7 +96,7 @@ class UserMessageBubble extends StatelessWidget {
                     children: [
                       Text(
                         _timeLabel,
-                        style: GoogleFonts.inter(
+                        style: GoogleFonts.roboto(
                           fontSize: 12,
                           color:
                               isDark ? AppColors.gray400 : AppColors.gray500,

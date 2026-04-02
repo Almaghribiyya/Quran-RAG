@@ -134,8 +134,16 @@ class NlpService {
             'skor_tertinggi': data['skor_tertinggi'] ?? 0.0,
           };
         case 401:
-          throw const NlpException(
-            'Sesi login telah berakhir. Silakan login ulang.',
+          String message = 'Sesi login telah berakhir. Silakan login ulang.';
+          try {
+            final body = json.decode(response.body);
+            final detail = (body['detail'] ?? '').toString().trim();
+            if (detail.isNotEmpty) {
+              message = detail;
+            }
+          } catch (_) {}
+          throw NlpException(
+            message,
             statusCode: 401,
           );
         case 429:

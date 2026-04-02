@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../config/app_theme.dart';
 import '../../models/message_model.dart';
 import '../../viewmodels/chat_viewmodel.dart';
-import '../../services/auth_service.dart';
 import 'drawer/drawer_header_new_chat.dart';
 import 'drawer/chat_session_grouped_list.dart';
 import 'drawer/drawer_footer_navigation.dart';
-import 'drawer/drawer_user_profile.dart';
 
 // drawer navigasi riwayat chat, terintegrasi dengan ChatViewModel via Provider
 class SidebarMenu extends StatefulWidget {
@@ -53,7 +50,6 @@ class _SidebarMenuState extends State<SidebarMenu> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final user = FirebaseAuth.instance.currentUser;
 
     return Drawer(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
@@ -156,26 +152,6 @@ class _SidebarMenuState extends State<SidebarMenu> {
                             _showAboutDialog(context);
                           },
                         ),
-                        // profil pengguna, buka pengaturan kalau ditekan
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.pop(context);
-                            Navigator.pushNamed(context, '/settings');
-                          },
-                          child: DrawerUserProfile(
-                            displayName: user?.displayName,
-                            avatarUrl: user?.photoURL,
-                            isOnline: true,
-                            onLogout: () async {
-                              final navigator = Navigator.of(context);
-                              viewModel.clearAllSessions();
-                              await AuthService().signOut();
-                              if (!mounted) return;
-                              navigator.pushNamedAndRemoveUntil(
-                                  '/', (route) => false);
-                            },
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -194,13 +170,13 @@ class _SidebarMenuState extends State<SidebarMenu> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: TextField(
         controller: _searchController,
-        style: GoogleFonts.inter(
+        style: GoogleFonts.roboto(
           fontSize: 14,
           color: isDark ? Colors.white : AppColors.slate900,
         ),
         decoration: InputDecoration(
           hintText: 'Telusuri percakapan...',
-          hintStyle: GoogleFonts.inter(
+          hintStyle: GoogleFonts.roboto(
             fontSize: 14,
             color: isDark ? AppColors.slate500 : AppColors.slate400,
           ),
@@ -269,7 +245,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               Flexible(
                 child: Text(
                   "Qur'an RAG",
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontWeight: FontWeight.w700,
                     color: isDark ? Colors.white : AppColors.slate900,
                   ),
@@ -285,7 +261,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                 Text(
                   'Sistem Tanya Jawab Al-Qur\'an berbasis AI '
                   '(Didukung oleh teknologi Retrieval-Augmented Generation).',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 14,
                     height: 1.5,
                     color: isDark ? AppColors.slate300 : AppColors.slate700,
@@ -297,7 +273,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                 Text(
                   'Dataset resmi dari Kementerian Agama RI melalui '
                   'Lajnah Pentashihan Mushaf Al-Qur\'an (LPMQ).',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 13,
                     height: 1.5,
                     color: isDark ? AppColors.slate400 : AppColors.slate500,
@@ -331,7 +307,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                       Expanded(
                         child: Text(
                           '6.236 ayat',
-                          style: GoogleFonts.inter(
+                          style: GoogleFonts.roboto(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: AppColors.primary,
@@ -344,7 +320,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                 const SizedBox(height: 16),
                 Text(
                   'Versi 1.0.0',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontSize: 12,
                     color: isDark ? AppColors.slate500 : AppColors.slate400,
                   ),
@@ -357,7 +333,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               onPressed: () => Navigator.pop(ctx),
               child: Text(
                 'Tutup',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
                 ),
@@ -372,7 +348,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
   Widget _aboutSectionTitle(String text, bool isDark) {
     return Text(
       text,
-      style: GoogleFonts.inter(
+      style: GoogleFonts.roboto(
         fontSize: 13,
         fontWeight: FontWeight.w700,
         color: isDark ? Colors.white : AppColors.slate900,
@@ -395,7 +371,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
           Expanded(
             child: Text(
               label,
-              style: GoogleFonts.inter(
+              style: GoogleFonts.roboto(
                 fontSize: 13,
                 color: isDark ? AppColors.slate300 : AppColors.slate700,
               ),
@@ -427,7 +403,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
           ),
           title: Text(
             'Ganti Nama',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : AppColors.slate900,
             ),
@@ -435,12 +411,12 @@ class _SidebarMenuState extends State<SidebarMenu> {
           content: TextField(
             controller: controller,
             autofocus: true,
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               color: isDark ? Colors.white : AppColors.slate900,
             ),
             decoration: InputDecoration(
               hintText: 'Masukkan judul baru',
-              hintStyle: GoogleFonts.inter(
+              hintStyle: GoogleFonts.roboto(
                 color: isDark ? AppColors.slate500 : AppColors.slate400,
               ),
               filled: true,
@@ -462,7 +438,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               onPressed: () => Navigator.pop(ctx),
               child: Text(
                 'Batal',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   color: isDark ? AppColors.slate400 : AppColors.slate500,
                 ),
               ),
@@ -477,7 +453,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               },
               child: Text(
                 'Simpan',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
                 ),
@@ -514,7 +490,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               Flexible(
                 child: Text(
                   'Hapus Percakapan',
-                  style: GoogleFonts.inter(
+                  style: GoogleFonts.roboto(
                     fontWeight: FontWeight.w600,
                     color: isDark ? Colors.white : AppColors.slate900,
                   ),
@@ -524,7 +500,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
           ),
           content: Text(
             'Percakapan ini akan dihapus secara permanen dan tidak bisa dikembalikan. Lanjutkan?',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 14,
               height: 1.5,
               color: isDark ? AppColors.slate300 : AppColors.slate700,
@@ -535,7 +511,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               onPressed: () => Navigator.pop(ctx),
               child: Text(
                 'Batal',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   color: isDark ? AppColors.slate400 : AppColors.slate500,
                 ),
               ),
@@ -547,7 +523,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               },
               child: Text(
                 'Hapus',
-                style: GoogleFonts.inter(
+                style: GoogleFonts.roboto(
                   fontWeight: FontWeight.w600,
                   color: Colors.redAccent,
                 ),

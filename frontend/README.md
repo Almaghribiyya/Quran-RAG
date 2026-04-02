@@ -57,7 +57,7 @@ Catat nilai:
 4. Download ulang `google-services.json`
 5. Ganti file `android/app/google-services.json`
 
-### 5) Build release signed APK
+### 5) Build release signed APK (tanpa hardcode URL)
 
 Run dari folder `frontend`:
 
@@ -66,3 +66,19 @@ flutter build apk --release --dart-define=PRODUCTION_MODE=true --dart-define=API
 ```
 
 Jika `android/key.properties` tersedia, build release otomatis pakai release keystore.
+
+### 6) Build/Run fleksibel untuk pindah Wi-Fi atau hotspot
+
+Tidak perlu edit file source saat IP backend berubah. Cukup ganti nilai `API_BASE_URL` saat run/build:
+
+```powershell
+# contoh run debug
+flutter run --dart-define=API_BASE_URL=http://192.168.43.120:8000
+
+# contoh build release
+flutter build apk --release --dart-define=PRODUCTION_MODE=true --dart-define=API_BASE_URL=http://192.168.43.120:8000
+```
+
+Catatan:
+- `API_BASE_URL` sekarang diprioritaskan untuk semua mode (debug/release).
+- Jika `API_BASE_URL` tidak diisi, aplikasi memakai fallback internal `ApiConfig`.

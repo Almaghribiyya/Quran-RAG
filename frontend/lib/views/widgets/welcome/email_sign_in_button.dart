@@ -33,7 +33,7 @@ class _EmailSignInButtonState extends State<EmailSignInButton> {
           const SizedBox(width: 12),
           Text(
             'Masuk / Daftar',
-            style: GoogleFonts.inter(
+            style: GoogleFonts.roboto(
               fontSize: 16,
               fontWeight: FontWeight.w700,
               color: isDark ? const Color(0xFFE2E8F0) : AppColors.textDark,
