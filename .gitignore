@@ -41,6 +41,6 @@ Thumbs.db
 # Local accidental directory created by Docker bind mount when file is missing
 backend/firebase-credentials.json/
 
-# Dataset JSON (Opsional: Hapus tanda pagar di bawah jika Anda tidak ingin JSON ikut terunggah)
-# quran_hybrid_dataset.json
-# quran_test_dataset.json
+# Dataset JSON 
+quran_hybrid_dataset.json
+quran_test_dataset.json

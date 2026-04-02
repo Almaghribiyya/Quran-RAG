@@ -23,10 +23,10 @@ abstract final class ApiConfig {
   // Endpoint dev untuk Flutter web.
   static const String _webDevUrl = 'http://localhost:8000';
 
-  // WARNING: Wajib sesuaikan IP LAN host backend sebelum demo device fisik.
+  // IP LAN host backend 
   static const String _mobileDevUrl = 'http://192.168.0.101:8000';
 
-  // WHY: URL nyata backend saat ini (server host proyek) untuk mode produksi/demo.
+  // WHY: URL  produksi/demo.
   static const String _productionUrl = 'http://192.168.0.101:8000';
 
   // WHY: Mendukung override saat build tanpa mengubah source code.

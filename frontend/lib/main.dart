@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'config/app_theme.dart';
 import 'viewmodels/chat_viewmodel.dart';
-import 'views/welcome_view.dart';
+import 'views/auth_state_gate.dart';
 import 'views/login_view.dart';
 import 'views/chat_view.dart';
 import 'views/settings_view.dart';
@@ -32,7 +32,7 @@ class MyApp extends StatelessWidget {
         themeMode: ThemeMode.dark,
         initialRoute: '/',
         routes: {
-          '/': (context) => const WelcomeView(),
+          '/': (context) => const AuthStateGate(),
           '/login': (context) => const LoginView(),
           '/chat': (context) => const ChatView(),
           '/settings': (context) => const SettingsView(),

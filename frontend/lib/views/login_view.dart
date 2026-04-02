@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:provider/provider.dart';
 import '../config/app_theme.dart';
 import '../services/auth_service.dart';
+import '../services/auth_flow_service.dart';
 import '../services/firestore_service.dart';
-import '../viewmodels/chat_viewmodel.dart';
 import 'widgets/common/google_sign_in_cta.dart';
 
 class LoginView extends StatefulWidget {
@@ -29,6 +28,7 @@ class _LoginViewState extends State<LoginView> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final AuthService _authService = AuthService();
+  final AuthFlowService _authFlowService = const AuthFlowService();
   final FirestoreService _firestoreService = FirestoreService();
 
   final Color primaryColor = AppColors.primary;
@@ -85,20 +85,6 @@ class _LoginViewState extends State<LoginView> {
       return 'Email atau password salah.';
     }
     return 'Terjadi kesalahan. Silakan coba lagi.';
-  }
-
-  Future<void> _navigateToChatIfAuthenticated() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || !mounted) return;
-
-    try {
-      await context.read<ChatViewModel>().loadUserSessions(user.uid).timeout(
-            _ioTimeout,
-          );
-    } catch (_) {}
-
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/chat', (route) => false);
   }
 
   // validasi email di step 1
@@ -173,16 +159,19 @@ class _LoginViewState extends State<LoginView> {
         }
       }
 
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        try {
-          await _firestoreService.saveUserProfile(user).timeout(_ioTimeout);
-        } catch (_) {}
-      }
-
-      await _navigateToChatIfAuthenticated();
+      if (!mounted) return;
+      await _authFlowService.completePostAuthFlow(
+        context: context,
+        firestoreService: _firestoreService,
+        timeout: _ioTimeout,
+      );
     } finally {
-      await _navigateToChatIfAuthenticated();
+      if (mounted) {
+        await _authFlowService.navigateToChatIfAuthenticated(
+          context: context,
+          timeout: _ioTimeout,
+        );
+      }
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -204,20 +193,23 @@ class _LoginViewState extends State<LoginView> {
         );
         return;
       }
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        try {
-          await _firestoreService.saveUserProfile(user).timeout(_ioTimeout);
-        } catch (_) {}
-      }
-
-      await _navigateToChatIfAuthenticated();
+      if (!mounted) return;
+      await _authFlowService.completePostAuthFlow(
+        context: context,
+        firestoreService: _firestoreService,
+        timeout: _ioTimeout,
+      );
     } catch (e) {
       if (FirebaseAuth.instance.currentUser == null) {
         _showError(_friendlyAuthError(e));
       }
     } finally {
-      await _navigateToChatIfAuthenticated();
+      if (mounted) {
+        await _authFlowService.navigateToChatIfAuthenticated(
+          context: context,
+          timeout: _ioTimeout,
+        );
+      }
       if (mounted) {
         setState(() => _isLoading = false);
       }

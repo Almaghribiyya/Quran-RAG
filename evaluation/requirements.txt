@@ -1,9 +1,5 @@
-# ── Dependensi Evaluasi Sistem Tanya Jawab Al-Qur'an ────────────
-#
-# Diinstal TERPISAH dari backend agar Docker image tetap ringan.
-# Dependensi evaluasi cukup berat (torch, transformers, dll.)
-# dan hanya dibutuhkan saat menjalankan evaluasi untuk BAB 4.
-#
+# Dependensi Evaluasi Sistem Tanya Jawab Al-Qur'an
+
 # Instalasi:
 #   cd evaluation
 #   pip install -r requirements.txt
