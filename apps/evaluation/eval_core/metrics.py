@@ -1,3 +1,10 @@
+"""Perhitungan metrik evaluasi (DeepEval, BERTScore, dan proxy lokal).
+
+Aturan komentar file ini:
+- Prioritaskan kejelasan alur metrik dan fallback saat evaluator eksternal gagal.
+- Jangan ubah rumus/skema output tanpa sinkronisasi `reporting.py`.
+"""
+
 import time
 from typing import Any
 
@@ -114,6 +121,7 @@ def run_deepeval_evaluation(
     model_label: str,
     sleep_seconds: float = 0.0,
 ) -> dict:
+    """Jalankan DeepEval untuk kasus positif dan kumpulkan skor detail."""
     try:
         from deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric
         from deepeval.test_case import LLMTestCase
@@ -216,6 +224,7 @@ def run_deepeval_evaluation(
 
 
 def run_bertscore_evaluation(positive_results: list[dict]) -> dict:
+    """Hitung BERTScore (precision, recall, f1) untuk kasus positif."""
     try:
         from bert_score import score as bert_score_fn
     except ImportError:
@@ -262,6 +271,7 @@ def run_bertscore_evaluation(positive_results: list[dict]) -> dict:
 
 
 def evaluate_negative_rejection(negative_results: list[dict]) -> dict:
+    """Evaluasi akurasi penolakan untuk kasus yang seharusnya ditolak."""
     if not negative_results:
         return {"accuracy": None, "total": 0, "correct": 0, "details": []}
 

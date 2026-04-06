@@ -1,3 +1,10 @@
+"""Konstanta bersama untuk modul evaluasi.
+
+Aturan komentar file ini:
+- Simpan konstanta yang dipakai lintas modul agar tidak duplikatif.
+- Perubahan nilai default harus mempertimbangkan dampak ke stabilitas evaluasi.
+"""
+
 from pathlib import Path
 
 REJECTION_FRAGMENTS = [

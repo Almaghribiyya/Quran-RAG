@@ -1,3 +1,10 @@
+"""Orkestrasi utama eksekusi evaluasi end-to-end.
+
+Aturan komentar file ini:
+- Pertahankan urutan tahap evaluasi agar output tetap konsisten.
+- Hindari perubahan behavior default CLI tanpa pembaruan README.
+"""
+
 import argparse
 import sys
 from pathlib import Path
@@ -25,6 +32,7 @@ from .utils import (
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Bangun parser CLI untuk seluruh opsi evaluasi."""
     parser = argparse.ArgumentParser(
         description="Evaluasi Performa Sistem Tanya Jawab Al-Qur'an (RAG)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -116,6 +124,7 @@ Contoh:
 
 
 def print_header(args: argparse.Namespace) -> None:
+    """Cetak ringkasan konfigurasi eksekusi di awal run."""
     print("=" * 70)
     print("  EVALUASI SISTEM TANYA JAWAB AL-QUR'AN BERBASIS RAG")
     print("=" * 70)
@@ -134,6 +143,7 @@ def print_header(args: argparse.Namespace) -> None:
 
 
 def run_deepeval_with_fallbacks(args: argparse.Namespace, positive: list[dict]) -> dict:
+    """Jalankan DeepEval berurutan dengan fallback model evaluator."""
     model_candidates = parse_model_candidates(
         args.eval_model,
         args.eval_model_fallbacks,
@@ -192,6 +202,7 @@ def run_deepeval_with_fallbacks(args: argparse.Namespace, positive: list[dict]) 
 
 
 def main() -> None:
+    """Entrypoint evaluasi: health check, query, scoring, dan ekspor laporan."""
     parser = build_parser()
     args = parser.parse_args()
 

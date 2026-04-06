@@ -1,3 +1,10 @@
+"""Pelaporan hasil evaluasi ke terminal dan file CSV.
+
+Aturan komentar file ini:
+- Nama kolom output CSV dianggap kontrak pelaporan; ubah dengan hati-hati.
+- Jaga format ringkasan terminal tetap stabil untuk kebutuhan review cepat.
+"""
+
 import csv
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +16,7 @@ def print_summary(
     rejection_results: dict,
     all_results: list[dict],
 ) -> None:
+    """Tampilkan ringkasan metrik dan distribusi hasil ke terminal."""
     try:
         from tabulate import tabulate
     except ImportError:
@@ -149,6 +157,7 @@ def export_results(
     rejection_results: dict,
     output_dir: Path,
 ) -> None:
+    """Ekspor hasil evaluasi lengkap dan ringkasan metrik ke CSV bertimestamp."""
     output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 

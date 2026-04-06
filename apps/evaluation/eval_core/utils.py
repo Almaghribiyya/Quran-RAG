@@ -1,3 +1,10 @@
+"""Utilitas pendukung evaluasi (dataset, env key, dan model DeepEval).
+
+Aturan komentar file ini:
+- Pastikan helper tetap side-effect minimal selain pembacaan env/file yang eksplisit.
+- Perubahan parsing env harus backward compatible dengan format `.env` saat ini.
+"""
+
 import json
 import os
 from pathlib import Path
@@ -16,6 +23,7 @@ def _prepare_deepeval_env() -> None:
 
 
 def load_dataset(path: str) -> list[dict]:
+    """Muat dataset evaluasi dari JSON (list langsung atau key `test_cases`)."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     cases = data.get("test_cases", data)
@@ -24,6 +32,7 @@ def load_dataset(path: str) -> list[dict]:
 
 
 def parse_env_value(raw: str) -> str:
+    """Normalisasi nilai environment dari baris `.env` mentah."""
     value = raw.strip()
     if "#" in value:
         value = value.split("#", 1)[0].strip()
@@ -38,6 +47,7 @@ def parse_env_value(raw: str) -> str:
 
 
 def load_key_from_backend_env(key_name: str) -> str:
+    """Ambil API key dari env aktif atau fallback membaca file backend `.env`."""
     value = os.environ.get(key_name, "").strip()
     if value:
         return value
@@ -58,11 +68,13 @@ def load_key_from_backend_env(key_name: str) -> str:
 
 
 def is_rejection(jawaban: str) -> bool:
+    """Deteksi apakah jawaban termasuk pola penolakan domain."""
     lower = jawaban.lower()
     return any(frag.lower() in lower for frag in REJECTION_FRAGMENTS)
 
 
 def parse_model_candidates(primary_model: str, raw_fallbacks: str) -> list[str]:
+    """Bangun daftar kandidat model evaluator secara berurutan tanpa duplikasi."""
     candidates = [primary_model.strip()]
     if raw_fallbacks.strip():
         candidates.extend([m.strip() for m in raw_fallbacks.split(",") if m.strip()])
@@ -81,6 +93,7 @@ def parse_model_candidates(primary_model: str, raw_fallbacks: str) -> list[str]:
 
 
 def build_deepeval_model(model_name: str) -> tuple[Any | None, str]:
+    """Inisialisasi model evaluator DeepEval berdasarkan provider model."""
     model_lower = model_name.lower()
     _prepare_deepeval_env()
 
@@ -117,6 +130,7 @@ def build_deepeval_model(model_name: str) -> tuple[Any | None, str]:
 
 
 def has_valid_deepeval_scores(result: dict) -> bool:
+    """Validasi minimal bahwa skor DeepEval terisi untuk dua metrik utama."""
     if not result:
         return False
     return bool(result.get("faithfulness_scores")) and bool(result.get("relevancy_scores"))
