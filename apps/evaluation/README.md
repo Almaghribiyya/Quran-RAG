@@ -48,7 +48,7 @@ Env terkait di backend:
 ## Instalasi
 
 ```bash
-cd evaluation
+cd apps/evaluation
 pip install -r requirements.txt
 ```
 
@@ -66,7 +66,7 @@ python run_uat_semi_automated.py \
   --top-k 3
 ```
 
-Output CSV akan disimpan di `evaluation/results/uat_semi_automated_*.csv`
+Output CSV akan disimpan di `apps/evaluation/results/uat_semi_automated_*.csv`
 dengan kolom:
 - `text_consistency_ratio`
 - `reference_consistency_jaccard`
@@ -109,7 +109,7 @@ Opsional:
 
 ```bash
 python generate_sidang_summary.py \
-  --results-dir evaluation/results \
+  --results-dir apps/evaluation/results \
   --output docs/reports/ringkasan_sidang_terkonsolidasi.md
 ```
 
@@ -127,7 +127,7 @@ python run_evaluation.py --skip-deepeval
 # mode cepat hemat token
 python run_evaluation.py \
   --skip-deepeval \
-  --dataset evaluation/eval_dataset_quick_dev.json \
+  --dataset apps/evaluation/eval_dataset_quick_dev.json \
   --top-k 1 \
   --max-cases 2
 ```

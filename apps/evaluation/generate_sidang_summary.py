@@ -1,7 +1,7 @@
 """Bangun ringkasan metrik sidang dari artefak evaluasi terbaru.
 
 Skrip ini sengaja ringan (tanpa dependency eksternal) agar bisa dipakai cepat
-menjelang presentasi. Ia membaca file CSV terbaru di `evaluation/results/`
+menjelang presentasi. Ia membaca file CSV terbaru di `apps/evaluation/results/`
 dan menghasilkan markdown ringkas siap tempel ke laporan/presentasi.
 """
 
@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import mean
 
-DEFAULT_RESULTS_DIR = Path("evaluation/results")
+DEFAULT_RESULTS_DIR = Path("apps/evaluation/results")
 DEFAULT_OUTPUT_FILE = Path("docs/reports/ringkasan_sidang_terkonsolidasi.md")
 
 
@@ -150,7 +150,7 @@ def main() -> None:
     parser.add_argument(
         "--results-dir",
         default=str(DEFAULT_RESULTS_DIR),
-        help="Direktori hasil evaluasi (default: evaluation/results)",
+        help="Direktori hasil evaluasi (default: apps/evaluation/results)",
     )
     parser.add_argument(
         "--output",

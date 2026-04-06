@@ -23,15 +23,15 @@ __pycache__/
 **/.ruff_cache/
 
 # Hasil evaluasi (generated output)
-evaluation/results/
-evaluation/.deepeval/
-evaluation/eval_smoke.json
+apps/evaluation/results/
+apps/evaluation/.deepeval/
+apps/evaluation/eval_smoke.json
 .deepeval/
 
 # Flutter local/generated artifacts
-frontend/.dart_tool/
-frontend/build/
-frontend/.idea/
+apps/frontend/.dart_tool/
+apps/frontend/build/
+apps/frontend/.idea/
 
 # Editor/OS artifacts
 .idea/
@@ -39,8 +39,8 @@ frontend/.idea/
 Thumbs.db
 
 # Local accidental directory created by Docker bind mount when file is missing
-backend/firebase-credentials.json/
+apps/backend/firebase-credentials.json/
 
 # Dataset JSON 
-quran_hybrid_dataset.json
+apps/data_pipeline/quran_hybrid_dataset.json
 quran_test_dataset.json

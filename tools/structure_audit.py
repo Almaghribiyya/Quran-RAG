@@ -70,7 +70,7 @@ def run_audit(root: Path) -> dict:
     actionable_duplicate_groups = []
     for item in duplicate_groups:
         paths = item["paths"]
-        has_non_frontend = any(not path.startswith("frontend/") for path in paths)
+        has_non_frontend = any(not path.startswith("apps/frontend/") for path in paths)
         if has_non_frontend:
             actionable_duplicate_groups.append(item)
 

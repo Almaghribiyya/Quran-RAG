@@ -23,13 +23,13 @@ services:
   # backend api (FastAPI + rag pipeline)
   backend:
     build:
-      context: ./backend
+      context: ./apps/backend
       dockerfile: Dockerfile
     container_name: quran-backend
     ports:
       - "8000:8000"
     env_file:
-      - ./backend/.env
+      - ./apps/backend/.env
     environment:
       - QDRANT_URL=http://qdrant:6333
       - AUTH_ENABLED=true
@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
     volumes:
       # mount firebase credentials (opsional, kalau ada)
-      - ./backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
+      - ./apps/backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
       - huggingface_cache:/root/.cache/huggingface
 
 volumes:
