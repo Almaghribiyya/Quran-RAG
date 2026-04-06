@@ -60,9 +60,9 @@ class _AiReferenceCardState extends State<AiReferenceCard>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ref = widget.reference;
 
-    // buat label tampilan, contoh: "Surah Al-Baqarah : 155"
+    // buat label tampilan, contoh: "Surah Al-Baqarah:155"
     final String label = ref.surahName.isNotEmpty
-        ? '${ref.surahName} : ${ref.ayatNumber}'
+      ? 'Surah ${ref.surahName}:${ref.ayatNumber}'
         : 'Ayat ${ref.ayatNumber}';
 
     return Container(
@@ -190,6 +190,20 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                               : AppColors.textMuted,
                         ),
                       ),
+                      if (ref.tafsirTypes.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Jenis tafsir: ${ref.tafsirTypes.join(', ')}',
+                          style: GoogleFonts.roboto(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                            color: isDark
+                                ? AppColors.primary.withValues(alpha: 0.95)
+                                : AppColors.primary,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                     ],
                   ),

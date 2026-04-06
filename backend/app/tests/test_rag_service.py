@@ -87,7 +87,24 @@ async def test_low_score_triggers_negative_rejection():
 
     assert result.jawaban_llm == LOW_RELEVANCE_MESSAGE
     assert result.skor_tertinggi == 0.65
-    assert len(result.referensi) == 1  # referensi tetap dikembalikan
+    assert result.referensi == []
+
+
+@pytest.mark.asyncio
+async def test_stream_low_score_rejection_returns_empty_references():
+    """Mode stream pada low-score rejection tidak boleh mengirim referensi."""
+    low_score_chunks = [_make_chunk(score=0.65)]
+    rag = _make_rag_service(chunks=low_score_chunks, threshold=0.80)
+
+    events = []
+    async for event in rag.stream_answer("Pertanyaan tidak relevan?", top_k=3):
+        events.append(event)
+
+    assert len(events) == 1
+    assert events[0]["type"] == "complete"
+    response = events[0]["response"]
+    assert response["jawaban_llm"] == LOW_RELEVANCE_MESSAGE
+    assert response["referensi"] == []
 
 
 @pytest.mark.asyncio
@@ -97,11 +114,44 @@ async def test_high_score_calls_llm():
     rag = _make_rag_service(chunks=chunks, llm_answer="Ayat Kursi menjelaskan...")
     result = await rag.answer("Apa itu Ayat Kursi?")
 
-    assert result.jawaban_llm == "Ayat Kursi menjelaskan..."
+    assert result.jawaban_llm.startswith("Ayat Kursi menjelaskan...")
+    assert "**Rujukan ayat:**" in result.jawaban_llm
+    assert "- Al-Baqarah:255" in result.jawaban_llm
     assert result.skor_tertinggi == 0.85
     assert len(result.referensi) == 1
     assert result.referensi[0].surah == "Al-Baqarah"
     assert result.referensi[0].ayat == 255
+    assert result.referensi[0].jenis_tafsir == ["Wajiz", "Tahlili"]
+
+
+@pytest.mark.asyncio
+async def test_generated_reference_block_is_replaced_by_retrieval_reference():
+    """Blok rujukan dari model harus diganti dengan rujukan retrieval."""
+    chunks = [_make_chunk(score=0.86, surah="Al-Baqarah", ayat=275)]
+    llm_raw_answer = (
+        "Riba dilarang dalam Al-Qur'an.\n\n"
+        "**Rujukan ayat:**\n"
+        "- Al-Ma'idah:3"
+    )
+    rag = _make_rag_service(chunks=chunks, llm_answer=llm_raw_answer)
+
+    result = await rag.answer("Apa hukum riba?")
+
+    assert "- Al-Ma'idah:3" not in result.jawaban_llm
+    assert "- Al-Baqarah:275" in result.jawaban_llm
+
+
+@pytest.mark.asyncio
+async def test_repeated_identical_query_uses_cached_answer_for_consistency():
+    """Query identik dengan referensi sama harus pakai cache jawaban."""
+    chunks = [_make_chunk(score=0.86, surah="Al-Baqarah", ayat=275)]
+    rag = _make_rag_service(chunks=chunks, llm_answer="Riba diharamkan dalam Islam.")
+
+    first = await rag.answer("Apa hukum riba menurut Al-Qur'an?")
+    second = await rag.answer("Apa hukum riba menurut Al-Qur'an?")
+
+    assert first.jawaban_llm == second.jawaban_llm
+    rag._llm.generate.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -206,6 +256,7 @@ async def test_off_domain_keyword_with_quran_context_should_not_early_reject():
 
     result = await rag.answer("Apa kata Al-Qur'an tentang teori relativitas?")
 
-    assert result.jawaban_llm == "Al-Qur'an mendorong tadabbur alam."
+    assert result.jawaban_llm.startswith("Al-Qur'an mendorong tadabbur alam.")
+    assert "**Rujukan ayat:**" in result.jawaban_llm
     rag._embedding.retrieve.assert_awaited_once()
     rag._llm.generate.assert_awaited_once()

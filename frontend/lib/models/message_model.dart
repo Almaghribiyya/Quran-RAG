@@ -8,6 +8,7 @@ class VerseReference {
   final String arabicText;
   final String translation;
   final String transliteration;
+  final List<String> tafsirTypes;
 
   VerseReference({
     required this.surahName,
@@ -15,6 +16,7 @@ class VerseReference {
     required this.arabicText,
     required this.translation,
     this.transliteration = '',
+    this.tafsirTypes = const ['Wajiz', 'Tahlili'],
   });
 
   factory VerseReference.fromJson(Map<String, dynamic> json) {
@@ -24,6 +26,9 @@ class VerseReference {
       arabicText: json['teks_arab'] ?? '',
       translation: json['terjemahan'] ?? '',
       transliteration: json['transliterasi'] ?? '',
+      tafsirTypes: json['jenis_tafsir'] != null
+          ? List<String>.from(json['jenis_tafsir'])
+          : const ['Wajiz', 'Tahlili'],
     );
   }
 
@@ -33,6 +38,7 @@ class VerseReference {
         'teks_arab': arabicText,
         'terjemahan': translation,
         'transliterasi': transliteration,
+        'jenis_tafsir': tafsirTypes,
       };
 }
 

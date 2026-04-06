@@ -52,6 +52,32 @@ void main() {
       expect(restored.arabicText, original.arabicText);
       expect(restored.translation, original.translation);
     });
+
+    test('fromJson membaca jenis_tafsir dengan benar', () {
+      final json = {
+        'surah': 'Al-Baqarah',
+        'ayat': 275,
+        'teks_arab': 'وَأَحَلَّ اللَّهُ الْبَيْعَ وَحَرَّمَ الرِّبَا',
+        'terjemahan': 'Allah menghalalkan jual beli dan mengharamkan riba.',
+        'jenis_tafsir': ['Wajiz', 'Tahlili'],
+      };
+      final ref = VerseReference.fromJson(json);
+
+      expect(ref.tafsirTypes, ['Wajiz', 'Tahlili']);
+    });
+
+    test('toJson menyertakan jenis_tafsir', () {
+      final ref = VerseReference(
+        surahName: 'Al-Ma\'idah',
+        ayatNumber: '3',
+        arabicText: 'حُرِّمَتْ عَلَيْكُمُ الْمَيْتَةُ',
+        translation: 'Diharamkan bagimu bangkai...',
+        tafsirTypes: ['Wajiz', 'Tahlili'],
+      );
+
+      final json = ref.toJson();
+      expect(json['jenis_tafsir'], ['Wajiz', 'Tahlili']);
+    });
   });
 
   // ---------- MessageModel ----------

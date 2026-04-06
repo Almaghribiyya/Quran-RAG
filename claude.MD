@@ -3,7 +3,7 @@
 > **Judul Penelitian:** Implementasi Retrieval Augmented Generation untuk Sistem Tanya Jawab Al-Qur'an Berbasis Similarity Search
 > **Peneliti:** Muhammad Rezka Al Maghribi — NIM. 2210511086
 > **Institusi:** Fakultas Ilmu Komputer, Universitas Pembangunan Nasional "Veteran" Jakarta
-> **Status Dokumen:** v1.19 — **DOKUMEN HIDUP** — landasan utama + sinkronisasi dokumen operasional terbaru
+> **Status Dokumen:** v1.20 — **DOKUMEN HIDUP** — landasan utama + sinkronisasi dokumen operasional terbaru
 > **Terakhir Diperbarui:** April 2026
 > **Folder Tercakup:** `backend/` ✅ | `frontend/` ✅ | `data_pipeline/` ✅ | `evaluation/` ✅ | `docs/` ✅ | `tools/` ✅ | `docker-compose.yml` ✅
 
@@ -1595,6 +1595,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 | v1.17 | Eksekusi fase F frontend subfase 2 (views/widgets) + penutupan fase (`frontend/lib/views/widgets/chat/chat_input_composer.dart`, `frontend/lib/views/widgets/sidebar_menu.dart`, `docs/reports/fase_f_frontend_subfase_2_review_2026-04-01.md`) | ✅ Selesai | Menguatkan lifecycle listener widget dan guard async logout, memvalidasi `flutter analyze` bersih dan `65 tests passed`, serta menutup Fase F sesuai roadmap |
 | v1.18 | Rekap final lintas fase A–F + penutupan operasional (`docs/reports/rekap_final_fase_a_f_2026-04-01.md`, `docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md`, `docs/governance/change_ledger.md`) | ✅ Selesai | Menyatukan hasil seluruh fase ke satu ringkasan penutupan yang menegaskan bukti validasi, traceability, dan status completion end-to-end |
 | v1.19 | Evaluasi no-limit token + build APK release (`evaluation/eval_core/*`, `evaluation/README.md`, `docs/reports/evaluasi_no_limit_dan_build_apk_2026-04-01.md`, `docs/reports/checklist_uji_smartphone_apk_2026-04-01.md`) | ✅ Selesai | Menambahkan mode metrik lokal anti-rate-limit, mengeksekusi evaluasi penuh tanpa blocker token eksternal, membangun APK release, dan menyiapkan checklist uji smartphone langsung |
+| v1.20 | Cleanup artefak usang + konsolidasi dokumentasi perubahan + penguatan ringan pra-sidang (`evaluation/results/*`, `docs/reports/ringkasan_sidang_terkonsolidasi.md`, `docs/governance/change_ledger.md`, `evaluation/generate_sidang_summary.py`, `backend/app/services/llm_service.py`) | ✅ Selesai | Menyisakan 2 hasil uji terbaru, merampingkan report/log perubahan menjadi dokumen inti, menambah logging fallback terstruktur, dan menyiapkan ringkasan sidang otomatis |
 
 ### 6.5 Checklist Pra-Sidang Skripsi
 
@@ -1608,7 +1609,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 - [ ] **Phase 2**: Bangun `SURAH_NAME_MAP` lengkap 114 surah + variasi penulisan
 
 **Implementasi Teknis Lainnya:**
-- [ ] Log penggunaan fallback LLM yang terstruktur (catat kapan fallback aktif)
+- [x] Log penggunaan fallback LLM yang terstruktur (catat kapan fallback aktif)
 - [ ] Idempotency check di `ingestion.py` (hindari duplikasi vektor Qdrant)
 - [ ] GitHub Actions minimal untuk auto-test backend saat push
 - [ ] Export Postman Collection dari Swagger → sertakan di lampiran
@@ -1644,7 +1645,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 <a name="sinkronisasi"></a>
 # BAGIAN 7 — Sinkronisasi Dokumen Terbaru & Rekomendasi
 
-### 7.1 Status Sinkronisasi Dokumen (Per 2026-04-01)
+### 7.1 Status Sinkronisasi Dokumen (Per 2026-04-06)
 
 Dokumen operasional terbaru telah diselaraskan dengan landasan BRD/PRD/TRD di dokumen ini:
 
@@ -1657,18 +1658,8 @@ Dokumen operasional terbaru telah diselaraskan dengan landasan BRD/PRD/TRD di do
 | `docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md` | ✅ Sinkron | Menjadi rencana bertahap analisis dan problem solving folder demi folder mulai dari isi paling sedikit |
 | `docs/governance/commenting-guidelines.md` | ✅ Sinkron | Menambahkan standar komentar risiko domain untuk komponen retrieval/rejection/fallback/auth |
 | `docs/governance/standar-bahasa-penamaan-indonesia.md` | ✅ Sinkron | Menjadi standar wajib normalisasi bahasa Indonesia dan aturan pengecualian istilah teknis |
-| `docs/governance/change_ledger.md` | ✅ Sinkron | Menjadi sumber audit perubahan wajib (`ADD/EDIT/DELETE/REDUCE/RECOMMENDATION/FIX`) |
-| `docs/reports/structure_efficiency_review_2026-04-01.md` | ✅ Sinkron | Merangkum hasil audit struktur, cleanup low-risk, dan rekomendasi lanjutan |
-| `docs/reports/structure_audit_2026-04-01.json` | ✅ Sinkron | Artefak audit struktur terbaru (duplikasi, empty dir, file-like dir) |
-| `docs/reports/fase_a_tools_review_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi tahap pertama folder `tools/` (analisis, validasi, dan hasil) |
-| `docs/reports/fase_b_data_pipeline_review_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi tahap kedua folder `data_pipeline/` (review, optimasi, validasi retrieval) |
-| `docs/reports/fase_c_docs_review_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi tahap ketiga folder `docs/` (normalisasi bahasa dan konsistensi narasi) |
-| `docs/reports/fase_d_backend_review_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi tahap keempat folder `backend/` (review service boundary dan validasi guardrail test) |
-| `docs/reports/fase_e_evaluation_review_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi tahap kelima folder `evaluation/` (hardening semantik metrik dan validasi mode evaluasi) |
-| `docs/reports/fase_f_frontend_subfase_1_review_2026-04-01.md` | ✅ Sinkron | Laporan progres tahap keenam folder `frontend/` subfase 1 (stabilitas service/viewmodel dan validasi unit test) |
-| `docs/reports/fase_f_frontend_subfase_2_review_2026-04-01.md` | ✅ Sinkron | Laporan progres tahap keenam folder `frontend/` subfase 2 (hardening views/widgets dan validasi test penuh) |
-| `docs/reports/rekap_final_fase_a_f_2026-04-01.md` | ✅ Sinkron | Rekap penutupan lintas fase A–F (status, validasi, dan artefak bukti terintegrasi) |
-| `docs/reports/evaluasi_no_limit_dan_build_apk_2026-04-01.md` | ✅ Sinkron | Laporan eksekusi evaluasi anti-limit token + build APK release beserta artefak metrik terbaru |
+| `docs/governance/change_ledger.md` | ✅ Sinkron | Ledger terkonsolidasi (ringkas) untuk audit perubahan aktif |
+| `docs/reports/ringkasan_sidang_terkonsolidasi.md` | ✅ Sinkron | Ringkasan metrik evaluasi terbaru siap presentasi sidang |
 | `docs/reports/checklist_uji_smartphone_apk_2026-04-01.md` | ✅ Sinkron | Checklist uji perangkat nyata (auth multi-akun, memory/context, session, stabilitas jaringan, dan acceptance) |
 | `docs/reports/QuranRAG.postman_collection.json` | ✅ Sinkron | Lampiran Postman collection untuk dokumentasi endpoint dan kebutuhan sidang |
 
@@ -1696,7 +1687,7 @@ Dokumen operasional terbaru telah diselaraskan dengan landasan BRD/PRD/TRD di do
 - Dokumen roadmap diposisikan sebagai turunan eksekusi (bukan pengganti landasan).
 - Jika ada konflik isi antar dokumen, keputusan akhir mengikuti dokumen ini lalu disinkronkan ke dokumen turunannya.
 
-### 7.4 Delta Verifikasi Cepat (Berbasis Isi Repo, 2026-03-30)
+### 7.4 Delta Verifikasi Cepat (Berbasis Isi Repo, 2026-04-06)
 
 Hasil audit ringan tanpa menjalankan evaluasi berat:
 
@@ -1723,13 +1714,32 @@ Hasil audit ringan tanpa menjalankan evaluasi berat:
 - **Terkonfirmasi selesai (eksekusi):** eksekusi penuh A/B terbaru (`DeepEval + BERTScore`) menghasilkan artefak lengkap `evaluation/results/ab_summary_20260401_121358.csv`, namun DeepEval tetap tidak reliabel (skor nol akibat limit TPD evaluator), sementara metrik operasional tetap kuat (`Success Rate=100%`, `Negative Rejection=100%`) dan varian kandidat unggul latensi (`10.2500s` vs `20.3650s`).
 - **Masih open (kualitas):** DeepEval kini parsial namun belum lolos gate (`Faithfulness=0.0`, `Answer Relevancy=0.5`, banyak baris `N/A` akibat `tool_use_failed`/rate-limit), BERTScore F1 `0.6372`. Catatan: metrik rejection sudah membaik menjadi `100%` pada eksekusi ulang cepat pasca-patch.
 - **Masih open (UAT pakar):** APK release tersedia, tetapi validasi pakar ditahan sampai gate evaluasi otomatis memenuhi kebijakan >= `80%` pada metrik utama.
+- **Terkonfirmasi selesai:** cleanup artefak hasil uji dilakukan dengan menyisakan 2 file terbaru di `evaluation/results/` untuk mengurangi noise repository.
+- **Terkonfirmasi selesai:** dokumen progres/perubahan yang tersebar sudah dikonsolidasikan menjadi dokumen inti `docs/governance/change_ledger.md` dan `docs/reports/ringkasan_sidang_terkonsolidasi.md`.
+- **Terkonfirmasi selesai:** logging fallback LLM kini terstruktur (`LLM_FAIL`, `LLM_FALLBACK_TRIGGER`, `LLM_STREAM_FAIL`) untuk memudahkan penjelasan insiden saat demo.
+- **Terkonfirmasi selesai:** generator ringkasan sidang otomatis tersedia di `evaluation/generate_sidang_summary.py`.
 
 Catatan konsistensi target metrik:
 - **Baseline penelitian** tetap mengacu ke target minimum pada bagian evaluasi (mis. Faithfulness/Relevancy >= 0.70, BERTScore F1 >= 0.50, Negative Rejection 100%).
 - **Gate operasional pra-validasi pakar** saat ini menggunakan ambang lebih ketat `>=80%` untuk metrik utama sebagai quality gate sementara.
 - Jika terjadi perbedaan wording antar dokumen, keputusan operasional mengikuti gate `>=80%`, sementara pelaporan akademik tetap menyebut baseline penelitian.
 
-### 7.5 Kebijakan Wajib Batas Panjang File (Clean Architecture)
+### 7.5 Rencana Matang & Implementasi Rekomendasi Ringan (S1-Friendly)
+
+Rencana ini difokuskan pada langkah berisiko rendah namun berdampak tinggi untuk kesiapan sidang:
+
+1. **Rapikan artefak agar reviewer fokus pada bukti terbaru**
+  - Implementasi: selesai (`evaluation/results` disisakan 2 file terbaru).
+2. **Konsolidasikan dokumentasi perubahan agar mudah dipahami penguji**
+  - Implementasi: selesai (`change_ledger` terkonsolidasi + ringkasan sidang terpadu).
+3. **Perkuat observability fallback LLM tanpa menambah kompleksitas arsitektur**
+  - Implementasi: selesai (structured fallback logging pada `llm_service.py`).
+4. **Sediakan ringkasan metrik siap presentasi satu perintah**
+  - Implementasi: selesai (`evaluation/generate_sidang_summary.py`).
+
+Status implementasi rekomendasi ringan: **100% selesai**.
+
+### 7.6 Kebijakan Wajib Batas Panjang File (Clean Architecture)
 
 Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga kode tetap modular, bersih, dan mudah dirawat.
 
@@ -1788,7 +1798,7 @@ Ketentuan wajib untuk file yang dikecualikan:
 2. Wajib memiliki alasan pengecualian yang eksplisit pada laporan audit.
 3. Tidak boleh berisi logika executable inti aplikasi.
 
-### 7.6 Kebijakan Wajib Change Ledger (Audit Perubahan)
+### 7.7 Kebijakan Wajib Change Ledger (Audit Perubahan)
 
 Mulai dokumen ini diperbarui, setiap perubahan proyek **wajib** dicatat pada ledger perubahan agar jejak eksekusi dapat diaudit saat sidang/validasi.
 
@@ -1824,4 +1834,6 @@ Seluruh aktivitas berikut wajib tercatat (tanpa pengecualian):
 
 ---
 
-*Dokumen ini v1.19 (**dokumen hidup**) — berfungsi sebagai landasan utama BRD/PRD/TRD dan rujukan sinkronisasi untuk dokumen operasional. Lihat `rag_retrieval_analysis.md` untuk panduan teknis perbaikan retrieval.*
+*Dokumen ini v1.20 (**dokumen hidup**) — berfungsi sebagai landasan utama BRD/PRD/TRD dan rujukan sinkronisasi untuk dokumen operasional. Lihat `rag_retrieval_analysis.md` untuk panduan teknis perbaikan retrieval.*
+
+

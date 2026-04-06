@@ -40,7 +40,8 @@ class Settings(BaseSettings):
     groq_api_key: str = Field("", alias="GROQ_API_KEY")
     llm_primary_model: str = Field("gemini-2.5-flash", alias="LLM_PRIMARY_MODEL")
     llm_fallback_model: str = Field("gemini-2.0-flash", alias="LLM_FALLBACK_MODEL")
-    llm_temperature: float = Field(0.3, alias="LLM_TEMPERATURE")
+    llm_temperature: float = Field(0.1, alias="LLM_TEMPERATURE")
+    llm_max_output_tokens: int = Field(900, alias="LLM_MAX_OUTPUT_TOKENS")
 
     # WHY: Threshold tinggi memprioritaskan faithfulness domain keagamaan.
     # WARNING: Menurunkan threshold dapat menaikkan recall, tapi juga risiko

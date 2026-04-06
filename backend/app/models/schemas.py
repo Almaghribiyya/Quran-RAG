@@ -62,6 +62,10 @@ class ReferensiItem(BaseModel):
     transliterasi: str = Field(
         default="", description="Transliterasi latin dari teks Arab."
     )
+    jenis_tafsir: list[str] = Field(
+        default_factory=lambda: ["Wajiz", "Tahlili"],
+        description="Jenis tafsir yang digunakan sebagai dasar jawaban.",
+    )
 
 
 class QueryResponse(BaseModel):

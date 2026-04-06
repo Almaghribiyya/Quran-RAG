@@ -64,6 +64,7 @@ class RetrievalTestCase:
     expected_surah: str | None = None
     should_reject: bool = False
     description: str = ""
+    expected_any_surah: list[str] | None = None
 
 
 TEST_CASES: list[RetrievalTestCase] = [
@@ -77,6 +78,14 @@ TEST_CASES: list[RetrievalTestCase] = [
     RetrievalTestCase("T-08", "Surah ke-114", "An-Nās", False, "harus dapat An-Nas"),
     RetrievalTestCase("T-09", "Surat pembuka Al-Quran", "Al-Fātiḥah", False, "harus dapat Al-Fatihah"),
     RetrievalTestCase("T-10", "Ar-Rahman artinya apa?", "Ar-Raḥmān", False, "harus dapat Ar-Rahman"),
+    RetrievalTestCase(
+        "T-11",
+        "Kisah nabi yang ditelan ikan",
+        expected_surah=None,
+        should_reject=False,
+        description="implicit semantic query untuk kisah Nabi Yunus tanpa menyebut namanya",
+        expected_any_surah=["Aṣ-Ṣāffāt", "Al-Anbiyā'"],
+    ),
 ]
 
 __all__ = [

@@ -56,6 +56,12 @@ _QURAN_CONTEXT_TERMS = {
     "akidah", "tauhid", "akhlak", "riba", "syirik",
 }
 
+_REJECTION_FRAGMENTS = {
+    "tidak menemukan ayat al-qur'an yang cukup relevan",
+    "sistem belum memiliki data ayat yang cukup",
+    "tidak menemukan jawaban pasti untuk pertanyaan anda",
+}
+
 _OFF_DOMAIN_TERMS = {
     "python", "javascript", "java", "web scraping", "scraping", "pemrograman",
     "coding", "algoritma", "matematika", "integral", "turunan", "statistika",
@@ -78,6 +84,54 @@ def _clip_text(text: str, max_chars: int) -> str:
     if len(value) <= max_chars:
         return value
     return value[:max_chars].rstrip() + "..."
+
+
+def _is_rejection_like_answer(answer: str) -> bool:
+    lowered = (answer or "").lower()
+    return any(fragment in lowered for fragment in _REJECTION_FRAGMENTS)
+
+
+def _strip_generated_reference_section(answer: str) -> str:
+    if not answer:
+        return ""
+    pattern = re.compile(r"\n\s*\*\*\s*rujukan\s+ayat\s*:\s*\*\*[\s\S]*$", re.IGNORECASE)
+    return re.sub(pattern, "", answer).rstrip()
+
+
+def _build_reference_section(referensi: list[ReferensiItem]) -> str:
+    if not referensi:
+        return ""
+
+    lines = ["**Rujukan ayat:**"]
+    for ref in referensi[:3]:
+        lines.append(f"- {ref.surah}:{ref.ayat}")
+    return "\n".join(lines)
+
+
+def _enforce_retrieval_only_citation(
+    answer: str,
+    referensi: list[ReferensiItem],
+) -> str:
+    """Paksa sitasi akhir hanya berasal dari hasil retrieval.
+
+    Strategi:
+    - Hapus blok `Rujukan ayat` buatan model (jika ada)
+    - Tambahkan ulang blok `Rujukan ayat` dari referensi retrieval
+    - Untuk jawaban rejection/no-data, jangan tambahkan blok rujukan
+    """
+    body = _strip_generated_reference_section(answer).strip()
+
+    if not body:
+        return answer
+
+    if _is_rejection_like_answer(body):
+        return body
+
+    section = _build_reference_section(referensi)
+    if not section:
+        return body
+
+    return f"{body}\n\n{section}"
 
 
 def _deduplicate_chunks(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
@@ -154,6 +208,27 @@ class RAGService:
         self._hybrid_bm25_enabled = settings.hybrid_bm25_enabled
         self._hybrid_bm25_alpha = max(0.0, min(1.0, settings.hybrid_bm25_alpha))
         self._hybrid_bm25_candidate_pool = max(4, settings.hybrid_bm25_candidate_pool)
+        self._answer_cache: dict[str, str] = {}
+
+    @staticmethod
+    def _normalize_question(question: str) -> str:
+        normalized = _normalize_for_match(question)
+        return normalized
+
+    @staticmethod
+    def _build_reference_signature(referensi: list[ReferensiItem]) -> str:
+        return "|".join(f"{r.surah}:{r.ayat}" for r in referensi)
+
+    def _build_answer_cache_key(
+        self,
+        pertanyaan: str,
+        referensi: list[ReferensiItem],
+        riwayat: str,
+    ) -> str:
+        normalized_question = self._normalize_question(pertanyaan)
+        ref_signature = self._build_reference_signature(referensi)
+        history_signature = _normalize_for_match(riwayat)
+        return f"{normalized_question}||{ref_signature}||{history_signature}"
 
     def _get_threshold(self, pertanyaan: str) -> float:
         """Threshold adaptif berdasarkan jenis query.
@@ -247,6 +322,7 @@ class RAGService:
                 surah=c.nama_surah, ayat=c.ayat,
                 teks_arab=c.teks_arab, terjemahan=c.terjemahan,
                 transliterasi=c.transliterasi,
+                jenis_tafsir=["Wajiz", "Tahlili"],
             )
             for c in chunks
         ]
@@ -338,15 +414,27 @@ class RAGService:
             return QueryResponse(
                 status="success", pertanyaan=pertanyaan,
                 jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                referensi=referensi, skor_tertinggi=round(skor, 4),
+                referensi=[], skor_tertinggi=round(skor, 4),
             )
 
         konteks = self._build_context(chunks)
         riwayat = self._build_riwayat(riwayat_percakapan)
+        cache_key = self._build_answer_cache_key(pertanyaan, referensi, riwayat)
+
+        cached_answer = self._answer_cache.get(cache_key)
+        if cached_answer:
+            logger.info("RAG cache hit: q='%s'", pertanyaan[:50])
+            return QueryResponse(
+                status="success", pertanyaan=pertanyaan,
+                jawaban_llm=cached_answer, referensi=referensi,
+                skor_tertinggi=round(skor, 4),
+            )
 
         jawaban = await self._llm.generate(
             konteks=konteks, pertanyaan=pertanyaan, riwayat=riwayat,
         )
+        jawaban = _enforce_retrieval_only_citation(jawaban, referensi)
+        self._answer_cache[cache_key] = jawaban
 
         logger.info(
             "RAG done: q='%s' skor=%.4f refs=%d threshold=%.2f (%s)",
@@ -410,7 +498,7 @@ class RAGService:
                 "response": QueryResponse(
                     status="success", pertanyaan=pertanyaan,
                     jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                    referensi=referensi, skor_tertinggi=round(skor, 4),
+                    referensi=[], skor_tertinggi=round(skor, 4),
                 ).model_dump(),
             }
             return

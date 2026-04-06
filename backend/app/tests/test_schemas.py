@@ -109,6 +109,27 @@ class TestQueryResponse:
         assert resp.referensi == []
         assert resp.status == "success"  # default
 
+    def test_referensi_item_default_jenis_tafsir(self):
+        item = ReferensiItem(
+            skor_kemiripan=0.91,
+            surah="Al-Baqarah",
+            ayat=275,
+            teks_arab="وَأَحَلَّ اللَّهُ الْبَيْعَ",
+            terjemahan="Allah menghalalkan jual beli",
+        )
+        assert item.jenis_tafsir == ["Wajiz", "Tahlili"]
+
+    def test_referensi_item_custom_jenis_tafsir(self):
+        item = ReferensiItem(
+            skor_kemiripan=0.91,
+            surah="Al-Baqarah",
+            ayat=275,
+            teks_arab="وَأَحَلَّ اللَّهُ الْبَيْعَ",
+            terjemahan="Allah menghalalkan jual beli",
+            jenis_tafsir=["Wajiz"],
+        )
+        assert item.jenis_tafsir == ["Wajiz"]
+
 
 # ── ErrorResponse & HealthResponse ───────────────────────────
 

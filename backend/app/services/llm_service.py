@@ -29,6 +29,19 @@ from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
+
+def _classify_llm_error(error: Exception) -> str:
+    message = str(error).lower()
+    if any(token in message for token in ["rate", "quota", "resource_exhausted", "429"]):
+        return "rate_limit_or_quota"
+    if any(token in message for token in ["timeout", "timed out", "deadline"]):
+        return "timeout"
+    if any(token in message for token in ["auth", "unauthorized", "forbidden", "permission", "apikey", "api key", "401", "403"]):
+        return "authentication_or_permission"
+    if any(token in message for token in ["connection", "network", "dns", "socket", "unreachable"]):
+        return "network"
+    return "unknown"
+
 # ─── template prompt single-turn (tanpa riwayat) ────────────────
 QURAN_QA_PROMPT = PromptTemplate(
     input_variables=["konteks", "pertanyaan"],
@@ -49,12 +62,22 @@ ATURAN WAJIB:
 4) Saat menjawab, sebutkan rujukan Surah:Ayat secara natural.
 5) Jangan tampilkan skor similarity/relevansi internal.
 6) Gaya bahasa: baku, ramah, inklusif, cocok untuk pakar dan mahasiswa Muslim Indonesia.
+7) Untuk topik sensitif (mis. perang/hukuman), gunakan bahasa netral, edukatif, dan tidak provokatif.
+8) Untuk pertanyaan yang setara secara makna, pertahankan wording inti yang stabil (hindari variasi berlebihan).
 
 FORMAT JAWABAN:
-- Jawaban inti sangat ringkas 1-2 kalimat dalam Bahasa Indonesia.
-- Sertakan tepat 1 rujukan Surah:Ayat yang paling relevan.
+- Gaya harus natural seperti asisten Gemini mobile: ringkas, hangat, langsung ke inti.
+- Gunakan Markdown ringan saja (tanpa heading panjang).
+- Susunan wajib:
+    1) Paragraf pembuka 2-3 kalimat yang langsung menjawab pertanyaan.
+    2) Lanjutan 3-5 bullet poin singkat untuk penjelasan inti.
+    3) Bagian penutup `**Rujukan ayat:**` berisi 1-3 item bullet dengan format rapi `- NamaSurah:NomorAyat`.
+- Jangan menulis sitasi ayat di badan paragraf/bullet; sitasi hanya boleh muncul pada bagian `Rujukan ayat`.
+- Jangan tulis rujukan yang tidak ada di konteks.
+- Jika jawaban adalah penolakan/ketidakcukupan konteks, jangan tampilkan bagian `Rujukan ayat`.
+- Panjang jawaban default sekitar 180-280 kata agar cukup untuk uji memory conversation.
 - Jangan tampilkan kutipan Arab kecuali diminta pengguna.
-- Hindari kalimat pengantar/penutup tambahan.
+- Hindari kalimat terlalu kaku/akademik; utamakan keterbacaan di layar mobile.
 
 Jawaban:""",
 )
@@ -82,12 +105,22 @@ ATURAN WAJIB:
 4) Saat menjawab, sebutkan rujukan Surah:Ayat secara natural.
 5) Jangan tampilkan skor similarity/relevansi internal.
 6) Gaya bahasa: baku, ramah, inklusif, cocok untuk pakar dan mahasiswa Muslim Indonesia.
+7) Untuk topik sensitif (mis. perang/hukuman), gunakan bahasa netral, edukatif, dan tidak provokatif.
+8) Untuk pertanyaan yang setara secara makna, pertahankan wording inti yang stabil (hindari variasi berlebihan).
 
 FORMAT JAWABAN:
-- Jawaban inti sangat ringkas 1-2 kalimat dalam Bahasa Indonesia.
-- Sertakan tepat 1 rujukan Surah:Ayat yang paling relevan.
+- Gaya harus natural seperti asisten Gemini mobile: ringkas, hangat, langsung ke inti.
+- Gunakan Markdown ringan saja (tanpa heading panjang).
+- Susunan wajib:
+    1) Paragraf pembuka 2-3 kalimat yang langsung menjawab pertanyaan lanjutan.
+    2) Lanjutan 3-5 bullet poin singkat; boleh menyinggung konteks dari riwayat secara natural.
+    3) Bagian penutup `**Rujukan ayat:**` berisi 1-3 item bullet dengan format rapi `- NamaSurah:NomorAyat`.
+- Jangan menulis sitasi ayat di badan paragraf/bullet; sitasi hanya boleh muncul pada bagian `Rujukan ayat`.
+- Jangan tulis rujukan yang tidak ada di konteks.
+- Jika jawaban adalah penolakan/ketidakcukupan konteks, jangan tampilkan bagian `Rujukan ayat`.
+- Panjang jawaban default sekitar 180-280 kata agar cukup untuk uji memory conversation.
 - Jangan tampilkan kutipan Arab kecuali diminta pengguna.
-- Hindari kalimat pengantar/penutup tambahan.
+- Hindari kalimat terlalu kaku/akademik; utamakan keterbacaan di layar mobile.
 
 Jawaban:""",
 )
@@ -147,6 +180,7 @@ class LLMService:
                 model=model,
                 google_api_key=self._settings.gemini_api_key,
                 temperature=self._settings.llm_temperature,
+                max_output_tokens=self._settings.llm_max_output_tokens,
             )
 
         if provider == "groq":
@@ -162,6 +196,7 @@ class LLMService:
                 model=model,
                 api_key=self._settings.groq_api_key,
                 temperature=self._settings.llm_temperature,
+                max_tokens=self._settings.llm_max_output_tokens,
             )
 
         raise RuntimeError(f"Provider LLM tidak didukung: {provider}")
@@ -183,14 +218,31 @@ class LLMService:
             logger.info("LLM Primary berhasil menjawab.")
             return response.content
         except Exception as error:
-            logger.warning("LLM Primary gagal: %s. Mencoba fallback...", str(error))
+            logger.warning(
+                "LLM_FAIL stage=generate provider=%s model=%s reason=%s detail=%s",
+                self._primary_provider,
+                self._settings.llm_primary_model,
+                _classify_llm_error(error),
+                str(error),
+            )
 
         try:
+            logger.info(
+                "LLM_FALLBACK_TRIGGER stage=generate from_provider=%s to_provider=%s",
+                self._primary_provider,
+                self._fallback_provider,
+            )
             response = await self._fallback.ainvoke(prompt_text)
             logger.info("LLM Fallback berhasil menjawab.")
             return response.content
         except Exception as error:
-            logger.error("LLM Fallback juga gagal: %s", str(error))
+            logger.error(
+                "LLM_FAIL stage=generate provider=%s model=%s reason=%s detail=%s",
+                self._fallback_provider,
+                self._settings.llm_fallback_model,
+                _classify_llm_error(error),
+                str(error),
+            )
 
         return FALLBACK_MESSAGE
 
@@ -212,16 +264,39 @@ class LLMService:
             return
         except Exception as error:
             if yielded_any:
-                logger.error("Primary stream gagal mid-response: %s", error)
+                logger.error(
+                    "LLM_STREAM_FAIL stage=mid_stream provider=%s model=%s reason=%s detail=%s",
+                    self._primary_provider,
+                    self._settings.llm_primary_model,
+                    _classify_llm_error(error),
+                    str(error),
+                )
                 return
-            logger.warning("Primary stream gagal: %s. Mencoba fallback...", error)
+            logger.warning(
+                "LLM_FAIL stage=stream provider=%s model=%s reason=%s detail=%s",
+                self._primary_provider,
+                self._settings.llm_primary_model,
+                _classify_llm_error(error),
+                str(error),
+            )
 
         try:
+            logger.info(
+                "LLM_FALLBACK_TRIGGER stage=stream from_provider=%s to_provider=%s",
+                self._primary_provider,
+                self._fallback_provider,
+            )
             async for chunk in self._fallback.astream(prompt_text):
                 if chunk.content:
                     yield chunk.content
         except Exception as error:
-            logger.error("Fallback stream juga gagal: %s", error)
+            logger.error(
+                "LLM_FAIL stage=stream provider=%s model=%s reason=%s detail=%s",
+                self._fallback_provider,
+                self._settings.llm_fallback_model,
+                _classify_llm_error(error),
+                str(error),
+            )
             yield FALLBACK_MESSAGE
 
 

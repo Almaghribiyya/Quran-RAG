@@ -34,6 +34,25 @@ class _SidebarMenuState extends State<SidebarMenu> {
     super.dispose();
   }
 
+  String _searchableText(String text) {
+    var value = text;
+
+    value = value.replaceAllMapped(
+      RegExp(r'\*\*Rujukan\s+ayat:\*\*[\s\S]*$', caseSensitive: false),
+      (_) => '',
+    );
+
+    value = value
+        .replaceAll('*', ' ')
+        .replaceAll('`', ' ')
+        .replaceAll('#', ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .toLowerCase();
+
+    return value;
+  }
+
   // filter sesi berdasarkan judul atau isi pesan sesuai query pencarian
   List<ChatSession> _filterSessions(List<ChatSession> sessions) {
     if (_searchQuery.isEmpty) return sessions;
@@ -42,7 +61,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
       if (session.title.toLowerCase().contains(_searchQuery)) return true;
       // cocokkan isi pesan
       return session.messages.any(
-        (msg) => msg.text.toLowerCase().contains(_searchQuery),
+        (msg) => _searchableText(msg.text).contains(_searchQuery),
       );
     }).toList();
   }

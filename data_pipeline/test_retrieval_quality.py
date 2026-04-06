@@ -115,7 +115,24 @@ def main() -> None:
             print()
             continue
 
-        if test_case.expected_surah:
+        if test_case.expected_any_surah:
+            found_any = any(
+                is_expected_surah_found(parsed_results, candidate)
+                for candidate in test_case.expected_any_surah
+            )
+            if found_any:
+                print(
+                    "  ✓ PASS — salah satu expected surah muncul di top-"
+                    f"{TOP_K}: {', '.join(test_case.expected_any_surah)}"
+                )
+                passed += 1
+            else:
+                print(
+                    "  ✗ FAIL — tidak ada expected surah di top-"
+                    f"{TOP_K}: {', '.join(test_case.expected_any_surah)}"
+                )
+                print_top_results(parsed_results)
+        elif test_case.expected_surah:
             found = is_expected_surah_found(parsed_results, test_case.expected_surah)
             if found:
                 print(

@@ -34,9 +34,42 @@ class AiMessageBubble extends StatelessWidget {
     return '$h:$m';
   }
 
+  bool _isRejectionLikeMessage(String text) {
+    final normalized = text.toLowerCase();
+    return normalized.contains('tidak menemukan ayat al-qur\'an yang cukup relevan') ||
+        normalized.contains('sistem belum memiliki data ayat') ||
+        normalized.contains('saya tidak menemukan jawaban pasti untuk pertanyaan anda');
+  }
+
+  String _normalizeReferenceSection(String text) {
+    var normalized = text.trim();
+
+    normalized = normalized.replaceAllMapped(
+      RegExp(r'\*\*rujukan\s+ayat\s*:\*\*', caseSensitive: false),
+      (_) => '**Rujukan ayat:**',
+    );
+
+    normalized = normalized.replaceAllMapped(
+      RegExp(r'(?<!\*)\bRujukan\s+ayat\s*:', caseSensitive: false),
+      (_) => '**Rujukan ayat:**',
+    );
+
+    normalized = normalized.replaceAllMapped(
+      RegExp(r'\s*\*\*Rujukan ayat:\*\*\s*'),
+      (_) => '\n\n**Rujukan ayat:**\n',
+    );
+
+    normalized = normalized.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+    return normalized.trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final displayText = _normalizeReferenceSection(message.text);
+    final hasReferenceCards = message.verseReferences != null &&
+        message.verseReferences!.isNotEmpty &&
+        !_isRejectionLikeMessage(message.text);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -93,7 +126,7 @@ class AiMessageBubble extends StatelessWidget {
                     ),
                   ),
                   child: MarkdownBody(
-                    data: message.text,
+                    data: displayText,
                     selectable: true,
                     styleSheet: MarkdownStyleSheet(
                       p: GoogleFonts.roboto(
@@ -169,8 +202,7 @@ class AiMessageBubble extends StatelessWidget {
                   ),
                 ),
                 // kartu referensi
-                if (message.verseReferences != null &&
-                    message.verseReferences!.isNotEmpty)
+                if (hasReferenceCards)
                   ...message.verseReferences!.map(
                     (ref) => AiReferenceCard(reference: ref),
                   ),

@@ -54,6 +54,65 @@ pip install -r requirements.txt
 
 ## Penggunaan
 
+### UAT Semi-Otomatis (Konsistensi, Sitasi, Tone)
+
+Gunakan skrip berikut untuk menjalankan pertanyaan yang sama beberapa kali,
+menghasilkan indikator konsistensi otomatis, dan menyiapkan kolom checklist manual evaluator:
+
+```bash
+python run_uat_semi_automated.py \
+  --api-url http://localhost:8000 \
+  --runs-per-question 2 \
+  --top-k 3
+```
+
+Output CSV akan disimpan di `evaluation/results/uat_semi_automated_*.csv`
+dengan kolom:
+- `text_consistency_ratio`
+- `reference_consistency_jaccard`
+- `rejection_consistent`
+- `manual_faithfulness_check`
+- `manual_tone_check`
+- `manual_relevancy_check`
+- `manual_notes`
+
+Jika ingin kasus kustom, gunakan `--cases-file`:
+
+```bash
+python run_uat_semi_automated.py --cases-file path/to/uat_cases.json
+```
+
+Format `uat_cases.json`:
+
+```json
+[
+  {
+    "case_id": "UAT-CUSTOM-01",
+    "scenario": "Konsistensi Jawaban",
+    "question": "Apa hukum riba menurut Al-Qur'an?"
+  }
+]
+```
+
+### Ringkasan sidang otomatis dari artefak terbaru
+
+Untuk merangkum 1-2 hasil uji terbaru menjadi tabel siap presentasi:
+
+```bash
+python generate_sidang_summary.py
+```
+
+Output default:
+- `docs/reports/ringkasan_sidang_terkonsolidasi.md`
+
+Opsional:
+
+```bash
+python generate_sidang_summary.py \
+  --results-dir evaluation/results \
+  --output docs/reports/ringkasan_sidang_terkonsolidasi.md
+```
+
 ### Evaluasi lengkap (DeepEval + BERTScore + Rejection)
 
 ```bash
