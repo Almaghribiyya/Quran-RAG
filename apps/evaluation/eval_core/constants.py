@@ -1,11 +1,18 @@
-"""Konstanta bersama untuk modul evaluasi.
+# WHY: Semua konstanta lintas modul dipusatkan di satu file agar perubahan
+# default tidak menyebar ke banyak lokasi dan mudah diaudit.
+# WARNING: Ubah nilai default hanya jika dampak ke hasil evaluasi sudah dipahami.
+# Ref: apps/evaluation/run_evaluation.py
 
-Aturan komentar file ini:
-- Simpan konstanta yang dipakai lintas modul agar tidak duplikatif.
-- Perubahan nilai default harus mempertimbangkan dampak ke stabilitas evaluasi.
-"""
+# =======
+# Imports
+# =======
 
 from pathlib import Path
+
+
+# =========
+# Constants
+# =========
 
 REJECTION_FRAGMENTS = [
     "tidak menemukan ayat Al-Qur'an yang cukup relevan",

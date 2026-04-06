@@ -1,10 +1,11 @@
-"""API client untuk evaluasi RAG.
+# WHY: Modul ini mengisolasi komunikasi API dan bentuk row hasil evaluasi
+# supaya pipeline metrik tidak perlu tahu detail HTTP ataupun mapping response.
+# WARNING: Skema dict hasil adalah kontrak ke reporting/export; ubah dengan hati-hati.
+# Ref: apps/evaluation/eval_core/reporting.py
 
-Aturan komentar file ini:
-- Fokus pada ALASAN desain, bukan mengulang sintaks Python.
-- Jangan ubah kontrak field hasil evaluasi tanpa sinkronisasi `reporting.py`.
-- Hindari perubahan perilaku; refactor hanya untuk keterbacaan.
-"""
+# =======
+# Imports
+# =======
 
 import time
 
@@ -13,7 +14,13 @@ import httpx
 from .utils import is_rejection
 
 
+# ===============
+# Private Helpers
+# ===============
+
+
 def _build_context_list(referensi: list[dict]) -> list[str]:
+    # WHY: Context diringkas jadi teks stabil agar evaluator downstream konsisten.
     """Bangun retrieval context ringkas dari daftar referensi ayat."""
     return [
         f"Surah {ref['surah']} Ayat {ref['ayat']}: {ref.get('terjemahan', '')}"
@@ -33,6 +40,7 @@ def _build_result_row(
     elapsed: float,
     error: str | None,
 ) -> dict:
+    # WHY: Builder tunggal mencegah perbedaan schema row antara success dan error path.
     """Bangun row hasil evaluasi dengan skema stabil lintas pipeline."""
     return {
         "id": case.get("id", case_id),
@@ -58,6 +66,7 @@ def call_rag_api(
     timeout: int = 120,
     top_k: int = 3,
 ) -> dict:
+    # WHY: Endpoint call dipusatkan untuk menjaga header/payload konsisten.
     """Panggil endpoint `/api/ask` dan kembalikan respons JSON mentah."""
     headers = {"Content-Type": "application/json"}
     if auth_token:
@@ -87,6 +96,7 @@ def query_all(
     top_k: int = 3,
     max_cases: int = 0,
 ) -> list[dict]:
+    # WHY: Fungsi ini jadi loop eksekusi utama agar retry/delay/log progress terkontrol.
     """Kirim seluruh kasus uji ke backend dan kumpulkan hasil terstruktur."""
     if max_cases > 0:
         dataset = dataset[:max_cases]
@@ -158,6 +168,7 @@ def query_all(
 
 
 def check_backend_health(api_url: str) -> dict:
+    # WHY: Health check dini mencegah evaluasi panjang gagal karena backend mati.
     """Periksa endpoint health backend dan kembalikan JSON status."""
     health = httpx.get(f"{api_url.rstrip('/')}/health", timeout=10)
     health.raise_for_status()
@@ -165,6 +176,7 @@ def check_backend_health(api_url: str) -> dict:
 
 
 def split_results(all_results: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    # WHY: Pemisahan positif/negatif/error dipakai ulang oleh semua evaluator metrik.
     """Pisahkan hasil ke grup positif, negatif, dan error."""
     positive = [r for r in all_results if r["should_answer"] and not r.get("error")]
     negative = [r for r in all_results if not r["should_answer"] and not r.get("error")]

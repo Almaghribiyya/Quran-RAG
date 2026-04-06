@@ -1,9 +1,11 @@
-"""Orkestrasi utama eksekusi evaluasi end-to-end.
+# WHY: File ini menjadi orkestrator tunggal evaluasi agar alur run tetap
+# konsisten lintas mode (normal, skip metric, local proxy).
+# WARNING: Ubah default CLI hanya jika README dan artefak operasional ikut disinkronkan.
+# Ref: apps/evaluation/README.md
 
-Aturan komentar file ini:
-- Pertahankan urutan tahap evaluasi agar output tetap konsisten.
-- Hindari perubahan behavior default CLI tanpa pembaruan README.
-"""
+# =======
+# Imports
+# =======
 
 import argparse
 import sys
@@ -31,7 +33,13 @@ from .utils import (
 )
 
 
+# ==================
+# CLI Configuration
+# ==================
+
+
 def build_parser() -> argparse.ArgumentParser:
+    # WHY: Parser dipusatkan agar kontrak CLI tidak tersebar di beberapa lokasi.
     """Bangun parser CLI untuk seluruh opsi evaluasi."""
     parser = argparse.ArgumentParser(
         description="Evaluasi Performa Sistem Tanya Jawab Al-Qur'an (RAG)",
@@ -124,6 +132,7 @@ Contoh:
 
 
 def print_header(args: argparse.Namespace) -> None:
+    # WHY: Header konfigurasi membantu audit cepat parameter run sebelum eksekusi.
     """Cetak ringkasan konfigurasi eksekusi di awal run."""
     print("=" * 70)
     print("  EVALUASI SISTEM TANYA JAWAB AL-QUR'AN BERBASIS RAG")
@@ -143,6 +152,7 @@ def print_header(args: argparse.Namespace) -> None:
 
 
 def run_deepeval_with_fallbacks(args: argparse.Namespace, positive: list[dict]) -> dict:
+    # WHY: Fallback berurutan menjaga run tetap lanjut saat model evaluator utama gagal.
     """Jalankan DeepEval berurutan dengan fallback model evaluator."""
     model_candidates = parse_model_candidates(
         args.eval_model,
@@ -202,6 +212,7 @@ def run_deepeval_with_fallbacks(args: argparse.Namespace, positive: list[dict]) 
 
 
 def main() -> None:
+    # WHY: Entrypoint tunggal menjaga urutan: health -> query -> scoring -> export.
     """Entrypoint evaluasi: health check, query, scoring, dan ekspor laporan."""
     parser = build_parser()
     args = parser.parse_args()

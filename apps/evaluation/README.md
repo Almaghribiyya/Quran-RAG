@@ -3,6 +3,18 @@
 Modul ini digunakan untuk evaluasi end-to-end kualitas jawaban sistem RAG Al-Qur'an.
 Setelah konsolidasi, alur evaluasi aktif dipusatkan melalui `run_evaluation.py`.
 
+WHY:
+- Menjaga satu jalur evaluasi aktif agar operasional sederhana dan hasil mudah diaudit.
+
+WARNING:
+- Jangan menambah command/script baru di README tanpa sinkronisasi implementasi aktual.
+- Jangan ubah arti target metrik tanpa pembaruan dokumen governance/report.
+
+Ref:
+- `apps/evaluation/run_evaluation.py`
+- `apps/evaluation/eval_core/pipeline.py`
+- `docs/governance/change_ledger.md`
+
 ## Ringkasan Arsitektur
 
 Eksekusi utama:
@@ -86,6 +98,9 @@ python run_evaluation.py --auth-token YOUR_FIREBASE_TOKEN
 - `--eval-model-fallbacks <m1,m2,...>` → fallback evaluator
 - `--local-metrics-only` → tanpa evaluator eksternal
 
+WARNING:
+- `--local-metrics-only` ditujukan untuk iterasi cepat anti-rate-limit, bukan pengganti evaluasi final penuh.
+
 Lihat help lengkap:
 
 ```bash
@@ -98,9 +113,9 @@ Output default berada di `apps/evaluation/results/`:
 
 ```text
 hasil_evaluasi_YYYYMMDD_HHMMSS.csv
- deepeval_detail_YYYYMMDD_HHMMSS.csv
- bertscore_detail_YYYYMMDD_HHMMSS.csv
- ringkasan_metrik_YYYYMMDD_HHMMSS.csv
+deepeval_detail_YYYYMMDD_HHMMSS.csv
+bertscore_detail_YYYYMMDD_HHMMSS.csv
+ringkasan_metrik_YYYYMMDD_HHMMSS.csv
 ```
 
 ## Dataset
@@ -133,6 +148,10 @@ Target operasional saat ini:
 
 Catatan:
 - Jika evaluator eksternal tidak stabil (`rate limit` / validasi JSON gagal), gunakan `--skip-deepeval` atau `--local-metrics-only` untuk menjaga iterasi tetap berjalan.
+
+Ref:
+- `apps/evaluation/eval_core/metrics.py`
+- `apps/evaluation/eval_core/pipeline.py`
 
 ## Catatan Konsolidasi Modul
 

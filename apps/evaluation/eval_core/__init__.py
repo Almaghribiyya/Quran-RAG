@@ -1,9 +1,10 @@
-"""Public entrypoints untuk paket eval_core.
+# WHY: File ini menjaga surface API paket tetap kecil dan stabil.
+# WARNING: Jangan tambahkan logika bisnis di __init__ agar import side-effect aman.
+# Ref: apps/evaluation/eval_core/pipeline.py
 
-Aturan komentar file ini:
-- Tetap minimal; hanya expose API paket yang stabil.
-- Hindari logika bisnis di `__init__`.
-"""
+# =========================
+# Public Package Interface
+# =========================
 
 from .pipeline import main
 

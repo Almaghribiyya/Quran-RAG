@@ -1743,7 +1743,7 @@ Status implementasi rekomendasi ringan: **100% selesai**.
 
 Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga kode tetap modular, bersih, dan mudah dirawat.
 
-#### 7.5.1 Aturan Batas Panjang File
+#### 7.6.1 Aturan Batas Panjang File
 
 1. **File Backend / Logic Umum**
   - Maksimum: **300 baris** per file.
@@ -1758,7 +1758,7 @@ Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga ko
   - Berlaku untuk: `.jsx`, `.tsx`, `.vue`, `.svelte`, `.html`, `.css`, `.scss`, serta file komponen/halaman UI.
   - **Tidak ada batas panjang baris yang dipaksakan** (refaktor berdasarkan panjang file dilewati untuk kategori ini).
 
-#### 7.5.2 Instruksi Deteksi (Wajib sebelum Refaktor)
+#### 7.6.2 Instruksi Deteksi (Wajib sebelum Refaktor)
 
 - Pindai seluruh file dalam proyek.
 - Hitung total baris per file (gunakan hitungan baris mentah untuk keamanan).
@@ -1766,7 +1766,7 @@ Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga ko
 - Tandai semua file yang melampaui batas kategori masing-masing.
 - Laporkan daftar file yang ditandai **sebelum** refaktor dilakukan.
 
-#### 7.5.3 Instruksi Refaktor (Wajib dipatuhi)
+#### 7.6.3 Instruksi Refaktor (Wajib dipatuhi)
 
 1. Analisis tanggung jawab dalam file (fungsi, kelas, kelompok logika).
 2. Pecah berdasarkan **Single Responsibility Principle (SRP)**.
@@ -1776,7 +1776,7 @@ Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga ko
 6. Pastikan tidak ada circular dependency.
 7. Jika file dipecah menjadi folder modul, tambahkan `__init__.py` untuk re-export yang rapi.
 
-#### 7.5.4 Batasan Implementasi
+#### 7.6.4 Batasan Implementasi
 
 - Dilarang refaktor file frontend karena alasan batas panjang file.
 - Dilarang mengubah perilaku/logika; hanya merestrukturisasi.
@@ -1784,7 +1784,7 @@ Mulai dokumen ini diperbarui, proyek menerapkan kebijakan wajib untuk menjaga ko
 - Dilarang meninggalkan fungsi tanpa tempat modul yang jelas.
 - Setelah refaktor, wajib verifikasi dengan test yang relevan.
 
-#### 7.5.5 Pengecualian Artefak Non-Source (Wajib Dipahami)
+#### 7.6.5 Pengecualian Artefak Non-Source (Wajib Dipahami)
 
 Aturan batas panjang file pada bagian ini **berfokus pada file source code executable**. Oleh karena itu, item berikut dikecualikan dari kewajiban split file:
 
@@ -1802,7 +1802,7 @@ Ketentuan wajib untuk file yang dikecualikan:
 
 Mulai dokumen ini diperbarui, setiap perubahan proyek **wajib** dicatat pada ledger perubahan agar jejak eksekusi dapat diaudit saat sidang/validasi.
 
-#### 7.6.1 Ruang Lingkup yang Wajib Dicatat
+#### 7.7.1 Ruang Lingkup yang Wajib Dicatat
 
 Seluruh aktivitas berikut wajib tercatat (tanpa pengecualian):
 
@@ -1813,7 +1813,7 @@ Seluruh aktivitas berikut wajib tercatat (tanpa pengecualian):
 5. **Saran/Rekomendasi** teknis yang memengaruhi roadmap atau quality gate.
 6. **Perbaikan/Fix** bug, regression, atau hardening.
 
-#### 7.6.2 Lokasi Ledger dan Format Minimal
+#### 7.7.2 Lokasi Ledger dan Format Minimal
 
 - Ledger utama: `docs/governance/change_ledger.md`.
 - Format entri minimal harus memuat:
@@ -1821,11 +1821,11 @@ Seluruh aktivitas berikut wajib tercatat (tanpa pengecualian):
   - `Jenis` (`ADD | EDIT | DELETE | REDUCE | RECOMMENDATION | FIX`)
   - `File Terdampak`
   - `Ringkasan Perubahan`
-  - `Alasan/WHY`
+  - `WHY`
   - `Validasi` (test/command/check yang dijalankan)
   - `Artefak Bukti` (log/CSV/path output)
 
-#### 7.6.3 Aturan Operasional
+#### 7.7.3 Aturan Operasional
 
 1. Setiap task teknis selesai **wajib** diikuti update ledger pada hari yang sama.
 2. Klaim status "selesai" tanpa entri ledger dianggap **belum valid**.

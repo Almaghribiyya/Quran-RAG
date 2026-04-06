@@ -1,18 +1,26 @@
-"""Perhitungan metrik evaluasi (DeepEval, BERTScore, dan proxy lokal).
+# WHY: Modul ini menampung seluruh perhitungan metrik agar pipeline utama tetap
+# fokus pada orkestrasi, bukan detail scoring.
+# WARNING: Perubahan rumus/threshold dapat mengubah interpretasi hasil penelitian.
+# Ref: apps/evaluation/eval_core/pipeline.py
 
-Aturan komentar file ini:
-- Prioritaskan kejelasan alur metrik dan fallback saat evaluator eksternal gagal.
-- Jangan ubah rumus/skema output tanpa sinkronisasi `reporting.py`.
-"""
+# =======
+# Imports
+# =======
 
 import time
 from typing import Any
+
+
+# ======================
+# Local Proxy Evaluators
+# ======================
 
 
 def run_local_relevancy_proxy(
     positive_results: list[dict],
     model_name: str = "intfloat/multilingual-e5-base",
 ) -> dict:
+    # WHY: Proxy lokal dipakai saat evaluator eksternal terhambat quota/rate-limit.
     """Hitung proxy relevansi lokal berbasis cosine query-answer.
 
     Dipakai saat DeepEval tidak stabil (quota/schema), agar iterasi dev tetap
@@ -61,6 +69,7 @@ def run_local_faithfulness_proxy(
     positive_results: list[dict],
     model_name: str = "intfloat/multilingual-e5-base",
 ) -> dict:
+    # WHY: Proxy faithfulness menjaga sinyal grounding saat DeepEval tidak reliabel.
     """Hitung proxy faithfulness lokal berbasis cosine answer-context.
 
     Untuk tiap kasus, skor faithfulness diambil sebagai kemiripan maksimum
@@ -121,6 +130,7 @@ def run_deepeval_evaluation(
     model_label: str,
     sleep_seconds: float = 0.0,
 ) -> dict:
+    # WHY: DeepEval utama dipisah agar fallback model mudah dipanggil berulang.
     """Jalankan DeepEval untuk kasus positif dan kumpulkan skor detail."""
     try:
         from deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric
@@ -224,6 +234,7 @@ def run_deepeval_evaluation(
 
 
 def run_bertscore_evaluation(positive_results: list[dict]) -> dict:
+    # WHY: BERTScore jadi metrik semantik pelengkap yang independen dari judge LLM.
     """Hitung BERTScore (precision, recall, f1) untuk kasus positif."""
     try:
         from bert_score import score as bert_score_fn
@@ -271,6 +282,7 @@ def run_bertscore_evaluation(positive_results: list[dict]) -> dict:
 
 
 def evaluate_negative_rejection(negative_results: list[dict]) -> dict:
+    # WHY: Domain gate penting; kasus negatif harus ditolak konsisten.
     """Evaluasi akurasi penolakan untuk kasus yang seharusnya ditolak."""
     if not negative_results:
         return {"accuracy": None, "total": 0, "correct": 0, "details": []}

@@ -1,9 +1,11 @@
-"""Utilitas pendukung evaluasi (dataset, env key, dan model DeepEval).
+# WHY: Helper util dipisahkan agar pipeline tetap fokus pada orkestrasi, sementara
+# parsing env/dataset/model setup dikelola di satu tempat.
+# WARNING: Parsing .env harus backward compatible karena dipakai lintas environment.
+# Ref: apps/backend/.env.example
 
-Aturan komentar file ini:
-- Pastikan helper tetap side-effect minimal selain pembacaan env/file yang eksplisit.
-- Perubahan parsing env harus backward compatible dengan format `.env` saat ini.
-"""
+# =======
+# Imports
+# =======
 
 import json
 import os
@@ -16,13 +18,20 @@ from .constants import (
 )
 
 
+# =====================
+# Environment Utilities
+# =====================
+
+
 def _prepare_deepeval_env() -> None:
+    # WHY: Telemetry dimatikan untuk menghindari noise/error di environment terbatas.
     """Matikan telemetry agar inisialisasi DeepEval tidak blocking di env terbatas."""
     os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
     os.environ.setdefault("DEEPEVAL_DISABLE_TELEMETRY", "1")
 
 
 def load_dataset(path: str) -> list[dict]:
+    # WHY: Loader mendukung dua format dataset agar transisi file lama tetap aman.
     """Muat dataset evaluasi dari JSON (list langsung atau key `test_cases`)."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
@@ -32,6 +41,7 @@ def load_dataset(path: str) -> list[dict]:
 
 
 def parse_env_value(raw: str) -> str:
+    # WHY: Normalisasi ini mencegah token env rusak oleh quote/comment inline.
     """Normalisasi nilai environment dari baris `.env` mentah."""
     value = raw.strip()
     if "#" in value:
@@ -47,6 +57,7 @@ def parse_env_value(raw: str) -> str:
 
 
 def load_key_from_backend_env(key_name: str) -> str:
+    # WHY: Fallback ke backend/.env menjaga CLI evaluasi tetap praktis saat local run.
     """Ambil API key dari env aktif atau fallback membaca file backend `.env`."""
     value = os.environ.get(key_name, "").strip()
     if value:
@@ -68,12 +79,14 @@ def load_key_from_backend_env(key_name: str) -> str:
 
 
 def is_rejection(jawaban: str) -> bool:
+    # WHY: Rule berbasis fragmen menjaga deteksi rejection tetap deterministik.
     """Deteksi apakah jawaban termasuk pola penolakan domain."""
     lower = jawaban.lower()
     return any(frag.lower() in lower for frag in REJECTION_FRAGMENTS)
 
 
 def parse_model_candidates(primary_model: str, raw_fallbacks: str) -> list[str]:
+    # WHY: Deduplikasi kandidat mencegah percobaan evaluator yang sama berulang.
     """Bangun daftar kandidat model evaluator secara berurutan tanpa duplikasi."""
     candidates = [primary_model.strip()]
     if raw_fallbacks.strip():
@@ -93,6 +106,7 @@ def parse_model_candidates(primary_model: str, raw_fallbacks: str) -> list[str]:
 
 
 def build_deepeval_model(model_name: str) -> tuple[Any | None, str]:
+    # WHY: Builder model memisahkan detail provider agar pipeline tetap provider-agnostic.
     """Inisialisasi model evaluator DeepEval berdasarkan provider model."""
     model_lower = model_name.lower()
     _prepare_deepeval_env()
@@ -130,6 +144,7 @@ def build_deepeval_model(model_name: str) -> tuple[Any | None, str]:
 
 
 def has_valid_deepeval_scores(result: dict) -> bool:
+    # WHY: Guard ini dipakai untuk memutuskan apakah perlu fallback evaluator.
     """Validasi minimal bahwa skor DeepEval terisi untuk dua metrik utama."""
     if not result:
         return False

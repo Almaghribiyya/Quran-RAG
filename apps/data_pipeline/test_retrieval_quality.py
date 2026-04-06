@@ -1,3 +1,13 @@
+# WHY: Script ini menjadi quality gate retrieval pasca-ingestion untuk memastikan
+# query surah spesifik, tematik, dan non-domain tetap sesuai ekspektasi.
+# WARNING: Jangan ubah urutan evaluasi PASS/FAIL atau kriteria skor tanpa
+# sinkronisasi target acceptance di dokumen utama.
+# Ref: apps/data_pipeline/retrieval_quality_config.py
+
+# =======
+# Imports
+# =======
+
 import time
 
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -20,7 +30,13 @@ from retrieval_quality_utils import (
 )
 
 
+# ==========
+# Entrypoint
+# ==========
+
+
 def main() -> None:
+    # WHY: Header run dibutuhkan untuk audit cepat parameter saat script dijalankan.
     print("=" * 72)
     print("RETRIEVAL QUALITY TEST — QURAN RAG")
     print(f"Qdrant: {QDRANT_URL} | Collection: {COLLECTION_NAME} | Top-K: {TOP_K}")
@@ -50,6 +66,8 @@ def main() -> None:
     started = time.time()
 
     for test_case in TEST_CASES:
+        # WHY: Deteksi surah dipakai untuk mengaktifkan metadata filter ketika
+        # query bersifat named-entity (surah tertentu).
         detected_surah = detect_surah_from_query(test_case.query)
         query_filter = None
         if detected_surah:
@@ -92,6 +110,8 @@ def main() -> None:
             print("  ℹ Filter surah: tidak aktif (query tematik)")
 
         if test_case.should_reject:
+            # WHY: Rejection lulus jika salah satu guardrail terpenuhi:
+            # heuristik non-domain atau skor retrieval di bawah threshold.
             out_of_domain = is_out_of_domain_query(test_case.query)
             if top_score < REJECTION_THRESHOLD or out_of_domain:
                 reason = (
@@ -116,6 +136,7 @@ def main() -> None:
             continue
 
         if test_case.expected_any_surah:
+            # WHY: Untuk query implisit, cukup salah satu kandidat surah relevan muncul.
             found_any = any(
                 is_expected_surah_found(parsed_results, candidate)
                 for candidate in test_case.expected_any_surah

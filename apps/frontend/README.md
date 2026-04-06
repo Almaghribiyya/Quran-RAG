@@ -1,4 +1,4 @@
-# frontend
+# Frontend
 
 A new Flutter project.
 
@@ -59,7 +59,7 @@ Catat nilai:
 
 ### 5) Build release signed APK (tanpa hardcode URL)
 
-Run dari folder `frontend`:
+Run dari folder `apps/frontend`:
 
 ```powershell
 flutter build apk --release --dart-define=PRODUCTION_MODE=true --dart-define=API_BASE_URL=http://192.168.0.101:8000

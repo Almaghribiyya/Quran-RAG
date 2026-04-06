@@ -1,11 +1,31 @@
+# WHY: Konfigurasi retrieval quality dipusatkan agar baseline pengujian tetap
+# konsisten untuk seluruh script quality gate data pipeline.
+# WARNING: Ubah threshold/daftar test case hanya dengan pembaruan artefak evaluasi
+# agar interpretasi hasil sebelum-sesudah tetap valid.
+# Ref: apps/data_pipeline/test_retrieval_quality.py
+
+# =======
+# Imports
+# =======
+
 import re
 from dataclasses import dataclass
+
+
+# ======================
+# Retrieval Configuration
+# ======================
 
 QDRANT_URL = "http://localhost:6333"
 COLLECTION_NAME = "quran_hybrid_collection"
 MODEL_NAME = "intfloat/multilingual-e5-base"
 TOP_K = 5
 REJECTION_THRESHOLD = 0.65
+
+
+# ==============================
+# Domain Guardrails and Canonical
+# ==============================
 
 NON_QURAN_KEYWORDS = {
     "memasak",
@@ -50,11 +70,19 @@ SURAH_CANONICAL_NAMES: dict[int, str] = {
     111: "Al-Lahab", 112: "Al-Ikhlāṣ", 113: "Al-Falaq", 114: "An-Nās",
 }
 
+
+# WHY: Pattern ini membersihkan kata query generik supaya deteksi nama surah
+# lebih stabil dan tidak bias oleh kata tanya umum.
 _COMMON_QUERY_WORDS_PATTERN = re.compile(
     r"\b(apa|bagaimana|jelaskan|sebutkan|isi|kandungan|tentang|tentangnya|"
     r"makna|arti|artinya|surah|surat|dalam|pada|di|ke|nomor|no|alquran|"
     r"alqur'an|al-quran|quran|qur'an)\b"
 )
+
+
+# ==========
+# Data Model
+# ==========
 
 
 @dataclass
@@ -66,6 +94,10 @@ class RetrievalTestCase:
     description: str = ""
     expected_any_surah: list[str] | None = None
 
+
+# =============
+# Test Fixtures
+# =============
 
 TEST_CASES: list[RetrievalTestCase] = [
     RetrievalTestCase("T-01", "Apa isi Surah Al-Fatihah?", "Al-Fātiḥah", False, "harus dapat Al-Fatihah"),
@@ -87,6 +119,11 @@ TEST_CASES: list[RetrievalTestCase] = [
         expected_any_surah=["Aṣ-Ṣāffāt", "Al-Anbiyā'"],
     ),
 ]
+
+
+# ==========
+# Public API
+# ==========
 
 __all__ = [
     "QDRANT_URL",

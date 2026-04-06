@@ -1,13 +1,20 @@
-"""Pelaporan hasil evaluasi ke terminal dan file CSV.
+# WHY: Semua format output evaluasi dipusatkan di file ini agar jalur laporan
+# terminal dan CSV konsisten untuk kebutuhan sidang/audit.
+# WARNING: Nama kolom CSV dianggap kontrak artefak; perubahan butuh sinkronisasi docs.
+# Ref: docs/reports/ringkasan_sidang_terkonsolidasi.md
 
-Aturan komentar file ini:
-- Nama kolom output CSV dianggap kontrak pelaporan; ubah dengan hati-hati.
-- Jaga format ringkasan terminal tetap stabil untuk kebutuhan review cepat.
-"""
+# =======
+# Imports
+# =======
 
 import csv
 from datetime import datetime
 from pathlib import Path
+
+
+# =================
+# Console Reporting
+# =================
 
 
 def print_summary(
@@ -16,6 +23,7 @@ def print_summary(
     rejection_results: dict,
     all_results: list[dict],
 ) -> None:
+    # WHY: Ringkasan terminal dibuat ringkas agar reviewer cepat membaca status run.
     """Tampilkan ringkasan metrik dan distribusi hasil ke terminal."""
     try:
         from tabulate import tabulate
@@ -157,6 +165,7 @@ def export_results(
     rejection_results: dict,
     output_dir: Path,
 ) -> None:
+    # WHY: Ekspor multi-file memisahkan detail dan ringkasan supaya mudah dilampirkan.
     """Ekspor hasil evaluasi lengkap dan ringkasan metrik ke CSV bertimestamp."""
     output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
