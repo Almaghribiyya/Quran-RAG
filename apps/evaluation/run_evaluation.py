@@ -2,7 +2,7 @@
 """
 Entrypoint evaluasi sistem Tanya Jawab Al-Qur'an (RAG).
 
-Logika utama dipisah ke modul `evaluation/eval_core/*`
+Logika utama dipisah ke modul `apps/evaluation/eval_core/*`
 agar file tetap modular dan mudah dirawat.
 """
 

@@ -5,7 +5,7 @@
 > **Institusi:** Fakultas Ilmu Komputer, Universitas Pembangunan Nasional "Veteran" Jakarta
 > **Status Dokumen:** v1.20 — **DOKUMEN HIDUP** — landasan utama + sinkronisasi dokumen operasional terbaru
 > **Terakhir Diperbarui:** April 2026
-> **Folder Tercakup:** `backend/` ✅ | `frontend/` ✅ | `data_pipeline/` ✅ | `evaluation/` ✅ | `docs/` ✅ | `tools/` ✅ | `docker-compose.yml` ✅
+> **Folder Tercakup:** `apps/backend/` ✅ | `apps/frontend/` ✅ | `apps/data_pipeline/` ✅ | `apps/evaluation/` ✅ | `docs/` ✅ | `tools/` ✅ | `docker-compose.yml` ✅
 
 ---
 
@@ -150,7 +150,7 @@ Menjadi referensi digital terpercaya bagi masyarakat Muslim Indonesia untuk mema
 
 ### 2.3 Arsitektur Layar & Navigasi Aplikasi
 
-Berdasarkan struktur `frontend/lib/views/`, aplikasi memiliki empat layar utama:
+Berdasarkan struktur `apps/frontend/lib/views/`, aplikasi memiliki empat layar utama:
 
 ```
 Aplikasi Q&A Al-Qur'an
@@ -394,7 +394,7 @@ Sistem terdiri dari 4 komponen utama yang saling terintegrasi:
 
 ```
 TA/
-├── backend/
+├── apps/backend/
 │   ├── .env.example
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -427,7 +427,7 @@ TA/
 │           ├── test_rag_service.py
 │           └── test_schemas.py
 │
-├── frontend/
+├── apps/frontend/
 │   ├── android/ | ios/ | linux/ | macos/ | web/ | windows/
 │   ├── test/
 │   │   ├── models/message_model_test.dart
@@ -475,13 +475,13 @@ TA/
 │       ├── firebase_options.dart
 │       └── main.dart
 │
-├── data_pipeline/
+├── apps/data_pipeline/
 │   ├── chunking.py                  ← Structural chunking per ayat
 │   ├── document_builder.py          ← Builder dokumen + metadata per ayat
 │   ├── ingestion.py                 ← Ingestion end-to-end ke Qdrant
 │   └── requirements.txt
 │
-├── evaluation/
+├── apps/evaluation/
 │   ├── eval_dataset.json            ← Dataset Q&A ground truth
 │   ├── README.md                    ← Panduan evaluasi
 │   ├── requirements.txt
@@ -759,11 +759,11 @@ Semua test ini berjalan tanpa Qdrant, LLM, atau Firebase aktif. Dependencies di-
 Cara jalankan:
 ```bash
 # Tier 1 (mock, cepat, tanpa infrastruktur)
-pytest backend/app/tests/ -v --ignore=backend/app/tests/test_conversation_integration.py --ignore=backend/app/tests/test_conversation_edge_cases.py
+pytest apps/backend/app/tests/ -v --ignore=apps/backend/app/tests/test_conversation_integration.py --ignore=apps/backend/app/tests/test_conversation_edge_cases.py
 
 # Tier 2 (real backend, setelah docker compose up)
-pytest backend/app/tests/test_conversation_integration.py -v -s
-pytest backend/app/tests/test_conversation_edge_cases.py -v -s
+pytest apps/backend/app/tests/test_conversation_integration.py -v -s
+pytest apps/backend/app/tests/test_conversation_edge_cases.py -v -s
 ```
 
 ### 3.5 Spesifikasi Teknis — Frontend
@@ -1250,7 +1250,7 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - ./backend/.env                     # secrets via env file, bukan hardcode
+      - ./apps/backend/.env                     # secrets via env file, bukan hardcode
     environment:
       - QDRANT_URL=http://qdrant:6333      # override ke Docker internal network
       - AUTH_ENABLED=true
@@ -1259,7 +1259,7 @@ services:
         condition: service_healthy         # tunggu healthcheck Qdrant lulus
     restart: unless-stopped
     volumes:
-      - ./backend/firebase-credentials.json:/app/firebase-credentials.json:ro
+      - ./apps/backend/firebase-credentials.json:/app/firebase-credentials.json:ro
 
 volumes:
   qdrant_data:
@@ -1272,9 +1272,9 @@ volumes:
 DEVELOPMENT:
 ┌──────────────────────────────────────────┐
 │  Developer Machine (AMD Ryzen 3 5300U)   │
-│  ├── backend/         (python lokal)     │
+│  ├── apps/backend/         (python lokal)     │
 │  ├── Qdrant          (Docker container)  │
-│  └── frontend/       (Android emulator) │
+│  └── apps/frontend/       (Android emulator) │
 └──────────────────────────────────────────┘
 
 PRODUKSI (docker-compose up --build):
@@ -1426,8 +1426,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
-      - run: pip install -r backend/requirements.txt
-      - run: pytest backend/app/tests/ -v --tb=short
+      - run: pip install -r apps/backend/requirements.txt
+      - run: pytest apps/backend/app/tests/ -v --tb=short
 ```
 
 ---
@@ -1577,25 +1577,25 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 
 | Iterasi | Sumber Data Baru | Status | Perubahan Utama |
 |---------|-----------------|--------|-----------------|
-| v0.1 | `backend/` | ✅ Selesai | Dokumen awal — hanya backend |
-| v1.0 | `frontend/` + `data_pipeline/` + `evaluation/` + Proposal PDF + Catatan Sidang | ✅ Selesai | Dokumen komprehensif penuh, semua folder, respons lengkap catatan sidang |
-| v1.1 | `docker-compose.yml` + seluruh file test backend + `pubspec.yaml` + `eval_dataset.json` + `evaluation/README.md` | ✅ Selesai | Docker-compose aktual, frontend stack dikonfirmasi (Provider), target metrik evaluasi eksplisit, dataset 25 kasus, testing 2-tier |
+| v0.1 | `apps/backend/` | ✅ Selesai | Dokumen awal — hanya backend |
+| v1.0 | `apps/frontend/` + `apps/data_pipeline/` + `apps/evaluation/` + Proposal PDF + Catatan Sidang | ✅ Selesai | Dokumen komprehensif penuh, semua folder, respons lengkap catatan sidang |
+| v1.1 | `docker-compose.yml` + seluruh file test backend + `pubspec.yaml` + `eval_dataset.json` + `apps/evaluation/README.md` | ✅ Selesai | Docker-compose aktual, frontend stack dikonfirmasi (Provider), target metrik evaluasi eksplisit, dataset 25 kasus, testing 2-tier |
 | v1.5 | `login_view.dart`, `settings_view.dart`, `sidebar_menu.dart`, `chat_viewmodel_test.dart` | ✅ Selesai | Login 2-step dengan auto-register, settings dengan avatar initials fallback, sidebar dengan search bar + About dialog (7 metadata + 6.236 ayat), ChatViewModel test suite komprehensif (40+ test cases, 10 grup) |
 | v1.6 | Analisis retrieval failure + Issue #9 | ✅ Selesai | Tambahkan Issue #9 (Retrieval Failure nama surah), cross-reference ke `rag_retrieval_analysis.md`, perkuat checklist pra-sidang |
 | v1.7 | Konsolidasi dokumen operasional (`docs/roadmaps/implementation_master_playbook_2026-03-30.md`, `docs/roadmaps/next_phase_roadmap_100_percent_2026-03-30.md`, `docs/governance/commenting-guidelines.md`) | ✅ Selesai | Sinkronisasi lintas dokumen dengan `claude.MD`, tambah rekomendasi formal pra-sidang, dan tetapkan `claude.MD` sebagai satu sumber kebenaran |
-| v1.8 | Optimasi prompt-konteks backend + eksekusi ulang uji cepat evaluasi (`llm_service.py`, `rag_service.py`, `test_rag_service.py`, `evaluation/README.md`) | ✅ Selesai | Prompt dipadatkan, konteks/riwayat di-clip agar hemat token, regresi `test_rag_service.py` lulus (`8 passed`), uji cepat pasca-optimasi tercatat |
-| v1.9 | Skrip evaluasi A/B + governance change ledger (`evaluation/run_ab_evaluation.py`, `docs/governance/change_ledger.md`, sinkronisasi docs) | ✅ Selesai | Menambah eksperimen A/B endpoint-level dengan output komparatif, memperketat aturan pencatatan perubahan lintas dokumen, dan validasi CLI A/B selesai |
+| v1.8 | Optimasi prompt-konteks backend + eksekusi ulang uji cepat evaluasi (`llm_service.py`, `rag_service.py`, `test_rag_service.py`, `apps/evaluation/README.md`) | ✅ Selesai | Prompt dipadatkan, konteks/riwayat di-clip agar hemat token, regresi `test_rag_service.py` lulus (`8 passed`), uji cepat pasca-optimasi tercatat |
+| v1.9 | Skrip evaluasi A/B + governance change ledger (`apps/evaluation/run_ab_evaluation.py`, `docs/governance/change_ledger.md`, sinkronisasi docs) | ✅ Selesai | Menambah eksperimen A/B endpoint-level dengan output komparatif, memperketat aturan pencatatan perubahan lintas dokumen, dan validasi CLI A/B selesai |
 | v1.10 | Rapikan metadata dokumen + finalisasi struktur docs (`claude.MD`, `docs/governance/change_ledger.md`, `docs/roadmaps/*`, `docs/reports/*`) | ✅ Selesai | Menyelaraskan header dokumen dengan status terbaru (April 2026), mengunci referensi struktur `docs/governance`, `docs/roadmaps`, `docs/reports`, dan memperkuat konsistensi audit lintas dokumen |
-| v1.11 | Normalisasi bahasa & penamaan Indonesia tahap lanjut (`docs/roadmaps/*`, `docs/governance/*`, `evaluation/README.md`, `claude.MD`) | ✅ Selesai | Menambahkan roadmap/standar bahasa resmi, menormalkan istilah operasional lintas dokumen, dan menyinkronkan status dokumen utama ke versi terbaru |
+| v1.11 | Normalisasi bahasa & penamaan Indonesia tahap lanjut (`docs/roadmaps/*`, `docs/governance/*`, `apps/evaluation/README.md`, `claude.MD`) | ✅ Selesai | Menambahkan roadmap/standar bahasa resmi, menormalkan istilah operasional lintas dokumen, dan menyinkronkan status dokumen utama ke versi terbaru |
 | v1.12 | Rencana bertahap analisis-debugging-optimasi folder demi folder (`docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md`, `claude.MD`) | ✅ Selesai | Menetapkan urutan eksekusi mulai folder paling sedikit file, lengkap dengan template kerja, acceptance, dan definisi selesai global |
 | v1.13 | Eksekusi fase C folder docs + normalisasi istilah lintas roadmap/governance (`docs/roadmaps/*`, `docs/governance/commenting-guidelines.md`, `docs/reports/fase_c_docs_review_2026-04-01.md`) | ✅ Selesai | Menuntaskan normalisasi bahasa dokumen aktif, menandai Fase C selesai, dan menambah laporan fase docs |
-| v1.14 | Eksekusi fase D folder backend + penguatan guardrail test (`backend/app/tests/test_rag_service.py`, `docs/reports/fase_d_backend_review_2026-04-01.md`, `docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md`) | ✅ Selesai | Mengaktifkan kembali 2 unit test backend yang sebelumnya tidak dieksekusi karena salah indentasi, memvalidasi `10 passed`, dan menandai Fase D selesai |
-| v1.15 | Eksekusi fase E folder evaluation + hardening interpretasi metrik (`evaluation/eval_core/metrics.py`, `evaluation/eval_core/pipeline.py`, `evaluation/run_ab_evaluation.py`, `docs/reports/fase_e_evaluation_review_2026-04-01.md`) | ✅ Selesai | Menandai `Negative Rejection` sebagai `N/A` saat subset tanpa kasus negatif, menambah warning operasional di pipeline evaluasi, dan menandai Fase E selesai |
-| v1.16 | Eksekusi fase F frontend subfase 1 (services + viewmodels) (`frontend/lib/services/nlp_service.dart`, `frontend/lib/viewmodels/chat_viewmodel.dart`, `docs/reports/fase_f_frontend_subfase_1_review_2026-04-01.md`) | ✅ Selesai (Subfase 1) | Menutup potensi resource leak lifecycle request HTTP, memvalidasi `flutter analyze` bersih dan `49 tests passed`, serta mencatat progres Fase F tanpa menutup subfase views/widgets |
-| v1.17 | Eksekusi fase F frontend subfase 2 (views/widgets) + penutupan fase (`frontend/lib/views/widgets/chat/chat_input_composer.dart`, `frontend/lib/views/widgets/sidebar_menu.dart`, `docs/reports/fase_f_frontend_subfase_2_review_2026-04-01.md`) | ✅ Selesai | Menguatkan lifecycle listener widget dan guard async logout, memvalidasi `flutter analyze` bersih dan `65 tests passed`, serta menutup Fase F sesuai roadmap |
+| v1.14 | Eksekusi fase D folder backend + penguatan guardrail test (`apps/backend/app/tests/test_rag_service.py`, `docs/reports/fase_d_backend_review_2026-04-01.md`, `docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md`) | ✅ Selesai | Mengaktifkan kembali 2 unit test backend yang sebelumnya tidak dieksekusi karena salah indentasi, memvalidasi `10 passed`, dan menandai Fase D selesai |
+| v1.15 | Eksekusi fase E folder evaluation + hardening interpretasi metrik (`apps/evaluation/eval_core/metrics.py`, `apps/evaluation/eval_core/pipeline.py`, `apps/evaluation/run_ab_evaluation.py`, `docs/reports/fase_e_evaluation_review_2026-04-01.md`) | ✅ Selesai | Menandai `Negative Rejection` sebagai `N/A` saat subset tanpa kasus negatif, menambah warning operasional di pipeline evaluasi, dan menandai Fase E selesai |
+| v1.16 | Eksekusi fase F frontend subfase 1 (services + viewmodels) (`apps/frontend/lib/services/nlp_service.dart`, `apps/frontend/lib/viewmodels/chat_viewmodel.dart`, `docs/reports/fase_f_frontend_subfase_1_review_2026-04-01.md`) | ✅ Selesai (Subfase 1) | Menutup potensi resource leak lifecycle request HTTP, memvalidasi `flutter analyze` bersih dan `49 tests passed`, serta mencatat progres Fase F tanpa menutup subfase views/widgets |
+| v1.17 | Eksekusi fase F frontend subfase 2 (views/widgets) + penutupan fase (`apps/frontend/lib/views/widgets/chat/chat_input_composer.dart`, `apps/frontend/lib/views/widgets/sidebar_menu.dart`, `docs/reports/fase_f_frontend_subfase_2_review_2026-04-01.md`) | ✅ Selesai | Menguatkan lifecycle listener widget dan guard async logout, memvalidasi `flutter analyze` bersih dan `65 tests passed`, serta menutup Fase F sesuai roadmap |
 | v1.18 | Rekap final lintas fase A–F + penutupan operasional (`docs/reports/rekap_final_fase_a_f_2026-04-01.md`, `docs/roadmaps/rencana_analisis_review_debugging_optimasi_bertahap_folder_2026-04-01.md`, `docs/governance/change_ledger.md`) | ✅ Selesai | Menyatukan hasil seluruh fase ke satu ringkasan penutupan yang menegaskan bukti validasi, traceability, dan status completion end-to-end |
-| v1.19 | Evaluasi no-limit token + build APK release (`evaluation/eval_core/*`, `evaluation/README.md`, `docs/reports/evaluasi_no_limit_dan_build_apk_2026-04-01.md`, `docs/reports/checklist_uji_smartphone_apk_2026-04-01.md`) | ✅ Selesai | Menambahkan mode metrik lokal anti-rate-limit, mengeksekusi evaluasi penuh tanpa blocker token eksternal, membangun APK release, dan menyiapkan checklist uji smartphone langsung |
-| v1.20 | Cleanup artefak usang + konsolidasi dokumentasi perubahan + penguatan ringan pra-sidang (`evaluation/results/*`, `docs/reports/ringkasan_sidang_terkonsolidasi.md`, `docs/governance/change_ledger.md`, `evaluation/generate_sidang_summary.py`, `backend/app/services/llm_service.py`) | ✅ Selesai | Menyisakan 2 hasil uji terbaru, merampingkan report/log perubahan menjadi dokumen inti, menambah logging fallback terstruktur, dan menyiapkan ringkasan sidang otomatis |
+| v1.19 | Evaluasi no-limit token + build APK release (`apps/evaluation/eval_core/*`, `apps/evaluation/README.md`, `docs/reports/evaluasi_no_limit_dan_build_apk_2026-04-01.md`, `docs/reports/checklist_uji_smartphone_apk_2026-04-01.md`) | ✅ Selesai | Menambahkan mode metrik lokal anti-rate-limit, mengeksekusi evaluasi penuh tanpa blocker token eksternal, membangun APK release, dan menyiapkan checklist uji smartphone langsung |
+| v1.20 | Cleanup artefak usang + konsolidasi dokumentasi perubahan + penguatan ringan pra-sidang (`apps/evaluation/results/*`, `docs/reports/ringkasan_sidang_terkonsolidasi.md`, `docs/governance/change_ledger.md`, `apps/evaluation/generate_sidang_summary.py`, `apps/backend/app/services/llm_service.py`) | ✅ Selesai | Menyisakan 2 hasil uji terbaru, merampingkan report/log perubahan menjadi dokumen inti, menambah logging fallback terstruktur, dan menyiapkan ringkasan sidang otomatis |
 
 ### 6.5 Checklist Pra-Sidang Skripsi
 
@@ -1697,27 +1697,27 @@ Hasil audit ringan tanpa menjalankan evaluasi berat:
 - **Terkonfirmasi selesai:** Postman collection tersedia di `docs/reports/QuranRAG.postman_collection.json`.
 - **Terkonfirmasi selesai:** `ApiConfig` production sudah difinalkan (`API_BASE_URL` + `PRODUCTION_MODE` via `--dart-define`) dan build release berhasil.
 - **Terkonfirmasi selesai:** idempotency check eksplisit untuk `ingestion.py` sudah ditambahkan (dedup key `surah-ayat` + opsi `--force-refresh`).
-- **Terkonfirmasi selesai:** backend tier-1 tests lulus (`51 passed`) dan APK release berhasil dibuat di `frontend/build/app/outputs/flutter-apk/app-release.apk`.
-- **Terkonfirmasi selesai:** gate retrieval final sudah diverifikasi (`test_retrieval_quality.py` lulus `10/10`) dengan artefak log `evaluation/results/retrieval_quality_20260331_183458.log`.
+- **Terkonfirmasi selesai:** backend tier-1 tests lulus (`51 passed`) dan APK release berhasil dibuat di `apps/frontend/build/app/outputs/flutter-apk/app-release.apk`.
+- **Terkonfirmasi selesai:** gate retrieval final sudah diverifikasi (`test_retrieval_quality.py` lulus `10/10`) dengan artefak log `apps/evaluation/results/retrieval_quality_20260331_183458.log`.
 - **Terkonfirmasi selesai:** eksekusi ulang evaluasi resmi terbaru telah dijalankan dengan fallback evaluator model open-source Groq (`llama-3.1-8b-instant` → `llama-3.3-70b-versatile`) dan artefak `hasil_evaluasi_20260331_202227.csv`, `deepeval_detail_20260331_202227.csv`, `bertscore_detail_20260331_202227.csv`, dan `ringkasan_metrik_20260331_202227.csv`.
 - **Terkonfirmasi selesai:** patch `off-domain early rejection` di `rag_service.py` + unit test `test_rag_service.py` lulus (`8 passed`).
 - **Terkonfirmasi selesai:** eksekusi ulang cepat pasca-patch (`--skip-deepeval --skip-bertscore`) menghasilkan Negative Rejection Rate `100%` dengan artefak `hasil_evaluasi_20260331_204043.csv` dan `ringkasan_metrik_20260331_204043.csv`.
 - **Terkonfirmasi selesai:** optimasi pasca-patch pada layer generasi (`llm_service.py` prompt simplification) dan layer retrieval-context (`rag_service.py` bounded context + history clipping) sudah diterapkan.
 - **Terkonfirmasi selesai:** uji cepat terbaru tanpa metrik berat pada backend lokal (`AUTH_ENABLED=false`, port 8001) menghasilkan `7/7` kasus positif terjawab, `3/3` kasus negatif ditolak, `0` error, Negative Rejection Rate `100%`, rata-rata respons `11.90 detik`; artefak `hasil_evaluasi_20260331_222252.csv` dan `ringkasan_metrik_20260331_222252.csv`.
 - **Terkonfirmasi selesai:** uji cepat terhadap backend Docker auth aktif terdokumentasi sebagai bukti kontrol akses (`401` tanpa token) dengan artefak `hasil_evaluasi_20260331_221747.csv` dan `ringkasan_metrik_20260331_221747.csv`.
-- **Terkonfirmasi selesai:** skrip evaluasi A/B endpoint-level tersedia di `evaluation/run_ab_evaluation.py` dan sudah tervalidasi (CLI help + uji cepat auth-on), dengan artefak `evaluation/results/ab_summary_20260331_224157.csv`.
-- **Terkonfirmasi selesai:** eksekusi nyata A/B auth-off (`baseline_long_context` vs `candidate_compact`) berhasil dijalankan end-to-end; keduanya `Success Rate=100%`, `Negative Rejection=100%`, dan varian compact menang latensi (`16.8270s` vs `22.5760s`) dengan artefak `evaluation/results/ab_summary_20260331_233012.csv`.
-- **Terkonfirmasi selesai:** eksekusi ulang A/B operasional terbaru (`--skip-deepeval`, BERTScore aktif) mengonfirmasi varian compact tetap unggul pada `BERTScore F1` (`0.6613` vs `0.6554`) dan latensi (`13.5950s` vs `20.9000s`) dengan artefak `evaluation/results/ab_summary_20260401_114843.csv`.
-- **Terkonfirmasi selesai:** kontrol throttling/subset untuk A/B evaluator telah diaktifkan (`--max-cases`, `--max-positive-deepeval`, `--query-delay-seconds`, `--deepeval-delay-seconds`) dan uji pembuktian berhasil dieksekusi end-to-end; varian kandidat tetap unggul pada `BERTScore F1` (`0.6688` vs `0.6540`) dan latensi (`9.6675s` vs `26.6900s`) dengan artefak `evaluation/results/ab_summary_20260401_123149.csv`.
-- **Terkonfirmasi selesai:** eksekusi ulang A/B operasional terbaru pasca-throttling pembuktian (`--skip-deepeval`, `--query-delay-seconds=0.5`) mengonfirmasi varian kandidat tetap unggul pada `BERTScore F1` (`0.6656` vs `0.6537`) dan latensi (`13.2160s` vs `20.4900s`) dengan `Negative Rejection` tetap `100%` pada kedua varian; artefak `evaluation/results/ab_summary_20260401_124148.csv`.
+- **Terkonfirmasi selesai:** skrip evaluasi A/B endpoint-level tersedia di `apps/evaluation/run_ab_evaluation.py` dan sudah tervalidasi (CLI help + uji cepat auth-on), dengan artefak `apps/evaluation/results/ab_summary_20260331_224157.csv`.
+- **Terkonfirmasi selesai:** eksekusi nyata A/B auth-off (`baseline_long_context` vs `candidate_compact`) berhasil dijalankan end-to-end; keduanya `Success Rate=100%`, `Negative Rejection=100%`, dan varian compact menang latensi (`16.8270s` vs `22.5760s`) dengan artefak `apps/evaluation/results/ab_summary_20260331_233012.csv`.
+- **Terkonfirmasi selesai:** eksekusi ulang A/B operasional terbaru (`--skip-deepeval`, BERTScore aktif) mengonfirmasi varian compact tetap unggul pada `BERTScore F1` (`0.6613` vs `0.6554`) dan latensi (`13.5950s` vs `20.9000s`) dengan artefak `apps/evaluation/results/ab_summary_20260401_114843.csv`.
+- **Terkonfirmasi selesai:** kontrol throttling/subset untuk A/B evaluator telah diaktifkan (`--max-cases`, `--max-positive-deepeval`, `--query-delay-seconds`, `--deepeval-delay-seconds`) dan uji pembuktian berhasil dieksekusi end-to-end; varian kandidat tetap unggul pada `BERTScore F1` (`0.6688` vs `0.6540`) dan latensi (`9.6675s` vs `26.6900s`) dengan artefak `apps/evaluation/results/ab_summary_20260401_123149.csv`.
+- **Terkonfirmasi selesai:** eksekusi ulang A/B operasional terbaru pasca-throttling pembuktian (`--skip-deepeval`, `--query-delay-seconds=0.5`) mengonfirmasi varian kandidat tetap unggul pada `BERTScore F1` (`0.6656` vs `0.6537`) dan latensi (`13.2160s` vs `20.4900s`) dengan `Negative Rejection` tetap `100%` pada kedua varian; artefak `apps/evaluation/results/ab_summary_20260401_124148.csv`.
 - **Masih open (evaluator DeepEval):** DeepEval eksekusi penuh masih belum stabil karena `rate_limit_exceeded` dan `json_validate_failed` pada evaluator model tertentu; mitigasi sementara memakai eksekusi ulang A/B dengan `--skip-deepeval` untuk keputusan operasional cepat.
-- **Terkonfirmasi selesai (eksekusi):** eksekusi penuh A/B terbaru (`DeepEval + BERTScore`) menghasilkan artefak lengkap `evaluation/results/ab_summary_20260401_121358.csv`, namun DeepEval tetap tidak reliabel (skor nol akibat limit TPD evaluator), sementara metrik operasional tetap kuat (`Success Rate=100%`, `Negative Rejection=100%`) dan varian kandidat unggul latensi (`10.2500s` vs `20.3650s`).
+- **Terkonfirmasi selesai (eksekusi):** eksekusi penuh A/B terbaru (`DeepEval + BERTScore`) menghasilkan artefak lengkap `apps/evaluation/results/ab_summary_20260401_121358.csv`, namun DeepEval tetap tidak reliabel (skor nol akibat limit TPD evaluator), sementara metrik operasional tetap kuat (`Success Rate=100%`, `Negative Rejection=100%`) dan varian kandidat unggul latensi (`10.2500s` vs `20.3650s`).
 - **Masih open (kualitas):** DeepEval kini parsial namun belum lolos gate (`Faithfulness=0.0`, `Answer Relevancy=0.5`, banyak baris `N/A` akibat `tool_use_failed`/rate-limit), BERTScore F1 `0.6372`. Catatan: metrik rejection sudah membaik menjadi `100%` pada eksekusi ulang cepat pasca-patch.
 - **Masih open (UAT pakar):** APK release tersedia, tetapi validasi pakar ditahan sampai gate evaluasi otomatis memenuhi kebijakan >= `80%` pada metrik utama.
-- **Terkonfirmasi selesai:** cleanup artefak hasil uji dilakukan dengan menyisakan 2 file terbaru di `evaluation/results/` untuk mengurangi noise repository.
+- **Terkonfirmasi selesai:** cleanup artefak hasil uji dilakukan dengan menyisakan 2 file terbaru di `apps/evaluation/results/` untuk mengurangi noise repository.
 - **Terkonfirmasi selesai:** dokumen progres/perubahan yang tersebar sudah dikonsolidasikan menjadi dokumen inti `docs/governance/change_ledger.md` dan `docs/reports/ringkasan_sidang_terkonsolidasi.md`.
 - **Terkonfirmasi selesai:** logging fallback LLM kini terstruktur (`LLM_FAIL`, `LLM_FALLBACK_TRIGGER`, `LLM_STREAM_FAIL`) untuk memudahkan penjelasan insiden saat demo.
-- **Terkonfirmasi selesai:** generator ringkasan sidang otomatis tersedia di `evaluation/generate_sidang_summary.py`.
+- **Terkonfirmasi selesai:** generator ringkasan sidang otomatis tersedia di `apps/evaluation/generate_sidang_summary.py`.
 
 Catatan konsistensi target metrik:
 - **Baseline penelitian** tetap mengacu ke target minimum pada bagian evaluasi (mis. Faithfulness/Relevancy >= 0.70, BERTScore F1 >= 0.50, Negative Rejection 100%).
@@ -1729,13 +1729,13 @@ Catatan konsistensi target metrik:
 Rencana ini difokuskan pada langkah berisiko rendah namun berdampak tinggi untuk kesiapan sidang:
 
 1. **Rapikan artefak agar reviewer fokus pada bukti terbaru**
-  - Implementasi: selesai (`evaluation/results` disisakan 2 file terbaru).
+  - Implementasi: selesai (`apps/evaluation/results` disisakan 2 file terbaru).
 2. **Konsolidasikan dokumentasi perubahan agar mudah dipahami penguji**
   - Implementasi: selesai (`change_ledger` terkonsolidasi + ringkasan sidang terpadu).
 3. **Perkuat observability fallback LLM tanpa menambah kompleksitas arsitektur**
   - Implementasi: selesai (structured fallback logging pada `llm_service.py`).
 4. **Sediakan ringkasan metrik siap presentasi satu perintah**
-  - Implementasi: selesai (`evaluation/generate_sidang_summary.py`).
+  - Implementasi: selesai (`apps/evaluation/generate_sidang_summary.py`).
 
 Status implementasi rekomendasi ringan: **100% selesai**.
 

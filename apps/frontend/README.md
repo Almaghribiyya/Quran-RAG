@@ -20,7 +20,7 @@ samples, guidance on mobile development, and a full API reference.
 
 ### 1) Generate final release keystore
 
-Run from folder `frontend/android`:
+Run from folder `apps/frontend/android`:
 
 ```powershell
 keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
@@ -39,7 +39,7 @@ storeFile=upload-keystore.jks
 
 ### 3) Verify SHA-1 dan SHA-256 dari release keystore
 
-Masih dari `frontend/android`:
+Masih dari `apps/frontend/android`:
 
 ```powershell
 keytool -list -v -keystore upload-keystore.jks -alias upload
@@ -55,7 +55,7 @@ Catat nilai:
 2. Project settings → General → Your apps → Android (`com.example.frontend`)
 3. Tambahkan SHA-1 dan SHA-256 hasil release keystore
 4. Download ulang `google-services.json`
-5. Ganti file `android/app/google-services.json`
+5. Ganti file `apps/frontend/android/app/google-services.json`
 
 ### 5) Build release signed APK (tanpa hardcode URL)
 

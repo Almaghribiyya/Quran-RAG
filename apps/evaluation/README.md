@@ -212,9 +212,9 @@ Ringkasan hasil uji cepat A/B:
   - pemenang latensi: **candidate_compact**
 
 Artefak:
-- `evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260331_232723.csv`
-- `evaluation/results/ab_candidate_compact/hasil_evaluasi_20260331_233012.csv`
-- `evaluation/results/ab_summary_20260331_233012.csv`
+- `apps/evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260331_232723.csv`
+- `apps/evaluation/results/ab_candidate_compact/hasil_evaluasi_20260331_233012.csv`
+- `apps/evaluation/results/ab_summary_20260331_233012.csv`
 
 Eksekusi ulang terbaru (01-04-2026, `--skip-deepeval` dengan BERTScore aktif):
 - `BERTScore F1`:
@@ -228,11 +228,11 @@ Eksekusi ulang terbaru (01-04-2026, `--skip-deepeval` dengan BERTScore aktif):
 - `Negative Rejection`: `100%` vs `100%`
 
 Artefak eksekusi ulang:
-- `evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_114615.csv`
-- `evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_114615.csv`
-- `evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_114843.csv`
-- `evaluation/results/ab_candidate_compact/bertscore_detail_20260401_114843.csv`
-- `evaluation/results/ab_summary_20260401_114843.csv`
+- `apps/evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_114615.csv`
+- `apps/evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_114615.csv`
+- `apps/evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_114843.csv`
+- `apps/evaluation/results/ab_candidate_compact/bertscore_detail_20260401_114843.csv`
+- `apps/evaluation/results/ab_summary_20260401_114843.csv`
 
 Catatan:
 - DeepEval pada eksekusi penuh masih tidak stabil karena kombinasi `rate_limit_exceeded` dan `json_validate_failed` pada evaluator LLM, sehingga untuk keputusan operasional cepat dipakai eksekusi ulang A/B dengan `--skip-deepeval`.
@@ -249,13 +249,13 @@ Update eksekusi penuh A/B (01-04-2026, DeepEval + BERTScore aktif):
   - Negative Rejection: `100%` vs `100%`.
 
 Artefak eksekusi penuh:
-- `evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_121131.csv`
-- `evaluation/results/ab_baseline_long_context/deepeval_detail_20260401_121131.csv`
-- `evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_121131.csv`
-- `evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_121358.csv`
-- `evaluation/results/ab_candidate_compact/deepeval_detail_20260401_121358.csv`
-- `evaluation/results/ab_candidate_compact/bertscore_detail_20260401_121358.csv`
-- `evaluation/results/ab_summary_20260401_121358.csv`
+- `apps/evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_121131.csv`
+- `apps/evaluation/results/ab_baseline_long_context/deepeval_detail_20260401_121131.csv`
+- `apps/evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_121131.csv`
+- `apps/evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_121358.csv`
+- `apps/evaluation/results/ab_candidate_compact/deepeval_detail_20260401_121358.csv`
+- `apps/evaluation/results/ab_candidate_compact/bertscore_detail_20260401_121358.csv`
+- `apps/evaluation/results/ab_summary_20260401_121358.csv`
 
 Uji pembuktian throttling terbaru (01-04-2026, subset + delay anti-kuota):
 - Tujuan: memvalidasi bahwa kontrol baru di `run_ab_evaluation.py` bekerja end-to-end saat evaluator sedang tertekan kuota.
@@ -278,11 +278,11 @@ Uji pembuktian throttling terbaru (01-04-2026, subset + delay anti-kuota):
   - `Negative Rejection` ditandai `N/A` pada run ini karena subset `--max-cases 4` tidak mencakup kasus negatif (run ini bukan quality gate final).
 
 Artefak proof run throttled:
-- `evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_123130.csv`
-- `evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_123149.csv`
-- `evaluation/results/ab_candidate_compact/deepeval_detail_20260401_123149.csv`
-- `evaluation/results/ab_candidate_compact/bertscore_detail_20260401_123149.csv`
-- `evaluation/results/ab_summary_20260401_123149.csv`
+- `apps/evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_123130.csv`
+- `apps/evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_123149.csv`
+- `apps/evaluation/results/ab_candidate_compact/deepeval_detail_20260401_123149.csv`
+- `apps/evaluation/results/ab_candidate_compact/bertscore_detail_20260401_123149.csv`
+- `apps/evaluation/results/ab_summary_20260401_123149.csv`
 
 Rerun operasional sesudah proof throttled (01-04-2026, `--skip-deepeval` + `--query-delay-seconds 0.5`):
 - `BERTScore F1`:
@@ -297,11 +297,11 @@ Rerun operasional sesudah proof throttled (01-04-2026, `--skip-deepeval` + `--qu
 - `Success Rate`: `100%` vs `100%`
 
 Artefak rerun operasional terbaru:
-- `evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_123923.csv`
-- `evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_123923.csv`
-- `evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_124148.csv`
-- `evaluation/results/ab_candidate_compact/bertscore_detail_20260401_124148.csv`
-- `evaluation/results/ab_summary_20260401_124148.csv`
+- `apps/evaluation/results/ab_baseline_long_context/hasil_evaluasi_20260401_123923.csv`
+- `apps/evaluation/results/ab_baseline_long_context/bertscore_detail_20260401_123923.csv`
+- `apps/evaluation/results/ab_candidate_compact/hasil_evaluasi_20260401_124148.csv`
+- `apps/evaluation/results/ab_candidate_compact/bertscore_detail_20260401_124148.csv`
+- `apps/evaluation/results/ab_summary_20260401_124148.csv`
 
 ### Menggunakan model evaluator tertentu
 
@@ -337,7 +337,7 @@ Untuk iterasi cepat pengembangan, gunakan dataset mini:
 ```bash
 python run_evaluation.py \
   --api-url http://127.0.0.1:8003 \
-  --dataset evaluation/eval_dataset_quick_dev.json \
+  --dataset apps/evaluation/eval_dataset_quick_dev.json \
   --top-k 1 \
   --max-cases 2 \
   --query-delay-seconds 0.5
@@ -350,20 +350,20 @@ Cakupan quick dataset:
 Hasil quick dev terbaru (01-04-2026):
 - BERTScore F1: `0.9476`
 - Negative Rejection: `100%`
-- Artefak: `evaluation/results/ringkasan_metrik_20260401_130705.csv`
+- Artefak: `apps/evaluation/results/ringkasan_metrik_20260401_130705.csv`
 
 DeepEval quick run terbaru (01-04-2026):
 - Faithfulness: `1.0000`
 - Answer Relevancy: `0.6667`
 - Catatan: evaluator eksternal masih fluktuatif (`rate_limit_exceeded` / `json_validate_failed`) sehingga hasil DeepEval perlu rerun saat quota stabil.
-- Artefak: `evaluation/results/ringkasan_metrik_20260401_131120.csv`
+- Artefak: `apps/evaluation/results/ringkasan_metrik_20260401_131120.csv`
 
 Update quick dev relevancy (01-04-2026, pasca-fix parsing Surah:Ayat):
 - Ditambahkan fallback `Answer Relevancy (Local Proxy)` berbasis cosine embedding (`multilingual-e5-base`) saat DeepEval gagal menghasilkan skor valid.
 - Hasil quick dev terbaru:
   - `Answer Relevancy (Local Proxy)`: `0.9134`
   - `Negative Rejection`: `100%`
-  - Artefak: `evaluation/results/ringkasan_metrik_20260401_133105.csv`
+  - Artefak: `apps/evaluation/results/ringkasan_metrik_20260401_133105.csv`
 
 Catatan interpretasi:
 - `Answer Relevancy (DeepEval)` tetap dipertahankan sebagai metrik utama LLM-as-a-judge.
@@ -462,22 +462,22 @@ alasan desain (`why`) dan tidak menulis ulang hal yang sudah jelas dari kode.
 ## Catatan Hasil Terbaru (Pasca Optimasi Prompt-Konteks)
 
 Pembaruan yang diuji:
-- Kompresi konteks di `backend/app/services/rag_service.py` (clipping field, bounded context, trimming riwayat).
-- Penyederhanaan prompt di `backend/app/services/llm_service.py` (token lebih hemat, guardrail tetap).
-- Regresi unit test `backend/app/tests/test_rag_service.py` lulus (`8 passed`).
+- Kompresi konteks di `apps/backend/app/services/rag_service.py` (clipping field, bounded context, trimming riwayat).
+- Penyederhanaan prompt di `apps/backend/app/services/llm_service.py` (token lebih hemat, guardrail tetap).
+- Regresi unit test `apps/backend/app/tests/test_rag_service.py` lulus (`8 passed`).
 
 Hasil smoke run terbaru:
 - Run 1 (backend Docker auth aktif): `401 Unauthorized` untuk semua kasus
-  - Artefak: `evaluation/results/hasil_evaluasi_20260331_221747.csv`
-  - Artefak: `evaluation/results/ringkasan_metrik_20260331_221747.csv`
+  - Artefak: `apps/evaluation/results/hasil_evaluasi_20260331_221747.csv`
+  - Artefak: `apps/evaluation/results/ringkasan_metrik_20260331_221747.csv`
 - Run 2 (backend lokal sementara `AUTH_ENABLED=false`, port `8001`):
   - Positif dijawab: `7/7`
   - Negatif ditolak: `3/3`
   - Error: `0`
   - Negative Rejection Rate: `100%`
   - Rata-rata waktu respons: `11.90 detik`
-  - Artefak: `evaluation/results/hasil_evaluasi_20260331_222252.csv`
-  - Artefak: `evaluation/results/ringkasan_metrik_20260331_222252.csv`
+  - Artefak: `apps/evaluation/results/hasil_evaluasi_20260331_222252.csv`
+  - Artefak: `apps/evaluation/results/ringkasan_metrik_20260331_222252.csv`
 
 Catatan interpretasi:
 - Hasil ini adalah **smoke run operasional** (tanpa DeepEval/BERTScore) untuk memvalidasi stabilitas alur pasca optimasi.
