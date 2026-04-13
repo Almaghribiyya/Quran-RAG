@@ -2,15 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../config/app_theme.dart';
 
-// navigasi footer dengan tombol Pengaturan dan Tentang
+// navigasi footer dengan tombol Tentang
 class DrawerFooterNavigation extends StatelessWidget {
   const DrawerFooterNavigation({
     super.key,
-    this.onSettings,
     this.onAbout,
   });
 
-  final VoidCallback? onSettings;
   final VoidCallback? onAbout;
 
   @override
@@ -19,13 +17,6 @@ class DrawerFooterNavigation extends StatelessWidget {
 
     return Column(
       children: [
-        _FooterButton(
-          icon: Icons.settings_outlined,
-          label: 'Pengaturan',
-          isDark: isDark,
-          onTap: onSettings ?? () {},
-        ),
-        const SizedBox(height: 4),
         _FooterButton(
           icon: Icons.info_outline,
           label: 'Tentang',

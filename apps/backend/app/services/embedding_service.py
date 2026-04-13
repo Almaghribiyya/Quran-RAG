@@ -12,6 +12,7 @@ from typing import Optional
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient, AsyncQdrantClient, models
+from fastembed import SparseTextEmbedding
 
 from app.config import Settings
 
@@ -272,6 +273,7 @@ class EmbeddingService:
             model_kwargs={"device": settings.embedding_device},
             encode_kwargs={"normalize_embeddings": True},
         )
+        self._sparse_embeddings = SparseTextEmbedding(model_name="prithivida/Splade_PP_en_v1")
 
         # klien sync untuk health check
         self._qdrant_client = QdrantClient(
@@ -309,13 +311,19 @@ class EmbeddingService:
         )
 
     async def retrieve(self, query: str, top_k: int = 5) -> list[RetrievedChunk]:
-        """Cari ayat yang paling mirip secara async.
+        """Cari ayat yang paling mirip secara async menggunakan Hybrid Search (RRF).
 
-        Menggunakan HNSW ef=128 untuk memaksimalkan recall
-        tanpa mengorbankan kecepatan secara signifikan.
+        Strategi:
+        - Prefetch 1: Sparse Vector Search (Keywords via SPLADE).
+        - Prefetch 2: Dense Vector Search (Semantic via E5).
+        - Fusion: Reciprocal Rank Fusion (RRF) untuk menggabungkan skor.
         """
         # prefix "query: " wajib untuk model e5 agar similarity search optimal
         prefixed_query = f"query: {query}"
+
+        # Generate Sparse Vector
+        sparse_vec_iter = self._sparse_embeddings.embed([query])
+        sparse_vec = next(sparse_vec_iter)
 
         detected_surah = detect_surah_from_query(query)
         search_filter = None
@@ -329,23 +337,42 @@ class EmbeddingService:
                     )
                 ]
             )
-            logger.info("Surah detected from query: '%s' -> filter nama_surah='%s'", query, detected_surah)
-        else:
-            logger.info("No surah detected from query: '%s'", query)
+            logger.info("Surah detected: '%s' -> filter nama_surah='%s'", query, detected_surah)
 
-        raw_results = await self._vector_store.asimilarity_search_with_score(
-            query=prefixed_query,
-            k=top_k,
-            filter=search_filter,
-            search_params=models.SearchParams(hnsw_ef=128, exact=False),
+        # Execute Hybrid Query via Query API (Batch/Prefetch mode)
+        # Note: Kita menggunakan client async mentah untuk kontrol penuh atas Prefetch/Fusion
+        response = await self._async_client.query_points(
+            collection_name=self._settings.qdrant_collection,
+            prefetch=[
+                # Prefetch 1: Keyword/Sparse
+                models.Prefetch(
+                    query=models.SparseVector(
+                        indices=sparse_vec.indices.tolist(),
+                        values=sparse_vec.values.tolist()
+                    ),
+                    using="sparse_keywords",
+                    filter=search_filter,
+                    limit=top_k * 3,
+                ),
+                # Prefetch 2: Semantic/Dense
+                models.Prefetch(
+                    query=self._embeddings.embed_query(prefixed_query),
+                    using="", # default dense
+                    filter=search_filter,
+                    limit=top_k * 3,
+                ),
+            ],
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            limit=top_k,
+            with_payload=True,
         )
 
         chunks: list[RetrievedChunk] = []
-        for doc, score in raw_results:
-            meta = doc.metadata
+        for point in response.points:
+            meta = point.payload.get("metadata", {})
             chunks.append(
                 RetrievedChunk(
-                    score=float(score),
+                    score=float(point.score),
                     surah=int(meta.get("surah", 0)),
                     nama_surah=meta.get("nama_surah", "Tidak Diketahui"),
                     ayat=int(meta.get("ayat", 0)),
@@ -360,7 +387,7 @@ class EmbeddingService:
                 )
             )
 
-        chunks.sort(key=lambda c: c.score, reverse=True)
+        # chunks.sort(key=lambda c: c.score, reverse=True) # RRF sudah terurut
         return chunks
 
     def health_check(self) -> bool:

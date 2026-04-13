@@ -8,26 +8,30 @@ import sys
 import time
 import argparse
 
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models
 from qdrant_client.models import (
     Distance,
     VectorParams,
+    SparseVectorParams,
     PointStruct,
     HnswConfigDiff,
     OptimizersConfigDiff,
 )
 from langchain_huggingface import HuggingFaceEmbeddings
+from fastembed import SparseTextEmbedding
 
 from document_builder import build_documents
+from config import settings
 
-# Konstanta runtime lokal. Untuk deployment fleksibel, bisa dipindah ke env.
-DATASET_PATH = "quran_hybrid_dataset.json"
-PROGRESS_PATH = "chunking_progress.json"
-QDRANT_URL = "http://localhost:6333"
-COLLECTION_NAME = "quran_hybrid_collection"
-BATCH_SIZE = 64
-EMBEDDING_DIM = 768
-MODEL_NAME = "intfloat/multilingual-e5-base"
+# Konstanta runtime lokal diambil dari config terpusat.
+DATASET_PATH = settings.DATASET_PATH
+PROGRESS_PATH = settings.PROGRESS_PATH
+QDRANT_URL = settings.QDRANT_URL
+COLLECTION_NAME = settings.COLLECTION_NAME
+BATCH_SIZE = settings.BATCH_SIZE
+EMBEDDING_DIM = settings.EMBEDDING_DIM
+MODEL_NAME = settings.EMBEDDING_MODEL
+SPARSE_MODEL_NAME = settings.SPARSE_MODEL
 
 
 # WHY: Progress file menjaga idempotensi parsial saat batch upload terhenti.
@@ -55,10 +59,13 @@ def clear_progress():
 # WHY: Collection dibuat eksplisit untuk memastikan config HNSW konsisten.
 
 def _create_collection(client: QdrantClient):
-    """Buat collection dengan konfigurasi HNSW untuk recall retrieval lebih baik."""
+    """Buat collection dengan konfigurasi HNSW & Sparse Vectors."""
     client.create_collection(
         collection_name=COLLECTION_NAME,
         vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
+        sparse_vectors_config={
+            "sparse_keywords": SparseVectorParams()
+        },
         hnsw_config=HnswConfigDiff(
             m=32, ef_construct=200, full_scan_threshold=10000,
         ),
@@ -66,7 +73,7 @@ def _create_collection(client: QdrantClient):
     )
 
 
-def _upload_batches(client, embeddings, documents, uploaded_count):
+def _upload_batches(client, dense_embeddings, sparse_embeddings, documents, uploaded_count):
     """Embed lalu upsert dokumen ke Qdrant secara bertahap per batch."""
     total_docs = len(documents)
     remaining = documents[uploaded_count:]
@@ -90,17 +97,35 @@ def _upload_batches(client, embeddings, documents, uploaded_count):
         try:
             texts = [d["page_content"] for d in batch]
             t0 = time.time()
-            vectors = embeddings.embed_documents(texts)
+            # Dense vectors (semantic)
+            dense_vectors = dense_embeddings.embed_documents(texts)
+            # Sparse vectors (keywords via SPLADE)
+            sparse_vectors_iter = sparse_embeddings.embed(texts)
+            sparse_vectors = list(sparse_vectors_iter)
             dt = time.time() - t0
 
-            points = [
-                PointStruct(
-                    id=d["point_id"], vector=vectors[i],
-                    payload={"page_content": d["page_content"],
-                             "metadata": d["metadata"]},
+            points = []
+            for i, d in enumerate(batch):
+                # Format sparse vector untuk Qdrant
+                sparse_vector_data = sparse_vectors[i]
+                
+                points.append(
+                    PointStruct(
+                        id=d["point_id"],
+                        vector={
+                            "": dense_vectors[i],
+                            "sparse_keywords": models.SparseVector(
+                                indices=sparse_vector_data.indices.tolist(),
+                                values=sparse_vector_data.values.tolist()
+                            )
+                        },
+                        payload={
+                            "page_content": d["page_content"],
+                            "metadata": d["metadata"]
+                        },
+                    )
                 )
-                for i, d in enumerate(batch)
-            ]
+
             client.upsert(collection_name=COLLECTION_NAME, points=points)
             save_progress(g_end)
             print(f"    ✓ {dt:.1f}s | {g_end}/{total_docs} "
@@ -129,7 +154,7 @@ def main(force_recreate: bool = False):
         sys.exit(1)
 
     print("=" * 60)
-    print("CHUNKING PIPELINE v2 — 1 Dokumen per Ayat")
+    print("CHUNKING PIPELINE v2 — Hybrid Search (Dense + Sparse)")
     print("=" * 60)
 
     print("\n1. Membaca dataset hybrid MSI Kemenag...")
@@ -154,13 +179,15 @@ def main(force_recreate: bool = False):
     if uploaded > 0:
         print(f"\n   Resume dari {uploaded}/{total}. Sisa: {total-uploaded}.")
 
-    print("\n3. Memuat model embedding (multilingual-e5-base)...")
-    embeddings = HuggingFaceEmbeddings(
+    print("\n3. Inisialisasi model embedding (Dense + Sparse)...")
+    dense_embeddings = HuggingFaceEmbeddings(
         model_name=MODEL_NAME,
         model_kwargs={"device": "cpu"},
         encode_kwargs={"normalize_embeddings": True},
     )
-    print("   Model berhasil dimuat.")
+    sparse_embeddings = SparseTextEmbedding(model_name=SPARSE_MODEL_NAME)
+    print(f"   Dense : {MODEL_NAME}")
+    print(f"   Sparse: {SPARSE_MODEL_NAME}")
 
     print("\n4. Menghubungkan ke Qdrant...")
     client = QdrantClient(url=QDRANT_URL, timeout=120)
@@ -174,13 +201,13 @@ def main(force_recreate: bool = False):
         uploaded = 0
         save_progress(0)
         _create_collection(client)
-        print("   Collection dibuat ulang dengan HNSW config optimal.")
+        print("   Collection dibuat ulang dengan HNSW & Sparse config.")
     elif uploaded == 0:
         print("   Belum ada progress: membuat collection baru...")
         if client.collection_exists(COLLECTION_NAME):
             client.delete_collection(COLLECTION_NAME)
         _create_collection(client)
-        print("   Collection dibuat dengan HNSW config optimal.")
+        print("   Collection dibuat dengan HNSW & Sparse config.")
     elif not client.collection_exists(COLLECTION_NAME):
         # WARNING: Progress file ada tetapi collection hilang (inconsistent state).
         # Solusi aman: reset progres dan mulai indexing dari awal.
@@ -189,12 +216,13 @@ def main(force_recreate: bool = False):
         save_progress(0)
         _create_collection(client)
 
-    _upload_batches(client, embeddings, documents, uploaded)
+    _upload_batches(client, dense_embeddings, sparse_embeddings, documents, uploaded)
     clear_progress()
 
     info = client.get_collection(COLLECTION_NAME)
     print(f"\n{'='*60}")
     print(f"SELESAI! Total vektor: {info.points_count}")
+    print(f"  Hybrid Search Active: Dense + Sparse (SPLADE)")
     print(f"  HNSW: m=32, ef_construct=200")
     print(f"  Strategi index: 1 dokumen per ayat (tanpa chunking tafsir)")
     print(f"{'='*60}")
@@ -204,7 +232,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description=(
             "Bangun ulang index Qdrant dari dataset Quran hybrid "
-            "dengan strategi 1 dokumen per ayat."
+            "dengan strategi Hybrid Search (Dense + Sparse)."
         )
     )
     parser.add_argument(

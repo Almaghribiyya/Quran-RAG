@@ -152,24 +152,30 @@ class AiMessageBubble extends StatelessWidget {
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
                         height: 1.4,
-                        color: isDark ? AppColors.textLight : AppColors.textDark,
+                        color: AppColors.primary,
                       ),
                       h2: GoogleFonts.roboto(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                         height: 1.4,
-                        color: isDark ? AppColors.textLight : AppColors.textDark,
+                        color: AppColors.primary,
                       ),
                       h3: GoogleFonts.roboto(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                         height: 1.4,
-                        color: isDark ? AppColors.textLight : AppColors.textDark,
+                        color: AppColors.primary,
                       ),
                       listBullet: GoogleFonts.roboto(
                         fontSize: 16,
                         height: 1.5,
                         color: isDark ? AppColors.textLight : AppColors.textDark,
+                      ),
+                      blockquote: GoogleFonts.roboto(
+                        fontSize: 16,
+                        height: 1.7,
+                        fontStyle: FontStyle.italic,
+                        color: isDark ? AppColors.gray400 : AppColors.gray600,
                       ),
                       code: GoogleFonts.sourceCodePro(
                         fontSize: 14,

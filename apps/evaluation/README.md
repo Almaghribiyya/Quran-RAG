@@ -23,27 +23,27 @@ Eksekusi utama:
 Modul internal:
 - `eval_core/pipeline.py` → orkestrasi alur evaluasi
 - `eval_core/api_client.py` → health check backend + request kasus uji
-- `eval_core/metrics.py` → DeepEval, BERTScore, Negative Rejection
+- `eval_core/metrics.py` → Ragas (Faithfulness, Relevancy, etc.), Negative Rejection
 - `eval_core/reporting.py` → ringkasan terminal + ekspor CSV
 - `eval_core/utils.py` dan `eval_core/constants.py` → utilitas + konstanta
 
-## Metrik yang Dipakai
+## Metrik yang Dipakai (Ragas 0.2.1)
 
 | Metrik | Deskripsi |
 |--------|-----------|
-| Faithfulness | Apakah jawaban benar-benar grounded pada konteks ayat yang diambil |
-| Answer Relevancy | Apakah jawaban menjawab pertanyaan secara langsung |
-| BERTScore (P/R/F1) | Kemiripan semantik jawaban sistem vs jawaban referensi |
-| Negative Rejection | Akurasi penolakan pertanyaan di luar domain Al-Qur'an |
+| Faithfulness | Seberapa setia jawaban terhadap konteks ayat yang ditemukan (Groundedness) |
+| Answer Relevancy | Seberapa relevan jawaban terhadap pertanyaan user |
+| Answer Correctness | Kesamaan makna semantik jawaban sistem vs jawaban referensi |
+| Context Precision | Kualitas dokumen yang diambil dari Vector DB |
+| Negative Rejection | Akurasi penolakan pertanyaan di luar domain Al-Qur'an (Custom) |
 
 ## Prasyarat
 
 1. Backend aktif (`apps/backend`) dan bisa diakses dari evaluator.
 2. Qdrant sudah berisi data ayat.
 3. Python 3.10+.
-4. API key evaluator (jika memakai DeepEval eksternal):
-   - `GEMINI_API_KEY` atau
-   - `GROQ_API_KEY`
+4. API key evaluator (Ragas menggunakan model Gemini/LLM untuk judging):
+   - `GEMINI_API_KEY` (Rekomendasi)
 
 ## Instalasi
 
@@ -54,29 +54,19 @@ pip install -r requirements.txt
 
 ## Quick Start
 
-### Evaluasi penuh
+### Evaluasi penuh (Ragas 0.2.1)
 
 ```bash
 python run_evaluation.py --api-url http://localhost:8000
 ```
 
-### Evaluasi cepat (tanpa DeepEval)
+### Evaluasi cepat (Subset terbatas)
 
 ```bash
 python run_evaluation.py \
   --api-url http://localhost:8000 \
-  --skip-deepeval \
   --dataset apps/evaluation/eval_dataset_quick_dev.json \
-  --top-k 1 \
   --max-cases 2
-```
-
-### Mode anti-limit token (proxy metrik lokal)
-
-```bash
-python run_evaluation.py \
-  --api-url http://127.0.0.1:8003 \
-  --local-metrics-only
 ```
 
 ### Dengan autentikasi Firebase
@@ -87,16 +77,12 @@ python run_evaluation.py --auth-token YOUR_FIREBASE_TOKEN
 
 ## Opsi CLI penting
 
-- `--skip-deepeval` → hanya BERTScore + Negative Rejection
-- `--skip-bertscore` → hanya DeepEval + Negative Rejection
-- `--dataset <path>` → ganti dataset
-- `--max-cases N` → batasi jumlah kasus
-- `--top-k N` → jumlah referensi retrieval
-- `--query-delay-seconds X` → jeda antar request API
-- `--deepeval-delay-seconds X` → jeda antar kasus DeepEval
-- `--eval-model <model>` → model evaluator utama
-- `--eval-model-fallbacks <m1,m2,...>` → fallback evaluator
-- `--local-metrics-only` → tanpa evaluator eksternal
+- `--dataset <path>` → gunakan dataset custom (default: eval_dataset.json)
+- `--max-cases N` → batas jumlah baris evaluasi
+- `--top-k N` → jumlah referensi yang ditarik dari backend
+- `--query-delay-seconds X` → jeda antar request (proteksi Rate Limit)
+- `--eval-model <model>` → ganti model judge (default: gemini-1.5-flash)
+- `--local-metrics-only` → mode debug tanpa LLM judge (Negative Rejection)
 
 WARNING:
 - `--local-metrics-only` ditujukan untuk iterasi cepat anti-rate-limit, bukan pengganti evaluasi final penuh.

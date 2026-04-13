@@ -84,7 +84,6 @@ class _WelcomeViewState extends State<WelcomeView>
       if (result == null && FirebaseAuth.instance.currentUser == null) {
         _showError(
           'Login Google dibatalkan atau gagal. '
-          'Jika terus gagal, pastikan konfigurasi OAuth Firebase (SHA-1/SHA-256) sudah benar.',
         );
         return;
       }

@@ -10,25 +10,20 @@ import sys
 import os
 import argparse
 from pathlib import Path
-from dotenv import load_dotenv
+from config import settings
 
-# WHY: .env lokal memisahkan kredensial dari source code.
-_env_path = Path(__file__).resolve().parent / ".env"
-load_dotenv(_env_path)
-
-# Endpoint resmi API Quran Kemenag (LPMQ).
+# WHY: Menggunakan settings terpusat dari config.py.
 BASE_URL = "https://quran-api.lpmqkemenag.id/api-alquran"
+API_TOKEN = settings.KEMENAG_API_TOKEN
+FILE_NAME = settings.DATASET_PATH
 
-# WARNING: Token wajib. Fail-fast mencegah request anonim ke endpoint resmi.
-API_TOKEN = os.getenv("KEMENAG_API_TOKEN")
 if not API_TOKEN:
-    print("ERROR: KEMENAG_API_TOKEN tidak ditemukan di file .env")
+    print(f"ERROR: KEMENAG_API_TOKEN tidak ditemukan. Harap isi di file .env")
     sys.exit(1) 
 
-# TODO: Pertimbangkan pindah nilai `user` ke env agar jejak client konsisten.
 HEADERS = {
     "Authorization": API_TOKEN,
-    "user": "agusns "
+    "user": "agusns"
 }
 
 

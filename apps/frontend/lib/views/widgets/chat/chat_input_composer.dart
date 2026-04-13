@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../config/app_theme.dart';
 import '../../../viewmodels/chat_viewmodel.dart';
+import 'edit_mode_banner.dart';
 
 // area input pesan mengambang dengan backdrop blur dan auto-resize
 class ChatInputComposer extends StatefulWidget {
@@ -91,54 +92,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                 Consumer<ChatViewModel>(
                   builder: (context, vm, _) {
                     if (!vm.isEditingMessage) return const SizedBox.shrink();
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.primary.withValues(alpha: 0.15)
-                            : AppColors.primary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.30),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Mengedit pesan',
-                              style: GoogleFonts.roboto(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => vm.cancelEditMode(),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.close,
-                                size: 18,
-                                color: isDark
-                                    ? AppColors.gray400
-                                    : AppColors.gray500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
+                    return EditModeBanner(onCancel: () => vm.cancelEditMode());
                   },
                 ),
                 // kontainer input

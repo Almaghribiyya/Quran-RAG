@@ -188,8 +188,7 @@ class _LoginViewState extends State<LoginView> {
       final result = await _authService.signInWithGoogle();
       if (result == null && FirebaseAuth.instance.currentUser == null) {
         _showError(
-          'Login Google dibatalkan atau gagal. '
-          'Jika terus gagal, periksa konfigurasi OAuth Firebase (SHA-1/SHA-256).',
+          'Login Google dibatalkan atau gagal.'
         );
         return;
       }

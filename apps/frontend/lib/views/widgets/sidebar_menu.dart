@@ -160,12 +160,8 @@ class _SidebarMenuState extends State<SidebarMenu> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // pengaturan dan tentang
+                        // navigasi tentang
                         DrawerFooterNavigation(
-                          onSettings: () {
-                            Navigator.pop(context);
-                            Navigator.pushNamed(context, '/settings');
-                          },
                           onAbout: () {
                             Navigator.pop(context);
                             _showAboutDialog(context);

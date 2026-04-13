@@ -47,8 +47,11 @@ class ChatViewModel extends ChangeNotifier {
 
   // WHY: Mencegah snackbar duplikat saat widget rebuild.
   void clearError() {
-    lastError = null;
-    requiresReLogin = false;
+    if (lastError != null || requiresReLogin) {
+      lastError = null;
+      requiresReLogin = false;
+      notifyListeners();
+    }
   }
 
   // WHY: Firestore adalah source persistence lintas device/login.

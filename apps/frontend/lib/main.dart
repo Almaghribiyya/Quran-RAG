@@ -9,7 +9,6 @@ import 'viewmodels/chat_viewmodel.dart';
 import 'views/welcome_view.dart';
 import 'views/login_view.dart';
 import 'views/chat_view.dart';
-import 'views/settings_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +87,6 @@ class MyApp extends StatelessWidget {
           '/': (context) => const WelcomeView(),
           '/login': (context) => const LoginView(),
           '/chat': (context) => const ChatView(),
-          '/settings': (context) => const SettingsView(),
         },
       ),
     );

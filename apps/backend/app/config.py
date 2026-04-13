@@ -43,17 +43,15 @@ class Settings(BaseSettings):
     llm_temperature: float = Field(0.1, alias="LLM_TEMPERATURE")
     llm_max_output_tokens: int = Field(900, alias="LLM_MAX_OUTPUT_TOKENS")
 
-    # WHY: Threshold tinggi memprioritaskan faithfulness domain keagamaan.
-    # WARNING: Menurunkan threshold dapat menaikkan recall, tapi juga risiko
-    # konteks lemah masuk ke LLM (potensi halusinasi meningkat).
+    # Hybrid Retrieval (Sparse + Dense RRF).
     similarity_threshold: float = Field(
-        0.80,
+        0.04,
         alias="SIMILARITY_THRESHOLD",
         description=(
-            "Skor minimum cosine similarity. "
+            "Skor minimum RRF (Reciprocal Rank Fusion) hybrid search. "
             "Dokumen di bawah ambang ini dianggap tidak cukup relevan. "
-            "Nilai tinggi (0.80) untuk memprioritaskan reliabilitas "
-            "dan memitigasi risiko halusinasi pada domain keagamaan."
+            "Skor RRF biasanya bernilai rendah (default 0.04 - 0.08 untuk RRF 60). "
+            "Threshold disesuaikan dari cosine (0.80) ke RRF (0.04) demi konsistensi hybrid."
         ),
     )
 
@@ -88,19 +86,6 @@ class Settings(BaseSettings):
     )
     rag_max_history_item_chars: int = Field(
         260, alias="RAG_MAX_HISTORY_ITEM_CHARS"
-    )
-
-    # Hybrid retrieval ringan (dense + BM25 bounded rerank).
-    hybrid_bm25_enabled: bool = Field(True, alias="HYBRID_BM25_ENABLED")
-    hybrid_bm25_alpha: float = Field(
-        0.75,
-        alias="HYBRID_BM25_ALPHA",
-        description="Bobot dense score pada fusi skor hybrid (0.0-1.0).",
-    )
-    hybrid_bm25_candidate_pool: int = Field(
-        12,
-        alias="HYBRID_BM25_CANDIDATE_POOL",
-        description="Jumlah kandidat dense awal sebelum BM25 rerank bounded.",
     )
 
     model_config = {

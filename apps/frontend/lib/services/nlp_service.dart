@@ -69,7 +69,10 @@ class NlpService {
     // WHY: Kirim riwayat hanya saat ada isi agar payload tetap ramping.
     if (chatHistory != null && chatHistory.isNotEmpty) {
       bodyMap['riwayat_percakapan'] = chatHistory
-          .map((m) => {'peran': m['peran'], 'konten': m['konten']})
+          .map((m) => {
+                'peran': (m['peran'] ?? 'user').toString().toLowerCase(),
+                'konten': (m['konten'] ?? '').toString()
+              })
           .toList();
     }
 

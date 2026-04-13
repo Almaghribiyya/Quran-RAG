@@ -211,37 +211,24 @@ class LLMService:
 
     async def generate(self, konteks: str, pertanyaan: str, riwayat: str = "") -> str:
         """Panggil LLM async dengan fallback chain."""
-        prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
-
         try:
+            prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
             response = await self._primary.ainvoke(prompt_text)
-            logger.info("LLM Primary berhasil menjawab.")
             return response.content
         except Exception as error:
             logger.warning(
-                "LLM_FAIL stage=generate provider=%s model=%s reason=%s detail=%s",
-                self._primary_provider,
-                self._settings.llm_primary_model,
-                _classify_llm_error(error),
-                str(error),
+                "LLM_FAIL stage=generate provider=%s reason=%s",
+                self._primary_provider, _classify_llm_error(error)
             )
 
         try:
-            logger.info(
-                "LLM_FALLBACK_TRIGGER stage=generate from_provider=%s to_provider=%s",
-                self._primary_provider,
-                self._fallback_provider,
-            )
+            prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
             response = await self._fallback.ainvoke(prompt_text)
-            logger.info("LLM Fallback berhasil menjawab.")
             return response.content
         except Exception as error:
             logger.error(
-                "LLM_FAIL stage=generate provider=%s model=%s reason=%s detail=%s",
-                self._fallback_provider,
-                self._settings.llm_fallback_model,
-                _classify_llm_error(error),
-                str(error),
+                "LLM_FAIL stage=generate fallback_provider=%s reason=%s",
+                self._fallback_provider, _classify_llm_error(error)
             )
 
         return FALLBACK_MESSAGE
@@ -264,39 +251,16 @@ class LLMService:
             return
         except Exception as error:
             if yielded_any:
-                logger.error(
-                    "LLM_STREAM_FAIL stage=mid_stream provider=%s model=%s reason=%s detail=%s",
-                    self._primary_provider,
-                    self._settings.llm_primary_model,
-                    _classify_llm_error(error),
-                    str(error),
-                )
+                logger.error("LLM_STREAM_FAIL mid_stream reason=%s", _classify_llm_error(error))
                 return
-            logger.warning(
-                "LLM_FAIL stage=stream provider=%s model=%s reason=%s detail=%s",
-                self._primary_provider,
-                self._settings.llm_primary_model,
-                _classify_llm_error(error),
-                str(error),
-            )
+            logger.warning("LLM_FAIL stream reason=%s", _classify_llm_error(error))
 
         try:
-            logger.info(
-                "LLM_FALLBACK_TRIGGER stage=stream from_provider=%s to_provider=%s",
-                self._primary_provider,
-                self._fallback_provider,
-            )
             async for chunk in self._fallback.astream(prompt_text):
                 if chunk.content:
                     yield chunk.content
         except Exception as error:
-            logger.error(
-                "LLM_FAIL stage=stream provider=%s model=%s reason=%s detail=%s",
-                self._fallback_provider,
-                self._settings.llm_fallback_model,
-                _classify_llm_error(error),
-                str(error),
-            )
+            logger.error("LLM_FAIL stream_fallback reason=%s", _classify_llm_error(error))
             yield FALLBACK_MESSAGE
 
 

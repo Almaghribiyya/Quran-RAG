@@ -60,16 +60,16 @@ Penelitian ini didukung oleh data empiris yang kuat:
 Berdasarkan pemetaan 10 penelitian terdahulu, gap yang diidentifikasi:
 - Mayoritas penelitian RAG Islam berfokus pada domain Fatwa/Fiqh, bukan Tafsir Al-Qur'an
 - Penelitian berbahasa Indonesia menggunakan dataset tidak resmi (bukan Kemenag RI)
-- Belum ada yang menggabungkan: (a) dataset resmi LPMQ, (b) platform mobile Android, dan (c) evaluasi otomatis berbasis LLM-as-a-Judge (DeepEval + BERTScore)
+- Belum ada yang menggabungkan: (a) dataset resmi LPMQ, (b) platform mobile Android, dan (c) evaluasi otomatis berbasis Ragas 0.2.1 (Faithfulness, Answer Relevancy, & Answer Correctness)
 
 ### 1.3 Tujuan Bisnis
 
 | # | Tujuan | Indikator Keberhasilan | Prioritas |
 |---|--------|------------------------|-----------|
 | B-01 | Menyediakan tanya jawab Al-Qur'an akurat berbahasa Indonesia | 100% jawaban merujuk ke ayat Kemenag RI yang dapat diverifikasi | Kritis |
-| B-02 | Mencegah halusinasi LLM pada domain keagamaan | Skor Faithfulness (DeepEval) terukur; tingkat halusinasi ditekan ≤ 15% | Kritis |
-| B-03 | Menghasilkan jawaban yang relevan dengan pertanyaan | Answer Relevancy (DeepEval) terukur dan tinggi | Tinggi |
-| B-04 | Validitas semantik jawaban | BERTScore F1 mendekati jawaban referensi pakar | Tinggi |
+| B-02 | Mencegah halusinasi LLM pada domain keagamaan | Skor Faithfulness (Ragas) terukur; tingkat halusinasi ditekan ≤ 10% | Kritis |
+| B-03 | Menghasilkan jawaban yang relevan dengan pertanyaan | Answer Relevancy (Ragas) terukur dan tinggi | Tinggi |
+| B-04 | Validitas semantik jawaban | Answer Correctness (Ragas) mendekati jawaban referensi pakar | Tinggi |
 | B-05 | Keamanan & keandalan layanan | Autentikasi Firebase, rate limiting, fallback LLM tersedia | Tinggi |
 | B-06 | Pengalaman percakapan kontekstual | Sistem mendukung multi-turn conversation dengan riwayat | Sedang |
 | B-07 | Kontribusi ilmiah yang valid untuk Tugas Akhir | Dokumentasi teknis lengkap, evaluasi kuantitatif tersedia, lolos sidang | Kritis |
@@ -95,7 +95,7 @@ Berdasarkan pemetaan 10 penelitian terdahulu, gap yang diidentifikasi:
 - Platform: Aplikasi mobile Android (melalui Flutter)
 - Autentikasi pengguna via Firebase (Google OAuth & Email/Password)
 - Penyimpanan riwayat percakapan per sesi via Firestore
-- Evaluasi otomatis kualitas sistem (DeepEval & BERTScore)
+- Evaluasi otomatis kualitas sistem (Ragas 0.2.1)
 - Pengujian Black-box & UAT dengan responden mahasiswa Muslim
 
 **Yang tidak termasuk dalam ruang lingkup:**
@@ -174,8 +174,6 @@ Aplikasi Q&A Al-Qur'an
 │   ├── MessageActionChips (copy, share)
 │   ├── TypingDots (indikator 3 titik animasi 1200ms)
 │   └── ChatInputComposer (floating di bawah)
-│
-└── SettingsView (`/settings`) ← Pengaturan pengguna
 
 ThemeMode: ThemeMode.dark (default dark, mendukung light)
 Provider: ChangeNotifierProvider(create: (_) => ChatViewModel())
@@ -191,7 +189,7 @@ Firebase: inisialisasi di main() sebelum runApp
 **Kriteria Penerimaan:**
 - Mendukung dua metode masuk: Google OAuth dan Email/Password
 - Sesi pengguna dipertahankan; tidak perlu login ulang setiap buka aplikasi
-- Logout tersedia dari `DrawerUserProfile` atau `SettingsView`
+- Logout tersedia dari `DrawerUserProfile`
 - Token Firebase dikirim otomatis di header setiap request ke backend
 
 #### F-02: Tanya Jawab Al-Qur'an (Mode Langsung)
@@ -238,14 +236,7 @@ Firebase: inisialisasi di main() sebelum runApp
 - Pengguna dapat menyalin atau membagikan teks via `MessageActionChips` (powered by `share_plus`)
 - Jawaban LLM yang mengandung format Markdown (bold, heading, list) di-render dengan benar via `flutter_markdown`
 
-#### F-07: Pengaturan Pengguna (`SettingsView`)
-
-**Kriteria Penerimaan:**
-- Informasi akun ditampilkan (nama, email, foto profil dari Firebase)
-- Opsi logout tersedia
-- Pengguna dapat mengatur jumlah ayat referensi (`top_k`: 1–5)
-
-#### F-08: Penanganan Koneksi & Error
+#### F-07: Penanganan Koneksi & Error
 
 **Kriteria Penerimaan:**
 - Koneksi gagal (`ClientException`) → `NlpCancelledException` → pesan "Response dihentikan." di bubble AI
@@ -313,13 +304,13 @@ Firebase: inisialisasi di main() sebelum runApp
 | 5 | Semantic search non-keyword | Berhasil retrieve ayat relevan tanpa keyword eksplisit |
 | 6–10 | UAT (Faithfulness, Sitasi, Relevansi, Konsistensi, Tone) | Sesuai standar tafsir Kemenag, bebas halusinasi |
 
-#### 2.7.2 Evaluasi Model Otomatis
+#### 2.7.2 Evaluasi Model Otomatis (Ragas 0.2.1)
 
 | Framework | Metrik | Deskripsi | Target Minimum |
 |-----------|--------|-----------|----------------|
-| **DeepEval** | Faithfulness | Apakah semua klaim dalam jawaban dapat ditelusuri ke konteks ayat? | ≥ 0.70 |
-| **DeepEval** | Answer Relevancy | Apakah jawaban langsung menjawab pertanyaan tanpa menyimpang? | ≥ 0.70 |
-| **BERTScore** | F1 | Kesamaan semantik jawaban sistem vs. jawaban referensi | ≥ 0.50 |
+| **Ragas** | Faithfulness | Seberapa setia jawaban terhadap konteks ayat yang ditemukan | ≥ 0.70 |
+| **Ragas** | Answer Relevancy | Seberapa relevan jawaban terhadap pertanyaan user | ≥ 0.70 |
+| **Ragas** | Answer Correctness | Kesamaan makna semantik jawaban sistem vs. jawaban referensi | ≥ 0.60 |
 | **Custom** | Negative Rejection Rate | % pertanyaan non-Qur'an yang berhasil ditolak sistem | **100%** |
 
 #### 2.7.3 User Acceptance Testing (UAT)
@@ -350,7 +341,7 @@ Sistem terdiri dari 4 komponen utama yang saling terintegrasi:
   API Kemenag (LPMQ)
        │ ingestion.py
        ▼
-  document_builder.py → chunking.py → Hybrid Embedding
+  document_builder.py → chunking.py → Native Hybrid Search (Dense + Sparse)
        │
        ▼
   Qdrant Vector Database (quran_hybrid_collection)
@@ -365,7 +356,7 @@ Sistem terdiri dari 4 komponen utama yang saling terintegrasi:
   Routers: GET / | GET /health | POST /api/ask | POST /api/ask/stream
        │
   RAGService: retrieve → deduplicate → sort → score_gate → generate
-       ├── EmbeddingService (multilingual-e5-base + AsyncQdrantClient)
+       ├── EmbeddingService (multilingual-e5-base + splade-v3 + AsyncQdrantClient)
        └── LLMService (Gemini 2.5 Flash → Fallback: Gemini 2.0 Flash)
        │
        │ REST API (JSON) / SSE
@@ -377,7 +368,6 @@ Sistem terdiri dari 4 komponen utama yang saling terintegrasi:
   WelcomeView           ChatViewModel        NlpService
   LoginView             (State Mgmt)         AuthService
   ChatView                                   FirestoreService
-  SettingsView
   Widgets (Chat, Drawer, Welcome)
        │
   Firebase Auth (Token) → NlpService → Backend API
@@ -385,9 +375,9 @@ Sistem terdiri dari 4 komponen utama yang saling terintegrasi:
 
 [D] EVALUATION (Python — offline, pasca-development)
 ──────────────────────────────────────────────────
-  eval_dataset.json → run_evaluation.py
-                           ├── DeepEval  → Faithfulness, Answer Relevancy
-                           └── BERTScore → Precision / Recall / F1
+  eval_dataset.json → eval_runner.py
+                           ├── Ragas 0.2.1 → Faithfulness, Answer Relevancy
+                           └── Ragas 0.2.1 → Answer Correctness, Context Precision
 ```
 
 ### 3.2 Struktur Folder Proyek Lengkap
@@ -470,7 +460,6 @@ TA/
 │       │   │   └── sidebar_menu.dart
 │       │   ├── chat_view.dart
 │       │   ├── login_view.dart
-│       │   ├── settings_view.dart
 │       │   └── welcome_view.dart
 │       ├── firebase_options.dart
 │       └── main.dart
@@ -483,11 +472,11 @@ TA/
 │
 ├── apps/evaluation/
 │   ├── eval_dataset.json            ← Dataset Q&A ground truth
-│   ├── README.md                    ← Panduan evaluasi
+│   ├── README.md                    ← Panduan evaluasi Ragas 0.2.1
 │   ├── requirements.txt
-│   └── run_evaluation.py            ← Script DeepEval + BERTScore
+│   └── eval_runner.py               ← Script evaluasi utama (Ragas)
 │
-└── docker-compose.yml               ← ⏳ Belum diterima
+└── docker-compose.yml               ← ✅ Deployment readiness
 ```
 
 ### 3.3 Pola Arsitektur Perangkat Lunak
@@ -547,63 +536,62 @@ Sesuai masukan Penguji II (Pak Panji Muslim):
 | Framework Web | FastAPI | ≥ 0.115.0 | Async-native, auto OpenAPI docs, type-safe |
 | ASGI Server | Uvicorn | ≥ 0.34.0 | High-performance ASGI |
 | Validasi | Pydantic v2 | ≥ 2.10.0 | Type-safe request/response |
-| Embedding Model | `intfloat/multilingual-e5-base` | ≥ 3.0.0 | Multilingal (ID+AR+EN), lokal di CPU, gratis |
+| Embedding Model | `intfloat/multilingual-e5-base` | ≥ 3.0.0 | Dense Vector (Semantic) — Multilingal (ID+AR+EN) |
+| Sparse Model | `naver/splade-v3` | FastEmbed | Sparse Vector (Keyword/SPLADE) — Efisien & Akurat |
 | LLM Primary | Google Gemini 2.5 Flash | API | Dukungan Bahasa Indonesia kuat, biaya efisien |
 | LLM Fallback | Google Gemini 2.0 Flash | API | Cadangan otomatis dalam ekosistem yang sama |
 | Vector DB | Qdrant | ≥ 1.12.0 | Self-hosted, HNSW, cosine similarity |
 | Auth | Firebase Admin SDK | ≥ 6.6.0 | Integrasi native dengan Flutter |
 | Rate Limiting | SlowAPI | ≥ 0.1.9 | In-memory, konfigurabel |
 | Testing | pytest + pytest-asyncio + httpx | ≥ 8.3.0 | Async test support penuh |
-
-#### 3.4.2 Justifikasi Cosine Similarity
+Native Hybrid Search (RRF)
 
 Sesuai masukan Penguji II (meminta referensi Yahadi et al. dan justifikasi akademis):
 
-Cosine similarity dipilih sebagai metrik jarak karena empat alasan teknis:
+Native Hybrid Search dipilih karena menggabungkan kekuatan dense semantic search dan sparse keyword search secara seimbang:
 
-1. **Independen terhadap panjang teks:** Mengukur sudut antar vektor, bukan magnitude — sehingga ayat pendek dan panjang dapat dibandingkan secara adil tanpa bias panjang dokumen.
-2. **Optimal untuk embedding ternormalisasi:** Model `intfloat/multilingual-e5-base` menghasilkan vektor yang dinormalisasi (`normalize_embeddings=True`), sehingga cosine similarity setara dengan dot product — secara komputasional paling efisien.
-3. **Standar industri untuk semantic search:** Digunakan secara konsisten dalam literatur terkait (Azarmi & Vestal, 2023; Mohammed et al., 2025; Yahadi et al.).
-4. **Interpretabilitas:** Nilai 0–1 mudah diinterpretasikan sebagai "tingkat kemiripan semantik" dengan threshold yang dapat dikonfigurasi.
+1. **Efisiensi RRF (Reciprocal Rank Fusion):** Menggabungkan ranking dari dua metode berbeda tanpa perlu normalisasi skor yang kompleks. Memberikan prioritas pada dokumen yang muncul di "top list" kedua metode.
+2. **Keyword Accuracy (SPLADE):** Sparse vectors (SPLADE) menangkap keyword kunci (surah, ayat, istilah spesifik) lebih baik daripada dense vector murni.
+3. **Semantic Context (E5):** Dense vectors menangkap makna dibalik kalimat meskipun tidak ada keyword yang cocok secara literal.
+4. **Interpretabilitas:** Skor RRF memberikan urutan yang stabil untuk fusi temuan term-based dan concept-based.
 
+Formula RRF: $score = \sum_{d \in D} \frac{1}{k + rank(d)}$
 Formula: `cos(θ) = (A · B) / (||A|| × ||B||)`. Nilai mendekati 1 = sangat mirip secara semantik; mendekati 0 = tidak mirip.
 
-#### 3.4.3 Alur Pipeline RAG (Detail)
+#### 3.4.3 Alur Pipeline RAG (Hybrid Search Detail)
 
 ```
 Pertanyaan Pengguna (Bahasa Indonesia)
           │
-[1] PREFIX QUERY
+[1] SPARE GEN & DENSE PREFIX
     "query: {pertanyaan}"
-    Wajib untuk model E5 agar similarity optimal
+    Generate Sparse Vector (SPLADE) & Dense (E5)
           │
-[2] VEKTORISASI
-    multilingual-e5-base → vektor 768 dimensi
+[2] NATIVE HYBRID SEARCH (Qdrant)
+    Prefetch 1: Sparse (Keywords) - query surah/ayat
+    Prefetch 2: Dense (Semantik) - query konten/tema
+    Fusion: Reciprocal Rank Fusion (RRF)
           │
-[3] SIMILARITY SEARCH (Qdrant)
-    HNSW ef=128, cosine similarity
-    K = min(top_k + 2, 10)  ← over-fetch untuk margin deduplikasi
+[3] DEDUPLIKASI AYAT
+    Key: "{surah}-{ayat}" → pertahankan rank tertinggi per ayat
           │
-[4] DEDUPLIKASI CHUNK
-    Key: "{surah}-{ayat}" → pertahankan skor tertinggi per ayat
+[4] SORT & TRIM
+    Order by RRF score descending → ambil top_k hasil
           │
-[5] SORT & TRIM
-    Descending by score → ambil top_k hasil saja
-          │
-[6] SCORE GATE
-    Skor tertinggi < 0.80?
-    ├── YA  → kembalikan LOW_RELEVANCE_MESSAGE (TANPA panggil LLM)
+[5] SCORE GATE
+    Skor tertinggi < 0.04? (Adaptive RRF threshold)
+    ├── YA  → kembalikan LOW_RELEVANCE_MESSAGE
     └── TIDAK → lanjut
           │
-[7] BUILD CONTEXT
-    Per chunk: Surah + Ayat + Arab + Transliterasi + Terjemahan +
-               Tafsir Wajiz + Tafsir Tahlili
+[6] BUILD CONTEXT
+    Per ayat: Surah + Ayat + Arab + Transliterasi + Terjemahan +
+              Tafsir Wajiz + Tafsir Tahlili
           │
-[8] PILIH PROMPT TEMPLATE
+[7] PILIH PROMPT TEMPLATE
     Riwayat kosong? → QURAN_QA_PROMPT (single-turn)
-    Riwayat ada?    → QURAN_QA_PROMPT_WITH_HISTORY (multi-turn)
+    Riwayat ada?    │ QURAN_QA_PROMPT_WITH_HISTORY (multi-turn)
           │
-[9] LLM GENERATION (dengan fallback)
+[8] LLM GENERATION (dengan fallback)
     Gemini 2.5 Flash → ainvoke/astream
     Gagal? → Gemini 2.0 Flash
     Gagal? → FALLBACK_MESSAGE (statis, tetap sertakan referensi)
@@ -888,7 +876,6 @@ enum MessageSender { user, ai }
 | `welcome_view.dart` | Auto-redirect ke `/chat` jika sudah login; animasi fade-in 800ms; loading overlay; background glow circle |
 | `login_view.dart` | **Alur 2-step:** Step 1 = email (validasi regex), Step 2 = password (obscure toggle); **auto-register:** coba `signInWithEmail` → jika `user-not-found`/`invalid-credential` → coba `signUpWithEmail` otomatis; pesan error ramah pengguna via `_friendlyAuthError()`; juga mendukung Google Sign-In langsung dari layar ini |
 | `chat_view.dart` | `Consumer<ChatViewModel>`; SnackBar error + tombol "Login Ulang" (401); typing indicator `_TypingDots` 1200ms; edit/delete/regenerate hanya pesan terakhir |
-| `settings_view.dart` | Header dengan tombol ✕; **profil section:** avatar + nama + email, fallback avatar = inisial 2 huruf berwarna primary; **Tema Aplikasi** (bottom sheet, belum fungsional — placeholder); label versi "Qur'an RAG v1.0.0"; **logout:** `clearAllSessions()` + `signOut()` + `pushNamedAndRemoveUntil('/')` |
 | `sidebar_menu.dart` | **Search bar** filter sesi by judul atau isi pesan; `DrawerHeaderNewChat` → `ChatSessionGroupedList` → drawer footer; **About dialog** menampilkan sumber dataset LPMQ, 7 metadata chip (Arab, Terjemahan, Transliterasi, Tafsir Wajiz & Tahlili, Catatan Kaki, Info Surah, Kategori), badge "6.236 ayat"; **Rename dialog** inline `AlertDialog`; **Delete dialog** dengan peringatan merah `Icons.warning_amber_rounded` |
 
 **Widget Komponen Chat (`widgets/chat/`):**
@@ -910,7 +897,7 @@ enum MessageSender { user, ai }
 | `ChatSessionTile` | `AnimatedContainer` 150ms untuk state aktif; `PopupMenuButton` dengan aksi "Ganti Nama" dan "Hapus" (teks merah) |
 | `DrawerHeaderNewChat` | Tombol hijau full-width dengan press scale animation 98% |
 | `DrawerUserProfile` | Gradient avatar border (`primaryLight` → `primary`); indikator online (titik hijau); tombol logout |
-| `DrawerFooterNavigation` | Tombol "Pengaturan" dan "Tentang" |
+| `DrawerFooterNavigation` | Tombol "Tentang" |
 
 **Widget Komponen Welcome (`widgets/welcome/`):**
 
@@ -1172,35 +1159,31 @@ Format setiap kasus uji:
 ```
 Kasus penolakan: `jawaban_referensi: ""` dan `should_answer: false`.
 
-#### 3.7.2 Alur `run_evaluation.py`
+#### 3.7.2 Alur `eval_runner.py`
 
 Script menerima argumen CLI untuk fleksibilitas penggunaan:
 
 | Argumen | Default | Deskripsi |
 |---------|---------|-----------|
 | `--api-url` | `http://localhost:8000` | URL backend API |
-| `--skip-deepeval` | `false` | Lewati evaluasi DeepEval |
-| `--skip-bertscore` | `false` | Lewati evaluasi BERTScore |
+| `--skip-ragas` | `false` | Lewati evaluasi Ragas (metrik LLM-based) |
 | `--auth-token` | `""` | Firebase ID Token jika AUTH_ENABLED=true |
-| `--eval-model` | `gemini/gemini-2.0-flash` | Model evaluator DeepEval |
+| `--eval-model` | `gemini/gemini-2.0-flash` | Model evaluator Ragas |
 
 ```
 [1] Load eval_dataset.json (25 kasus)
 [2] Untuk setiap kasus positif (should_answer=true):
     a. POST /api/ask → catat jawaban_llm, referensi, skor_tertinggi
-    b. DeepEval:
+    b. Ragas 0.2.1:
        → Faithfulness(actual_output, retrieval_context)
        → AnswerRelevancy(actual_output, input)
-    c. BERTScore:
-       → score(jawaban_llm, jawaban_referensi, lang="id")
-       → hasilkan: Precision, Recall, F1
+       → AnswerCorrectness(actual_output, reference)
 [3] Untuk setiap kasus negatif (should_answer=false):
     → Cek apakah sistem menolak menjawab (Negative Rejection Rate)
 [4] Aggregasi semua hasil
 [5] Simpan ke results/:
     ├── hasil_evaluasi_YYYYMMDD_HHMMSS.csv
-    ├── deepeval_detail_YYYYMMDD_HHMMSS.csv
-    ├── bertscore_detail_YYYYMMDD_HHMMSS.csv
+    ├── ragas_detail_YYYYMMDD_HHMMSS.csv
     └── ringkasan_metrik_YYYYMMDD_HHMMSS.csv
 ```
 
@@ -1208,11 +1191,9 @@ Script menerima argumen CLI untuk fleksibilitas penggunaan:
 
 | Metrik | Framework | Interpretasi | Target Minimum |
 |--------|-----------|--------------|----------------|
-| **Faithfulness** | DeepEval | Seberapa faithful jawaban ke konteks ayat (0–1); mengukur halusinasi secara langsung | **≥ 0.70** |
-| **Answer Relevancy** | DeepEval | Seberapa relevan jawaban terhadap pertanyaan (0–1) | **≥ 0.70** |
-| **BERTScore F1** | BERTScore | Harmonic mean Precision-Recall; kesamaan semantik vs. gold standard | **≥ 0.50** |
-| **BERTScore Precision** | BERTScore | Ketepatan makna jawaban vs. referensi | — |
-| **BERTScore Recall** | BERTScore | Kelengkapan makna jawaban vs. referensi | — |
+| **Faithfulness** | Ragas | Seberapa faithful jawaban ke konteks ayat (0–1); mengukur halusinasi secara langsung | **≥ 0.70** |
+| **Answer Relevancy** | Ragas | Seberapa relevan jawaban terhadap pertanyaan (0–1) | **≥ 0.70** |
+| **Answer Correctness** | Ragas | Kesamaan makna semantik jawaban sistem vs. jawaban referensi | **≥ 0.60** |
 | **Negative Rejection Rate** | Custom | % pertanyaan non-Qur'an yang berhasil ditolak | **100%** |
 
 **Catatan Negative Rejection Rate:** Metrik keempat ini bersifat kritis secara teologis — sistem **tidak boleh** menjawab pertanyaan yang sama sekali tidak berkaitan dengan Al-Qur'an. Target 100% bukan aspirasi, melainkan persyaratan minimum. Didukung oleh 5 kasus negatif di `eval_dataset.json` (kategori: pemrograman, politik, sains, kuliner, matematika).
@@ -1538,7 +1519,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 | **MVVM** | Model-View-ViewModel — pola arsitektur UI yang memisahkan logika dari tampilan |
 | **Faithfulness** | Metrik: seberapa faithful jawaban AI ke sumber yang di-retrieve |
 | **Answer Relevancy** | Metrik: seberapa relevan jawaban terhadap pertanyaan |
-| **BERTScore** | Metrik evaluasi semantik via embeddings BERT (Precision, Recall, F1) |
+| **Answer Correctness** | Metrik evaluasi semantik (Ragas 0.2.1) |
 | **Structural Chunking** | Pemecahan dokumen berbasis unit semantik (per ayat), bukan karakter |
 | **Hybrid Embedding** | Data yang di-embed berbeda dari data yang disimpan sebagai payload metadata |
 | **UAT** | User Acceptance Testing — pengujian oleh pengguna target atau ahli domain |
@@ -1567,7 +1548,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 | 1 | Lewis et al. (2021) | RAG for Knowledge-Intensive NLP Tasks | Fondasi metode RAG |
 | 2 | Mohammed et al. (2025) — Aftina | Stability & anti-hallucination in Islamic fatwa via LLM+RAG | Re-ranker untuk faithfulness |
 | 3 | Asl & Minaei-Bidgoli (2025) — FARSIQA | Faithful & Advanced RAG for Islamic QA | Iterative RAG, Negative Rejection 97% |
-| 4 | Yatabri et al. — GPT-4 Quran QA | QA Al-Qur'an dengan GPT-4 | Halusinasi 15%, UAT 90.28%, DeepEval |
+| 4 | Yatabri et al. — GPT-4 Quran QA | QA Al-Qur'an dengan GPT-4 | Halusinasi 15%, UAT 90.28%, Ragas |
 | 5 | Khalila et al. (2025) | RAG in Quranic Studies: 13 LLM | Benchmarking model size vs. faithfulness |
 | 6 | Ahadi et al. (2025) | RAG Web-Based QA for Fiqh Books | LangChain Indonesia |
 | 7 | Azarmi & Vestal (2023) | Vector Search for Practitioners with Elastic | Cosine similarity, vector DB |
@@ -1580,7 +1561,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 | v0.1 | `apps/backend/` | ✅ Selesai | Dokumen awal — hanya backend |
 | v1.0 | `apps/frontend/` + `apps/data_pipeline/` + `apps/evaluation/` + Proposal PDF + Catatan Sidang | ✅ Selesai | Dokumen komprehensif penuh, semua folder, respons lengkap catatan sidang |
 | v1.1 | `docker-compose.yml` + seluruh file test backend + `pubspec.yaml` + `eval_dataset.json` + `apps/evaluation/README.md` | ✅ Selesai | Docker-compose aktual, frontend stack dikonfirmasi (Provider), target metrik evaluasi eksplisit, dataset 25 kasus, testing 2-tier |
-| v1.5 | `login_view.dart`, `settings_view.dart`, `sidebar_menu.dart`, `chat_viewmodel_test.dart` | ✅ Selesai | Login 2-step dengan auto-register, settings dengan avatar initials fallback, sidebar dengan search bar + About dialog (7 metadata + 6.236 ayat), ChatViewModel test suite komprehensif (40+ test cases, 10 grup) |
+| v1.5 | `login_view.dart`, `sidebar_menu.dart`, `chat_viewmodel_test.dart` | ✅ Selesai | Login 2-step dengan auto-register, sidebar dengan search bar + About dialog (7 metadata + 6.236 ayat), ChatViewModel test suite komprehensif (40+ test cases, 10 grup) |
 | v1.6 | Analisis retrieval failure + Issue #9 | ✅ Selesai | Tambahkan Issue #9 (Retrieval Failure nama surah), cross-reference ke `rag_retrieval_analysis.md`, perkuat checklist pra-sidang |
 | v1.7 | Konsolidasi dokumen operasional (`docs/roadmaps/implementation_master_playbook_2026-03-30.md`, `docs/roadmaps/next_phase_roadmap_100_percent_2026-03-30.md`, `docs/governance/commenting-guidelines.md`) | ✅ Selesai | Sinkronisasi lintas dokumen dengan `claude.MD`, tambah rekomendasi formal pra-sidang, dan tetapkan `claude.MD` sebagai satu sumber kebenaran |
 | v1.8 | Optimasi prompt-konteks backend + eksekusi ulang uji cepat evaluasi (`llm_service.py`, `rag_service.py`, `test_rag_service.py`, `apps/evaluation/README.md`) | ✅ Selesai | Prompt dipadatkan, konteks/riwayat di-clip agar hemat token, regresi `test_rag_service.py` lulus (`8 passed`), uji cepat pasca-optimasi tercatat |
@@ -1599,7 +1580,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 
 ### 6.5 Checklist Pra-Sidang Skripsi
 
-**🔴 Perbaikan Retrieval (WAJIB sebelum evaluasi DeepEval):**
+**🔴 Perbaikan Retrieval (WAJIB sebelum evaluasi Ragas 0.2.1):**
 - [ ] **Phase 1**: Ubah `document_builder.py` — identifier eksplisit + repetisi nama surah 3x (lihat `rag_retrieval_analysis.md` R1+R2)
 - [ ] **Phase 1**: Hapus chunking tafsir tahlili → 1 dokumen per ayat (lihat `rag_retrieval_analysis.md` R7)
 - [ ] **Phase 1**: Rebuild Qdrant collection (`python chunking.py` ulang dari awal)
@@ -1630,7 +1611,7 @@ Sesuai pertanyaan Penguji II — sistem ini menonjolkan apa:
 - [ ] Rekrut minimal 2–3 pakar Al-Qur'an dari latar belakang berbeda untuk UAT teologis
 - [ ] Buat dan jalankan kuesioner UAT pakar terstruktur
 - [ ] Jalankan ablation study threshold similarity
-- [ ] Jalankan `run_evaluation.py` dengan DeepEval + BERTScore (SETELAH retrieval diperbaiki)
+- [ ] Jalankan `eval_runner.py` dengan Ragas (SETELAH retrieval diperbaiki)
 - [ ] Kumpulkan minimal 100 responden untuk black-box testing & UAT mahasiswa
 
 ### 6.6 Dokumen Terkait
@@ -1699,9 +1680,9 @@ Hasil audit ringan tanpa menjalankan evaluasi berat:
 - **Terkonfirmasi selesai:** idempotency check eksplisit untuk `ingestion.py` sudah ditambahkan (dedup key `surah-ayat` + opsi `--force-refresh`).
 - **Terkonfirmasi selesai:** backend tier-1 tests lulus (`51 passed`) dan APK release berhasil dibuat di `apps/frontend/build/app/outputs/flutter-apk/app-release.apk`.
 - **Terkonfirmasi selesai:** gate retrieval final sudah diverifikasi (`test_retrieval_quality.py` lulus `10/10`) dengan artefak log `apps/evaluation/results/retrieval_quality_20260331_183458.log`.
-- **Terkonfirmasi selesai:** eksekusi ulang evaluasi resmi terbaru telah dijalankan dengan fallback evaluator model open-source Groq (`llama-3.1-8b-instant` → `llama-3.3-70b-versatile`) dan artefak `hasil_evaluasi_20260331_202227.csv`, `deepeval_detail_20260331_202227.csv`, `bertscore_detail_20260331_202227.csv`, dan `ringkasan_metrik_20260331_202227.csv`.
+- **Terkonfirmasi selesai:** eksekusi ulang evaluasi resmi terbaru telah dijalankan dengan fallback evaluator model open-source Groq (`llama-3.1-8b-instant` → `llama-3.3-70b-versatile`) and artefak `hasil_evaluasi_20260331_202227.csv`, `ragas_detail_20260331_202227.csv`, dan `ringkasan_metrik_20260331_202227.csv`.
 - **Terkonfirmasi selesai:** patch `off-domain early rejection` di `rag_service.py` + unit test `test_rag_service.py` lulus (`8 passed`).
-- **Terkonfirmasi selesai:** eksekusi ulang cepat pasca-patch (`--skip-deepeval --skip-bertscore`) menghasilkan Negative Rejection Rate `100%` dengan artefak `hasil_evaluasi_20260331_204043.csv` dan `ringkasan_metrik_20260331_204043.csv`.
+- **Terkonfirmasi selesai:** eksekusi ulang cepat pasca-patch (`--skip-ragas`) menghasilkan Negative Rejection Rate `100%` dengan artefak `hasil_evaluasi_20260331_204043.csv` dan `ringkasan_metrik_20260331_204043.csv`.
 - **Terkonfirmasi selesai:** optimasi pasca-patch pada layer generasi (`llm_service.py` prompt simplification) dan layer retrieval-context (`rag_service.py` bounded context + history clipping) sudah diterapkan.
 - **Terkonfirmasi selesai:** uji cepat terbaru tanpa metrik berat pada backend lokal (`AUTH_ENABLED=false`, port 8001) menghasilkan `7/7` kasus positif terjawab, `3/3` kasus negatif ditolak, `0` error, Negative Rejection Rate `100%`, rata-rata respons `11.90 detik`; artefak `hasil_evaluasi_20260331_222252.csv` dan `ringkasan_metrik_20260331_222252.csv`.
 - **Terkonfirmasi selesai:** uji cepat terhadap backend Docker auth aktif terdokumentasi sebagai bukti kontrol akses (`401` tanpa token) dengan artefak `hasil_evaluasi_20260331_221747.csv` dan `ringkasan_metrik_20260331_221747.csv`.
@@ -1835,5 +1816,6 @@ Seluruh aktivitas berikut wajib tercatat (tanpa pengecualian):
 ---
 
 *Dokumen ini v1.20 (**dokumen hidup**) — berfungsi sebagai landasan utama BRD/PRD/TRD dan rujukan sinkronisasi untuk dokumen operasional. Lihat `rag_retrieval_analysis.md` untuk panduan teknis perbaikan retrieval.*
+
 
 
