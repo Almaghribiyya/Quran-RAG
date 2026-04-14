@@ -36,9 +36,7 @@ class _ChatViewState extends State<ChatView> {
           // app bar sticky di atas
           ChatAppBar(
             onMenuPressed: () => _scaffoldKey.currentState?.openDrawer(),
-            onProfilePressed: () {
-              Navigator.pushNamed(context, '/settings');
-            },
+            onProfilePressed: () => Navigator.pushNamed(context, '/profile'),
             profileImageUrl: user?.photoURL,
           ),
           // daftar pesan dan input

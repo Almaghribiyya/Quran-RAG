@@ -4,6 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../config/app_theme.dart';
 import '../../models/message_model.dart';
 import '../../viewmodels/chat_viewmodel.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../services/auth_service.dart';
+import 'drawer/drawer_user_profile.dart';
 import 'drawer/drawer_header_new_chat.dart';
 import 'drawer/chat_session_grouped_list.dart';
 import 'drawer/drawer_footer_navigation.dart';
@@ -165,6 +168,21 @@ class _SidebarMenuState extends State<SidebarMenu> {
                           onAbout: () {
                             Navigator.pop(context);
                             _showAboutDialog(context);
+                          },
+                        ),
+                        // profil pengguna dengan logout
+                        DrawerUserProfile(
+                          displayName: FirebaseAuth.instance.currentUser?.displayName,
+                          avatarUrl: FirebaseAuth.instance.currentUser?.photoURL,
+                          onLogout: () async {
+                            final viewModel = context.read<ChatViewModel>();
+                            await AuthService().signOut();
+                            viewModel.clearAllSessions();
+                            if (!context.mounted) return;
+                            Navigator.of(context).pushNamedAndRemoveUntil(
+                              '/',
+                              (route) => false,
+                            );
                           },
                         ),
                       ],

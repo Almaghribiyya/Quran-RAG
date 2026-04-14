@@ -12,7 +12,7 @@ class DataPipelineSettings(BaseSettings):
     
     # Model Configuration
     EMBEDDING_MODEL: str = "intfloat/multilingual-e5-base"
-    SPARSE_MODEL: str = "naver/splade-v3"
+    SPARSE_MODEL: str = "prithivida/Splade_PP_en_v1"
     EMBEDDING_DIM: int = 768
     EMBEDDING_DEVICE: str = "cpu"
     

@@ -2,6 +2,25 @@
 # eksperimen strategi embedding lebih mudah (tanpa ubah script lain).
 
 import uuid
+import re
+
+def clean_surah_name(name: str) -> str:
+    """
+    Menghilangkan karakter diakritik khusus (mad) pada nama surah 
+    untuk kenyamanan pencarian dan tampilan pengguna Indonesia.
+    Contoh: An-Nisā' -> An-Nisa, Al-Ikhlāṣ -> Al-Ikhlas.
+    """
+    if not name:
+        return ""
+    # Map karakter khusus ke karakter normal
+    replacements = {
+        'ā': 'a', 'ī': 'i', 'ū': 'u',
+        'Ā': 'A', 'Ī': 'I', 'Ū': 'U',
+        "'": "", # Hilangkan hamzah di akhir jika ada (opsional, tapi lebih bersih)
+    }
+    for old, new in replacements.items():
+        name = name.replace(old, new)
+    return name.strip()
 
 # WARNING: Field wajib menjaga integritas data sebelum masuk vector DB.
 REQUIRED_FIELDS = [
@@ -63,7 +82,11 @@ def build_documents(dataset: list[dict]) -> list[dict]:
 
         surah_num = item["surah"]
         ayat_num = item["ayat"]
-        nama_surah = item.get("nama_surah", "").strip()
+        
+        # Normalkan nama surah agar tanpa karakter diakritik aneh
+        nama_surah_raw = item.get("nama_surah", "").strip()
+        nama_surah = clean_surah_name(nama_surah_raw)
+        
         arti_surah = item.get("arti_surah", "").strip()
         kategori_surah = item.get("kategori_surah", "").strip()
 
@@ -99,7 +122,8 @@ def build_documents(dataset: list[dict]) -> list[dict]:
 
         # WHY: Anchor repetition meningkatkan bobot entity surah pada embedding.
         raw_content = "\n".join([
-            f"Surah {nama_surah} Ayat {ayat_num}.",
+            f"Surah {nama_surah} {nama_surah} {nama_surah} Ayat {ayat_num}.",
+            f"Setiap kali mencari {nama_surah}, temukan ayat {ayat_num} ini.",
             f"Nama Surah: {nama_surah}. Arti: {arti_surah}. Kategori: {kategori_surah}.",
             f"Terjemahan Surah {nama_surah} Ayat {ayat_num}: {terjemahan}",
             f"Tafsir Ringkas Surah {nama_surah}: {tafsir_wajiz}",
@@ -112,7 +136,7 @@ def build_documents(dataset: list[dict]) -> list[dict]:
         # WHY: UUID deterministik mencegah duplikasi saat re-run upsert.
         point_id = str(uuid.uuid5(
             uuid.NAMESPACE_DNS,
-            f"quran-v2-{surah_num}-{ayat_num}"
+            f"quran-rag-{surah_num}-{ayat_num}"
         ))
 
         documents.append({

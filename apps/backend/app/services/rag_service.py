@@ -175,9 +175,12 @@ class RAGService:
 
     async def _retrieve_chunks(self, pertanyaan: str, top_k: int):
         """Retrieve, deduplicate, sort. Returns (chunks, skor_tertinggi)."""
-        # Dengan Hybrid Search (RRF), overfetch dilakukan di level Qdrant prefetch.
+        # Overfetching: Mengambil lebih banyak chunk untuk memastikan kita mendapatkan 
+        # ayat unik yang relevan setelah deduplikasi (terutama jika ada chunking tahlili).
+        overfetch_k = max(top_k * 3, 15)
+        
         raw = await self._embedding.retrieve(
-            query=pertanyaan, top_k=top_k
+            query=pertanyaan, top_k=overfetch_k
         )
         if not raw:
             return [], 0.0
