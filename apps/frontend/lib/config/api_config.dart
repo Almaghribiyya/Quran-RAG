@@ -20,5 +20,6 @@ abstract final class ApiConfig {
   static const int retryDelayMs = 1500;
 
   static String get askEndpoint => '$baseUrl/api/ask';
+  static String get askStreamEndpoint => '$baseUrl/api/ask/stream';
   static String get healthEndpoint => '$baseUrl/health';
 }

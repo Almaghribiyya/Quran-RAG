@@ -27,13 +27,17 @@ limiter = Limiter(key_func=get_remote_address)
 @router.post(
     "/ask",
     response_model=QueryResponse,
+    deprecated=True,
     responses={
         401: {"model": ErrorResponse, "description": "Token tidak valid."},
         429: {"description": "Rate limit exceeded."},
         500: {"model": ErrorResponse, "description": "Internal server error."},
     },
     summary="Tanya Jawab Al-Qur'an",
-    description="Menerima pertanyaan dan menghasilkan jawaban berbasis konteks ayat.",
+    description=(
+        "Endpoint sinkron (legacy/deprecated) untuk kompatibilitas klien lama. "
+        "Klien baru disarankan migrasi ke /ask/stream."
+    ),
 )
 @limiter.limit("10/minute")
 async def ask_quran(
