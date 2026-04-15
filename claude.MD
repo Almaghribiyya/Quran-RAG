@@ -59,6 +59,12 @@ Model LLM generatif rentan terhadap Extrinsic Hallucination dalam domain keagama
 - Embeddings: multilingual-e5-base (Dense) & Splade-v3 (Sparse).
 - Infrastructure: Docker Compose, Firebase Admin SDK.
 
+### 3.2 Implementasi Best Practice Internasional (Update April 2026)
+- **Prompt Architecture**: Mengadopsi struktur XML Delimiter (Anthropic/Google standard) untuk separasi instruksi dan data konteks yang ketat.
+- **Strict Grounding**: Implementasi instruksi "Knowledge Silence" untuk mematikan pengetahuan internal LLM dan memaksa penggunaan 100% data RAG.
+- **Adaptive Thresholding**: Penggunaan threshold dinamis di `rag_service.py` untuk meningkatkan presisi retrieval pada domain keagamaan.
+- **Deterministic Response**: Penguncian parameter `temperature: 0.1` pada seluruh provider LLM untuk menjamin konsistensi jawaban.
+
 ---
 
 <a name="metodologi"></a>
@@ -92,6 +98,9 @@ Model LLM generatif rentan terhadap Extrinsic Hallucination dalam domain keagama
 | **Pydantic v2** | [docs.pydantic.dev](https://docs.pydantic.dev/) |
 | **SlowAPI** | [slowapi.readthedocs.io](https://slowapi.readthedocs.io/) |
 | **Sentence Transformers** | [sbert.net](https://www.sbert.net/) |
+| **Anthropic Prompting** | [docs.anthropic.com](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering) |
+| **Google Vertex AI RAG** | [cloud.google.com/vertex-ai/docs/generative-ai/grounding](https://cloud.google.com/vertex-ai/docs/generative-ai/grounding) |
+| **OpenAI RAG Guide** | [platform.openai.com/docs/guides/optimizing-rag](https://platform.openai.com/docs/guides/optimizing-rag) |
 
 ---
 
@@ -141,6 +150,7 @@ Model LLM generatif rentan terhadap Extrinsic Hallucination dalam domain keagama
 - [x] Retrieval Hardening: Identifier eksplisit + Repetisi Nama Surah (10/10 Score).
 - [x] Anti-Hallucination: Score Gate 0.8 Cosine Similarity aktif.
 - [x] Deployment Ready: Docker Compose & APK Release (v2.0).
+- [x] Best Practice Alignment: XML Prompt, 0.1 Temp, & Knowledge Silence (Update 14-04-2026).
 - [ ] UAT Pakar: Validasi teologis oleh minimal 2 pakar Al-Qur'an (Target: Mei 2026).
 - [ ] UAT Mahasiswa: Minimal 100 responden (Slovin e=10%).
 

@@ -6,7 +6,7 @@ abstract final class ApiConfig {
   /// Alamat server backend.
   /// Gunakan IP Lokal (192.168.x.x) untuk uji coba via LAN/Hotspot.
   /// Ganti ke URL Ngrok/Localtunnel untuk uji coba jarak jauh dengan pakar/dosen.
-  static const String _baseUrl = 'http://192.168.0.105:8000';
+  static const String _baseUrl = 'http://192.168.0.101:8000';
   // static const String _baseUrl = 'http://192.168.183.191:8000';
 
   /// Shortcut URL utama

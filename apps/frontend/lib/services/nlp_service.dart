@@ -95,9 +95,8 @@ class NlpService {
             throw const NlpCancelledException();
           }
 
-          lastError = NlpException(
-            'Tidak dapat terhubung ke server. '
-            'Periksa koneksi internet Anda.',
+          lastError = const NlpException(
+            'Koneksi gagal. Periksa koneksi internet Anda.',
           );
         } on TimeoutException {
           lastError = const NlpException(
@@ -106,12 +105,11 @@ class NlpService {
           );
         } on SocketException {
           lastError = const NlpException(
-            'Tidak dapat terhubung ke server. '
-            'Periksa koneksi internet Anda.',
+            'Koneksi gagal. Periksa koneksi internet Anda.',
           );
         } catch (e) {
           if (e is NlpCancelledException) rethrow;
-          lastError = NlpException('Terjadi kesalahan jaringan: $e');
+          lastError = NlpException('Kesalahan jaringan: $e');
         }
 
         // WHY: Backoff statis sederhana; cukup untuk skala TA saat ini.

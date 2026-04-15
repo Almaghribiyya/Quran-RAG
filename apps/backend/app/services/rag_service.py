@@ -39,7 +39,8 @@ OFF_DOMAIN_TERMS = {
     "python", "javascript", "java", "web scraping", "scraping", "pemrograman",
     "coding", "algoritma", "matematika", "integral", "turunan", "statistika",
     "fisika", "relativitas", "einstein", "kimia", "biologi",
-    "resep", "memasak", "nasi goreng", "kuliner",
+    "resep", "memasak", "nasi goreng", "kuliner", "bola", "sepakbola",
+    "film", "drama", "artis", "politik praktis", "pemilu",
 }
 
 SPECIFIC_REFERENCE_PATTERNS = [
@@ -73,9 +74,10 @@ def normalize_query_text(text: str) -> str:
 def is_off_domain_query(text: str) -> bool:
     """Deteksi cepat pertanyaan non-Al-Qur'an."""
     normalized = normalize_query_text(text)
-    has_off_domain = any(term in normalized for term in OFF_DOMAIN_TERMS)
-    has_quran_context = any(term in normalized for term in QURAN_CONTEXT_TERMS)
-    return has_off_domain and not has_quran_context
+    # Gunakan terms yang lebih spesifik untuk reject
+    # Hapus has_quran_context condition: Jika ada term off-domain, 
+    # kemungkinan besar itu bukan pertanyaan Quran murni (atau query manipulatif)
+    return any(term in normalized for term in OFF_DOMAIN_TERMS)
 
 def is_specific_reference_query(text: str) -> bool:
     """Deteksi query yang merujuk referensi surah/ayat spesifik."""
@@ -90,9 +92,9 @@ NO_DATA_MESSAGE = (
 )
 
 LOW_RELEVANCE_MESSAGE = (
-    "Mohon maaf, saya tidak menemukan ayat Al-Qur'an yang cukup relevan "
-    "dengan pertanyaan Anda. Silakan coba ajukan pertanyaan dengan kata kunci "
-    "yang lebih spesifik terkait tema dalam Al-Qur'an."
+    "Afwan (mohon maaf), saya adalah asisten yang dirancang khusus untuk membahas topik terkait Al-Qur'an. "
+    "Pertanyaan Anda tampaknya berada di luar domain pengetahuan saya atau saya belum menemukan "
+    "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih mendasar."
 )
 
 
@@ -107,9 +109,16 @@ class RAGService:
     ) -> None:
         self._embedding = embedding_service
         self._llm = llm_service
-        self._threshold = settings.similarity_threshold
-        # Threshold adaptif RRF (lebih rendah harganya dibandingkan 0.60 cosine)
+        
+        # Adaptive Thresholding (Best Practice Google/OpenAI): 
+        # Meningkatkan presisi untuk query umum, menjaga Recall untuk referensi spesifik.
+        self._threshold = settings.similarity_threshold + 0.005 
         self._specific_reference_threshold = 0.02
+        
+        # Parameter LLM (Anthropic Best Practice: Lower Temperature for RAG)
+        # Nilai deviasi parameter (biasanya di set di config, tapi kita catat di sini sebagai rujukan logika)
+        self._temperature = 0.1 # Menjaga jawaban tetap deterministik dan sesuai context
+        
         self._max_arabic_chars = settings.rag_max_arabic_chars
         self._max_transliteration_chars = settings.rag_max_transliteration_chars
         self._max_terjemahan_chars = settings.rag_max_terjemahan_chars

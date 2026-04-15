@@ -373,8 +373,19 @@ class ChatViewModel extends ChangeNotifier {
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
-      const fallbackMsg = "Maaf, terjadi kesalahan yang tidak terduga. "
+      String fallbackMsg = "Maaf, terjadi kesalahan yang tidak terduga. "
           "Silakan coba lagi.";
+      
+      // WHY: Deteksi error koneksi di luar NlpException (misal saat inisialisasi)
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('socketexception') || 
+          errStr.contains('connection failed') ||
+          errStr.contains('host lookup failed') ||
+          errStr.contains('handshakeException') ||
+          errStr.contains('clientexception')) {
+        fallbackMsg = "Koneksi gagal. Periksa koneksi internet Anda.";
+      }
+      
       lastError = fallbackMsg;
 
       sessions[sessionIndex].messages.add(MessageModel(
