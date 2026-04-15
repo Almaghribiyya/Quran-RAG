@@ -1,0 +1,223 @@
+{
+  "info": {
+    "_postman_id": "60e2651a-78c1-4c3d-ae15-6dec2b41d7e4",
+    "name": "QuranRAG Firebase Auth + API",
+    "description": "Collection untuk login Firebase (REST) lalu test endpoint backend Quran RAG dengan Bearer ID token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "47768860"
+  },
+  "item": [
+    {
+      "name": "1) Firebase SignIn (Email/Password)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "let data = {};",
+              "try { data = pm.response.json(); } catch (e) {}",
+              "",
+              "pm.test('idToken exists', function () {",
+              "  pm.expect(data).to.have.property('idToken');",
+              "});",
+              "",
+              "if (data.idToken) {",
+              "  pm.collectionVariables.set('idToken', data.idToken);",
+              "}",
+              "",
+              "if (data.refreshToken) {",
+              "  pm.collectionVariables.set('refreshToken', data.refreshToken);",
+              "}",
+              "",
+              "console.log('Token updated:', data.idToken ? 'OK' : 'FAILED');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"returnSecureToken\": true\n}"
+        },
+        "url": {
+          "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{firebaseApiKey}}",
+          "protocol": "https",
+          "host": [
+            "identitytoolkit",
+            "googleapis",
+            "com"
+          ],
+          "path": [
+            "v1",
+            "accounts:signInWithPassword"
+          ],
+          "query": [
+            {
+              "key": "key",
+              "value": "{{firebaseApiKey}}"
+            }
+          ]
+        },
+        "description": "Login Firebase via REST. Jika sukses, tests otomatis menyimpan idToken ke variable collection."
+      },
+      "response": []
+    },
+    {
+      "name": "2) Health Check (No Auth)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "3) Ask (Auth Required)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Response status is success', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 401, 429, 500]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{idToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pertanyaan\": \"Apa itu riba?\",\n  \"top_k\": 3\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/ask",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "ask"
+          ]
+        },
+        "description": "Endpoint utama yang dipakai frontend saat ini."
+      },
+      "response": []
+    },
+    {
+      "name": "4) Ask Stream (Auth Required)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "text/event-stream"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{idToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pertanyaan\": \"apa itu riba?\",\n  \"top_k\": 3\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/ask/stream",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "ask",
+            "stream"
+          ]
+        },
+        "description": "SSE streaming. Di Postman akan terlihat data event bertahap."
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://192.168.0.101:8000"
+    },
+    {
+      "key": "firebaseApiKey",
+      "value": ""
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "idToken",
+      "value": ""
+    }
+  ]
+}

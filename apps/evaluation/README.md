@@ -7,8 +7,8 @@ WHY:
 - Menjaga satu jalur evaluasi aktif agar operasional sederhana dan hasil mudah diaudit.
 
 WARNING:
-- Jangan menambah command/script baru di README tanpa sinkronisasi implementasi aktual.
-- Jangan ubah arti target metrik tanpa pembaruan dokumen governance/report.
+- Jangan menambah command/script baru di README tanpa sinkronisasi implementasi aktual (termasuk perubahan endpoint backend).
+- Jangan ubah struktur event SSE atau kontrak API `/api/ask/stream` tanpa update evaluator dan klien sekaligus.
 
 Ref:
 - `apps/evaluation/run_evaluation.py`
@@ -22,10 +22,15 @@ Eksekusi utama:
 
 Modul internal:
 - `eval_core/pipeline.py` → orkestrasi alur evaluasi
-- `eval_core/api_client.py` → health check backend + request kasus uji
+- `eval_core/api_client.py` → health check backend + request kasus uji (SSE parsing)
 - `eval_core/metrics.py` → Ragas (Faithfulness, Relevancy, etc.), Negative Rejection
 - `eval_core/reporting.py` → ringkasan terminal + ekspor CSV
 - `eval_core/utils.py` dan `eval_core/constants.py` → utilitas + konstanta
+
+**Catatan Architektur (April 2026):**
+- Backend menyediakan satu endpoint tunggal: `/api/ask/stream` (SSE berbasis).
+- Evaluator mengkonsumsi response stream dan melakukan parsing event SSE secara internal.
+- Tidak ada fallback endpoint lama (sinkron `/api/ask`); semua evaluasi modern melalui SSE.
 
 ## Metrik yang Dipakai (Ragas 0.2.1)
 
@@ -59,6 +64,8 @@ pip install -r requirements.txt
 ```bash
 python run_evaluation.py --api-url http://localhost:8000
 ```
+
+Backend akan otomatis memanggil `/api/ask/stream` untuk setiap pertanyaan uji.
 
 ### Evaluasi cepat (Subset terbatas)
 

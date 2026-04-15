@@ -15,6 +15,7 @@ from qdrant_client import QdrantClient, AsyncQdrantClient, models
 from fastembed import SparseTextEmbedding
 
 from app.config import Settings
+from app.services.query_intent import classify_query_intent, QueryIntentKind
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +207,32 @@ SURAH_NAME_ALIASES_SORTED: list[str] = sorted(
 )
 
 
+def _story_target_surah_hints(query: str) -> set[str]:
+    """Bangun hint surah untuk kisah/peristiwa tertentu secara ringan.
+
+    Hint ini dipakai hanya untuk re-ranking lokal (bukan filter keras) agar
+    recall tetap tinggi tetapi presisi untuk pola kisah populer meningkat.
+    """
+    normalized = _normalize_alias_cached(query or "")
+    hints: set[str] = set()
+
+    if (
+        "yunus" in normalized
+        or ("ditelan" in normalized and "ikan" in normalized)
+        or "perut ikan" in normalized
+        or "ikan besar" in normalized
+    ):
+        hints.update({"yunus", "anbiya", "saffat"})
+
+    if "aad" in normalized or "ad" in normalized:
+        hints.update({"hud", "araf", "syuara", "ahqaf", "qamar"})
+
+    if "tsamud" in normalized:
+        hints.update({"hud", "syams", "qamar", "fajr", "syuara"})
+
+    return hints
+
+
 @lru_cache(maxsize=2048)
 def detect_surah_from_query(query: str) -> Optional[str]:
     """Deteksi nama surah dari query pengguna.
@@ -249,6 +276,7 @@ class RetrievedChunk:
     """Satu chunk hasil similarity search dari Qdrant."""
 
     score: float
+    dense_score: Optional[float]
     surah: int
     nama_surah: str
     ayat: int
@@ -310,7 +338,14 @@ class EmbeddingService:
             settings.qdrant_url,
         )
 
-    async def retrieve(self, query: str, top_k: int = 5) -> list[RetrievedChunk]:
+    async def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        surah_name: Optional[str] = None,
+        ayat_number: Optional[int] = None,
+        auto_detect_surah: bool = True,
+    ) -> list[RetrievedChunk]:
         """Cari ayat yang paling mirip secara async menggunakan Hybrid Search (RRF).
 
         Strategi:
@@ -318,6 +353,8 @@ class EmbeddingService:
         - Prefetch 2: Dense Vector Search (Semantic via E5).
         - Fusion: Reciprocal Rank Fusion (RRF) untuk menggabungkan skor.
         """
+        intent = classify_query_intent(query)
+
         # prefix "query: " wajib untuk model e5 agar similarity search optimal
         prefixed_query = f"query: {query}"
 
@@ -325,19 +362,38 @@ class EmbeddingService:
         sparse_vec_iter = self._sparse_embeddings.embed([query])
         sparse_vec = next(sparse_vec_iter)
 
-        detected_surah = detect_surah_from_query(query)
-        search_filter = None
+        detected_surah = surah_name
+        if detected_surah is None and auto_detect_surah:
+            detected_surah = detect_surah_from_query(query)
+        filter_conditions = []
 
         if detected_surah:
-            search_filter = models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="metadata.nama_surah",
-                        match=models.MatchValue(value=detected_surah),
-                    )
-                ]
+            filter_conditions.append(
+                models.FieldCondition(
+                    key="metadata.nama_surah",
+                    match=models.MatchValue(value=detected_surah),
+                )
             )
-            logger.info("Surah detected: '%s' -> filter nama_surah='%s'", query, detected_surah)
+
+        if ayat_number is not None:
+            filter_conditions.append(
+                models.FieldCondition(
+                    key="metadata.ayat",
+                    match=models.MatchValue(value=ayat_number),
+                )
+            )
+
+        search_filter = (
+            models.Filter(must=filter_conditions) if filter_conditions else None
+        )
+
+        if search_filter:
+            logger.info(
+                "Metadata filter aktif: surah=%s ayat=%s query='%s'",
+                detected_surah or "-",
+                ayat_number if ayat_number is not None else "-",
+                query[:80],
+            )
 
         # Execute Hybrid Query via Query API (Batch/Prefetch mode)
         # Note: Kita menggunakan client async mentah untuk kontrol penuh atas Prefetch/Fusion
@@ -367,12 +423,31 @@ class EmbeddingService:
             with_payload=True,
         )
 
+        dense_scores_by_ref: dict[tuple[int, int], float] = {}
+        dense_response = await self._async_client.query_points(
+            collection_name=self._settings.qdrant_collection,
+            query=self._embeddings.embed_query(prefixed_query),
+            using="",
+            query_filter=search_filter,
+            limit=max(top_k * 6, 20),
+            with_payload=True,
+        )
+        for point in dense_response.points:
+            meta = point.payload.get("metadata", {})
+            key = (int(meta.get("surah", 0)), int(meta.get("ayat", 0)))
+            dense_score = float(point.score)
+            existing = dense_scores_by_ref.get(key)
+            if existing is None or dense_score > existing:
+                dense_scores_by_ref[key] = dense_score
+
         chunks: list[RetrievedChunk] = []
         for point in response.points:
             meta = point.payload.get("metadata", {})
+            key = (int(meta.get("surah", 0)), int(meta.get("ayat", 0)))
             chunks.append(
                 RetrievedChunk(
                     score=float(point.score),
+                    dense_score=dense_scores_by_ref.get(key),
                     surah=int(meta.get("surah", 0)),
                     nama_surah=meta.get("nama_surah", "Tidak Diketahui"),
                     ayat=int(meta.get("ayat", 0)),
@@ -386,6 +461,63 @@ class EmbeddingService:
                     total_chunks=int(meta.get("total_chunks", 1)),
                 )
             )
+
+        # Penalti out-of-intent ringan untuk query tematik/cerita:
+        # dokumen yang sangat rendah relevansinya diturunkan sedikit agar
+        # hasil yang lebih sesuai konteks naik ke atas tanpa menghapus recall.
+        if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH} and chunks:
+            max_score = max(c.score for c in chunks)
+            threshold = max(0.12, max_score * 0.45)
+            for idx, chunk in enumerate(chunks):
+                if chunk.score < threshold:
+                    chunks[idx] = RetrievedChunk(
+                        score=round(chunk.score * 0.7, 4),
+                        dense_score=chunk.dense_score,
+                        surah=chunk.surah,
+                        nama_surah=chunk.nama_surah,
+                        ayat=chunk.ayat,
+                        teks_arab=chunk.teks_arab,
+                        transliterasi=chunk.transliterasi,
+                        terjemahan=chunk.terjemahan,
+                        tafsir_wajiz=chunk.tafsir_wajiz,
+                        tafsir_tahlili=chunk.tafsir_tahlili,
+                        kategori_surah=chunk.kategori_surah,
+                        chunk_index=chunk.chunk_index,
+                        total_chunks=chunk.total_chunks,
+                    )
+
+        # Boost ringan berbasis hint kisah/peristiwa agar variasi query cerita
+        # lebih konsisten menampilkan referensi yang tepat.
+        if intent.kind == QueryIntentKind.ASK_KISAH and chunks:
+            hints = _story_target_surah_hints(query)
+            if hints:
+                reranked: list[RetrievedChunk] = []
+                for chunk in chunks:
+                    surah_norm = _normalize_alias_cached(chunk.nama_surah)
+                    adjusted = chunk.score
+                    if any(hint in surah_norm for hint in hints):
+                        adjusted = round(adjusted * 1.35, 4)
+                    else:
+                        adjusted = round(adjusted * 0.9, 4)
+
+                    reranked.append(
+                        RetrievedChunk(
+                            score=adjusted,
+                            dense_score=chunk.dense_score,
+                            surah=chunk.surah,
+                            nama_surah=chunk.nama_surah,
+                            ayat=chunk.ayat,
+                            teks_arab=chunk.teks_arab,
+                            transliterasi=chunk.transliterasi,
+                            terjemahan=chunk.terjemahan,
+                            tafsir_wajiz=chunk.tafsir_wajiz,
+                            tafsir_tahlili=chunk.tafsir_tahlili,
+                            kategori_surah=chunk.kategori_surah,
+                            chunk_index=chunk.chunk_index,
+                            total_chunks=chunk.total_chunks,
+                        )
+                    )
+                chunks = reranked
 
         # chunks.sort(key=lambda c: c.score, reverse=True) # RRF sudah terurut
         return chunks

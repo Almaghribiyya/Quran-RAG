@@ -22,7 +22,7 @@ class RiwayatItem(BaseModel):
 
 
 class QueryRequest(BaseModel):
-    """Payload endpoint `/api/ask` dan `/api/ask/stream`."""
+    """Payload endpoint `/api/ask/stream`."""
 
     pertanyaan: str = Field(
         ...,
@@ -53,7 +53,22 @@ class ReferensiItem(BaseModel):
     """Satu referensi ayat hasil retrieval vektor."""
 
     skor_kemiripan: float = Field(
-        ..., description="Skor cosine similarity (0–1, semakin tinggi semakin relevan)."
+        ...,
+        description=(
+            "Skor relevansi hybrid (RRF fusion) pada tahap retrieval (0–1, "
+            "semakin tinggi semakin relevan)."
+        ),
+    )
+    skor_rrf: float = Field(
+        ...,
+        description="Skor hasil Reciprocal Rank Fusion (RRF) yang dipakai untuk ranking akhir.",
+    )
+    skor_dense_cosine: float | None = Field(
+        default=None,
+        description=(
+            "Skor cosine dari dense embedding (E5) untuk referensi yang terpetakan. "
+            "Bisa null jika tidak tersedia pada kandidat dense saat retrieval."
+        ),
     )
     surah: str = Field(..., description="Nama surah.")
     ayat: int = Field(..., description="Nomor ayat.")
@@ -79,6 +94,10 @@ class QueryResponse(BaseModel):
     referensi: list[ReferensiItem] = Field(
         default_factory=list,
         description="Daftar ayat Al-Qur'an yang menjadi rujukan.",
+    )
+    follow_up: str = Field(
+        default="",
+        description="Pertanyaan lanjutan singkat bila relevan untuk percakapan adaptif.",
     )
     skor_tertinggi: float = Field(
         0.0,

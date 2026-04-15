@@ -79,78 +79,6 @@ class NlpService {
     );
   }
 
-  Future<Map<String, dynamic>> _requestSync(
-    String query, {
-    required int topK,
-    required http.Client effectiveClient,
-    required Map<String, String> headers,
-    List<Map<String, String>>? chatHistory,
-  }) async {
-    final url = Uri.parse(ApiConfig.askEndpoint);
-    final bodyMap = <String, dynamic>{'pertanyaan': query, 'top_k': topK};
-
-    if (chatHistory != null && chatHistory.isNotEmpty) {
-      bodyMap['riwayat_percakapan'] = chatHistory
-          .map((m) => {
-                'peran': (m['peran'] ?? 'user').toString().toLowerCase(),
-                'konten': (m['konten'] ?? '').toString(),
-              })
-          .toList();
-    }
-
-    final body = json.encode(bodyMap);
-    http.Response? response;
-    Exception? lastError;
-
-    for (int attempt = 0; attempt <= ApiConfig.maxRetries; attempt++) {
-      try {
-        response = await effectiveClient
-            .post(url, headers: headers, body: body)
-            .timeout(Duration(seconds: ApiConfig.timeoutSeconds));
-        break;
-      } on http.ClientException catch (e) {
-        final errorMessage = e.message.toLowerCase();
-        if (errorMessage.contains('client is closed')) {
-          throw const NlpCancelledException();
-        }
-        lastError = const NlpException(
-          'Koneksi gagal. Periksa koneksi internet Anda.',
-        );
-      } on TimeoutException {
-        lastError = const NlpException(
-          'Server membutuhkan waktu terlalu lama untuk merespons. '
-          'Silakan coba lagi.',
-        );
-      } on SocketException {
-        lastError = const NlpException(
-          'Koneksi gagal. Periksa koneksi internet Anda.',
-        );
-      } catch (e) {
-        if (e is NlpCancelledException) rethrow;
-        lastError = NlpException('Kesalahan jaringan: $e');
-      }
-
-      if (attempt < ApiConfig.maxRetries) {
-        await Future.delayed(Duration(milliseconds: ApiConfig.retryDelayMs));
-      }
-    }
-
-    if (response == null) {
-      throw lastError ?? const NlpException('Gagal menghubungi server.');
-    }
-
-    if (response.statusCode != 200) {
-      _throwForStatus(response.statusCode, responseBody: response.body);
-    }
-
-    final data = json.decode(response.body);
-    return {
-      'answer': data['jawaban_llm'] ?? '',
-      'references': data['referensi'] ?? [],
-      'skor_tertinggi': data['skor_tertinggi'] ?? 0.0,
-    };
-  }
-
   Future<Map<String, dynamic>> _requestStreamPrimary(
     String query, {
     required int topK,
@@ -163,10 +91,12 @@ class NlpService {
 
     if (chatHistory != null && chatHistory.isNotEmpty) {
       bodyMap['riwayat_percakapan'] = chatHistory
-          .map((m) => {
-                'peran': (m['peran'] ?? 'user').toString().toLowerCase(),
-                'konten': (m['konten'] ?? '').toString(),
-              })
+          .map(
+            (m) => {
+              'peran': (m['peran'] ?? 'user').toString().toLowerCase(),
+              'konten': (m['konten'] ?? '').toString(),
+            },
+          )
           .toList();
     }
 
@@ -210,6 +140,7 @@ class NlpService {
             return {
               'answer': response['jawaban_llm'] ?? answerBuffer,
               'references': response['referensi'] ?? references,
+              'follow_up': response['follow_up'] ?? '',
               'skor_tertinggi': response['skor_tertinggi'] ?? topScore,
             };
           }
@@ -223,6 +154,7 @@ class NlpService {
       return {
         'answer': answerBuffer,
         'references': references,
+        'follow_up': '',
         'skor_tertinggi': topScore,
       };
     }
@@ -230,7 +162,7 @@ class NlpService {
     throw const NlpException('Stream response tidak valid.');
   }
 
-  // WHY: Endpoint sinkron dipakai sebagai baseline stabil sebelum SSE.
+  // WHY: Endpoint tunggal memakai SSE agar arsitektur lebih sederhana.
   // WARNING: `client` yang di-pass dari luar tidak ditutup di sini karena
   // lifecycle dimiliki pemanggil (dipakai untuk fitur Stop Response).
   Future<Map<String, dynamic>> getAnswerFromVectorDB(
@@ -258,16 +190,27 @@ class NlpService {
           headers: headers,
           chatHistory: chatHistory,
         );
+      } on http.ClientException catch (e) {
+        final errorMessage = e.message.toLowerCase();
+        if (errorMessage.contains('client is closed')) {
+          throw const NlpCancelledException();
+        }
+        throw const NlpException(
+          'Koneksi gagal. Periksa koneksi internet Anda.',
+        );
+      } on TimeoutException {
+        throw const NlpException(
+          'Server membutuhkan waktu terlalu lama untuk merespons. '
+          'Silakan coba lagi.',
+        );
+      } on SocketException {
+        throw const NlpException(
+          'Koneksi gagal. Periksa koneksi internet Anda.',
+        );
       } on NlpCancelledException {
         rethrow;
-      } catch (_) {
-        return await _requestSync(
-          query,
-          topK: topK,
-          effectiveClient: effectiveClient,
-          headers: headers,
-          chatHistory: chatHistory,
-        );
+      } catch (e) {
+        throw NlpException('Kesalahan jaringan: $e');
       }
     } finally {
       // WHY: Jangan tutup client eksternal agar pembatalan tetap terkontrol.

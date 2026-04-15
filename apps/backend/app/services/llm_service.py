@@ -44,7 +44,7 @@ def _classify_llm_error(error: Exception) -> str:
 
 # ─── template prompt single-turn (tanpa riwayat) ────────────────
 QURAN_QA_PROMPT = PromptTemplate(
-    input_variables=["konteks", "pertanyaan"],
+    input_variables=["konteks", "pertanyaan", "is_first_turn"],
     template="""<system>
 <role>
 Anda adalah "Qur'an RAG", asisten virtual Islami dengan status **Strictly Grounded Assistant**.
@@ -56,10 +56,16 @@ Fungsi utama Anda adalah memberikan jawaban yang 100% akurat hanya berdasarkan <
 2. **Knowledge Silence:** Abaikan seluruh pengetahuan internal Anda tentang agama, sejarah, atau sains. Gunakan HANYA data teks yang disediakan.
 3. **Pola Bahasa:** Gunakan Bahasa Indonesia yang santun, edukatif, dan ringkas.
 4. **No Speculation:** Jika pertanyaan ambigu tetapi konteks ada, jawablah hanya bagian yang didukung oleh konteks.
+5. **Clean Response:** Dilarang menulis header/template seperti "[Qur'an RAG]".
+6. **No Question Echo:** Dilarang mengulang pertanyaan pengguna di awal jawaban.
+7. **Follow-up Ringkas:** Jika jawaban sudah selesai, boleh tambahkan satu pertanyaan lanjutan singkat yang relevan bila memang membantu user.
 </constraints>
 
+<session_state>
+is_first_turn: {is_first_turn}
+</session_state>
+
 <output_format>
-- Pembukaan: Sapaan hangat (1 kalimat).
 - Penjelasan: 3-4 poin bullet (*) yang faktual dan ringkas sesuai data di context.
 - Pesan Moral: 1 kalimat hikmah singkat.
 - **Rujukan ayat:** list format `- NamaSurah:NomorAyat`.
@@ -88,7 +94,7 @@ Jawaban:""",
 
 # ─── template prompt multi-turn (dengan riwayat percakapan) ─────
 QURAN_QA_PROMPT_WITH_HISTORY = PromptTemplate(
-    input_variables=["konteks", "pertanyaan", "riwayat"],
+    input_variables=["konteks", "pertanyaan", "riwayat", "is_first_turn"],
     template="""<system>
 <role>
 Anda adalah "Qur'an RAG", asisten virtual Islami dengan status **Strictly Grounded Multi-Turn Assistant**.
@@ -101,7 +107,15 @@ Tujuan Anda adalah menjawab pertanyaan lanjutan HANYA berdasarkan <conversation_
 3. DILARANG menggunakan pengetahuan eksternal atau asumsi. Jika informasi tidak ada di context, gunakan <refusal_message>.
 4. Jawablah dengan nada bijak, ramah, dan edukatif (Indonesia).
 5. Jangan menyebutkan rujukan ayat yang tidak ada dalam <user_context>.
+6. Dilarang menulis header/template seperti "[Qur'an RAG]".
+7. Dilarang mengulang pertanyaan pengguna di awal jawaban.
+8. Jika ini bukan pertanyaan pertama dalam sesi, jangan beri salam pembuka lagi.
+9. Jika relevan, akhiri dengan satu pertanyaan lanjutan singkat agar percakapan terasa natural.
 </instructions>
+
+<session_state>
+is_first_turn: {is_first_turn}
+</session_state>
 
 <refusal_message>
 Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang tersedia, saya belum menemukan penjelasan spesifik lebih lanjut untuk pertanyaan ini dalam basis data saya.
@@ -203,18 +217,42 @@ class LLMService:
 
         raise RuntimeError(f"Provider LLM tidak didukung: {provider}")
 
-    def _format_prompt(self, konteks: str, pertanyaan: str, riwayat: str = "") -> str:
+    def _format_prompt(
+        self,
+        konteks: str,
+        pertanyaan: str,
+        riwayat: str = "",
+        is_first_turn: bool = True,
+    ) -> str:
         """Format prompt sesuai mode single-turn atau multi-turn."""
         if riwayat:
             return QURAN_QA_PROMPT_WITH_HISTORY.format(
-                konteks=konteks, pertanyaan=pertanyaan, riwayat=riwayat
+                konteks=konteks,
+                pertanyaan=pertanyaan,
+                riwayat=riwayat,
+                is_first_turn=str(is_first_turn).lower(),
             )
-        return QURAN_QA_PROMPT.format(konteks=konteks, pertanyaan=pertanyaan)
+        return QURAN_QA_PROMPT.format(
+            konteks=konteks,
+            pertanyaan=pertanyaan,
+            is_first_turn=str(is_first_turn).lower(),
+        )
 
-    async def generate(self, konteks: str, pertanyaan: str, riwayat: str = "") -> str:
+    async def generate(
+        self,
+        konteks: str,
+        pertanyaan: str,
+        riwayat: str = "",
+        is_first_turn: bool = True,
+    ) -> str:
         """Panggil LLM async dengan fallback chain."""
         try:
-            prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
+            prompt_text = self._format_prompt(
+                konteks,
+                pertanyaan,
+                riwayat,
+                is_first_turn=is_first_turn,
+            )
             response = await self._primary.ainvoke(prompt_text)
             return response.content
         except Exception as error:
@@ -224,7 +262,12 @@ class LLMService:
             )
 
         try:
-            prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
+            prompt_text = self._format_prompt(
+                konteks,
+                pertanyaan,
+                riwayat,
+                is_first_turn=is_first_turn,
+            )
             response = await self._fallback.ainvoke(prompt_text)
             return response.content
         except Exception as error:
@@ -236,13 +279,22 @@ class LLMService:
         return FALLBACK_MESSAGE
 
     async def stream(
-        self, konteks: str, pertanyaan: str, riwayat: str = ""
+        self,
+        konteks: str,
+        pertanyaan: str,
+        riwayat: str = "",
+        is_first_turn: bool = True,
     ) -> AsyncGenerator[str, None]:
         """Stream token LLM satu per satu dengan fallback.
 
         Jika primary gagal sebelum menghasilkan token apapun,
         otomatis coba fallback. Jika gagal mid-stream, berhenti."""
-        prompt_text = self._format_prompt(konteks, pertanyaan, riwayat)
+        prompt_text = self._format_prompt(
+            konteks,
+            pertanyaan,
+            riwayat,
+            is_first_turn=is_first_turn,
+        )
         yielded_any = False
 
         try:

@@ -328,9 +328,15 @@ class ChatViewModel extends ChangeNotifier {
             .toList();
       }
 
+      final followUp = (response['follow_up'] ?? '').toString().trim();
+      final answerText = [
+        response['answer']?.toString() ?? '',
+        if (followUp.isNotEmpty) '— $followUp',
+      ].where((item) => item.trim().isNotEmpty).join('\n\n');
+
       sessions[sessionIndex].messages.add(MessageModel(
         id: DateTime.now().toString(),
-        text: response['answer'],
+        text: answerText,
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
         verseReferences: refs,
@@ -378,12 +384,21 @@ class ChatViewModel extends ChangeNotifier {
       
       // WHY: Deteksi error koneksi di luar NlpException (misal saat inisialisasi)
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('socketexception') || 
+      if (errStr.contains('timeoutexception') ||
+          errStr.contains('server membutuhkan waktu terlalu lama')) {
+        fallbackMsg = "Server membutuhkan waktu terlalu lama untuk merespons. Silakan coba lagi.";
+      } else if (errStr.contains('socketexception') || 
           errStr.contains('connection failed') ||
           errStr.contains('host lookup failed') ||
           errStr.contains('handshakeException') ||
-          errStr.contains('clientexception')) {
+          errStr.contains('clientexception') ||
+          errStr.contains('koneksi gagal')) {
         fallbackMsg = "Koneksi gagal. Periksa koneksi internet Anda.";
+      } else if (errStr.contains('server mengalami gangguan') ||
+          errStr.contains('internal server error') ||
+          errStr.contains('bad gateway') ||
+          errStr.contains('service unavailable')) {
+        fallbackMsg = "Server mengalami gangguan. Silakan coba lagi nanti.";
       }
       
       lastError = fallbackMsg;

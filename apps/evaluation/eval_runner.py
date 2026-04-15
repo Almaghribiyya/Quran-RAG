@@ -16,6 +16,47 @@ from apps.evaluation.eval_core.constants import eval_settings
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("EvalRunner")
 
+
+def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
+    """Parse SSE text payload endpoint /api/ask/stream menjadi bentuk respons final."""
+    answer_buffer = ""
+    references: List[Dict[str, Any]] = []
+    top_score = 0.0
+
+    for line in raw_text.splitlines():
+        if not line.startswith("data:"):
+            continue
+
+        event_raw = line[5:].strip()
+        if not event_raw:
+            continue
+
+        try:
+            event = json.loads(event_raw)
+        except json.JSONDecodeError:
+            continue
+
+        event_type = str(event.get("type", ""))
+
+        if event_type == "referensi":
+            references = event.get("referensi", []) or []
+            top_score = float(event.get("skor_tertinggi", 0.0) or 0.0)
+        elif event_type == "token":
+            answer_buffer += str(event.get("content", ""))
+        elif event_type == "complete":
+            response = event.get("response", {}) or {}
+            return {
+                "jawaban_llm": response.get("jawaban_llm", answer_buffer),
+                "referensi": response.get("referensi", references),
+                "skor_tertinggi": response.get("skor_tertinggi", top_score),
+            }
+
+    return {
+        "jawaban_llm": answer_buffer,
+        "referensi": references,
+        "skor_tertinggi": top_score,
+    }
+
 async def fetch_api_result(client: httpx.AsyncClient, case: Dict[str, Any]) -> Dict[str, Any]:
     """Panggil API Backend untuk mendapatkan jawaban dan konteks."""
     payload = {
@@ -26,12 +67,12 @@ async def fetch_api_result(client: httpx.AsyncClient, case: Dict[str, Any]) -> D
     start_time = time.time()
     try:
         response = await client.post(
-            f"{eval_settings.api_url}/api/ask",
+            f"{eval_settings.api_url}/api/ask/stream",
             json=payload,
             timeout=60.0
         )
         response.raise_for_status()
-        data = response.json()
+        data = parse_sse_payload(response.text)
         
         # Ekstrak konteks dari referensi untuk Ragas
         # Ragas butuh List[str] untuk contexts
