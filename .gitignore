@@ -1,9 +1,14 @@
 # Environment Variables (semua folder)
 .env
 **/.env
+**/.env.*
+!.env.example
+!**/.env.example
 
 # Firebase service account credentials (sensitif — jangan commit)
 **/firebase-credentials.json
+**/firebase-credentials.json/**
+**/*firebase-adminsdk*.json
 
 # Folder Database Qdrant (Sangat penting agar database bergiga-giga tidak ikut terunggah)
 qdrant_storage/

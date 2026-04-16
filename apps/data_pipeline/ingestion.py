@@ -9,6 +9,7 @@ import re
 import sys
 import os
 import argparse
+import html
 from pathlib import Path
 from config import settings
 
@@ -31,12 +32,25 @@ def bersihkan_html(teks: str) -> str:
     """Bersihkan tag html dari teks tafsir yang dikembalikan api.
     Kadang field tahlili mengandung tag html yang tidak kita butuhkan."""
     if not teks: return ""
-    clean = re.sub(r'<[^>]+>', ' ', str(teks))
+    clean = html.unescape(str(teks))
+    clean = re.sub(r'<[^>]+>', ' ', clean)
     return " ".join(clean.split())
 
 
+def normalize_text(teks: str) -> str:
+    """Normalisasi teks untuk menurunkan noise embedding.
+
+    - decode HTML entities
+    - rapikan whitespace/newline berlebih
+    """
+    if not teks:
+        return ""
+    clean = html.unescape(str(teks))
+    clean = re.sub(r"\s+", " ", clean)
+    return clean.strip()
+
+
 # Dataset output dipakai oleh `document_builder.py`/`chunking.py`.
-FILE_NAME = "quran_hybrid_dataset.json"
 dataset_quran = []
 start_surah = 1
 
@@ -200,11 +214,11 @@ for surah_num in range(start_surah, 115):
                 "nama_surah": surah_metadata[surah_num]["nama_surah"],
                 "arti_surah": surah_metadata[surah_num]["arti_surah"],
                 "kategori_surah": surah_metadata[surah_num]["kategori"],
-                "terjemahan": ayat_data.get("terjemah", ""),
-                "tafsir_wajiz": tafsir_data.get("teks", ""),
+                "terjemahan": normalize_text(ayat_data.get("terjemah", "")),
+                "tafsir_wajiz": normalize_text(tafsir_data.get("teks", "")),
                 "teks_arab": ayat_data.get("teks_msi_usmani", ""),
-                "transliterasi": ayat_data.get("teks", ""), 
-                "catatan_kaki": ayat_data.get("teks_foot", ""), 
+                "transliterasi": normalize_text(ayat_data.get("teks", "")), 
+                "catatan_kaki": normalize_text(ayat_data.get("teks_foot", "")), 
                 "tafsir_tahlili": bersihkan_html(tafsir_data.get("tahlili", ""))
             }
 

@@ -190,10 +190,10 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                               : AppColors.textMuted,
                         ),
                       ),
-                      if (ref.tafsirTypes.isNotEmpty) ...[
+                      if (ref.tafsirWajiz.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(
-                          'Jenis tafsir: ${ref.tafsirTypes.join(', ')}',
+                          'Tafsir Wajiz',
                           style: GoogleFonts.roboto(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -201,6 +201,38 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                             color: isDark
                                 ? AppColors.primary.withValues(alpha: 0.95)
                                 : AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          ref.tafsirWajiz,
+                          style: GoogleFonts.roboto(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: isDark ? Colors.white70 : AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                      if (ref.tafsirTahliliRingkas.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Tafsir Tahlili (Ringkas)',
+                          style: GoogleFonts.roboto(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                            color: isDark
+                                ? AppColors.primary.withValues(alpha: 0.95)
+                                : AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          ref.tafsirTahliliRingkas,
+                          style: GoogleFonts.roboto(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: isDark ? Colors.white70 : AppColors.textMuted,
                           ),
                         ),
                       ],

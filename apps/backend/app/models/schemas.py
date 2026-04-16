@@ -77,9 +77,13 @@ class ReferensiItem(BaseModel):
     transliterasi: str = Field(
         default="", description="Transliterasi latin dari teks Arab."
     )
-    jenis_tafsir: list[str] = Field(
-        default_factory=lambda: ["Wajiz", "Tahlili"],
-        description="Jenis tafsir yang digunakan sebagai dasar jawaban.",
+    tafsir_wajiz: str = Field(
+        default="",
+        description="Tafsir Wajiz dari ayat rujukan.",
+    )
+    tafsir_tahlili_ringkas: str = Field(
+        default="",
+        description="Ringkasan awal Tafsir Tahlili (1-2 kalimat).",
     )
 
 

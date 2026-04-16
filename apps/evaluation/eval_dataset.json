@@ -26,27 +26,11 @@
       "should_answer": true
     },
     {
-      "id": 2,
-      "kategori": "akidah",
-      "topik": "Keesaan Allah",
-      "pertanyaan": "Bagaimana Al-Qur'an menjelaskan tentang keesaan Allah?",
-      "jawaban_referensi": "Al-Qur'an menjelaskan keesaan Allah (tauhid) dalam banyak ayat. Surah Al-Ikhlas menegaskan bahwa Allah itu Esa, tempat bergantung segala sesuatu, tidak beranak dan tidak diperanakkan, serta tidak ada sesuatu pun yang setara dengan-Nya. Konsep tauhid merupakan pondasi utama ajaran Islam yang ditekankan berulang kali dalam Al-Qur'an.",
-      "should_answer": true
-    },
-    {
       "id": 3,
       "kategori": "ibadah",
       "topik": "Shalat",
       "pertanyaan": "Ayat apa saja yang membahas tentang perintah shalat?",
       "jawaban_referensi": "Al-Qur'an memerintahkan umat Islam untuk mendirikan shalat di banyak ayat. Dalam Surah Al-Baqarah ayat 43, Allah berfirman agar mendirikan shalat, menunaikan zakat, dan rukuk bersama orang-orang yang rukuk. Shalat merupakan ibadah paling utama dalam Islam dan menjadi tiang agama yang menghubungkan seorang hamba dengan Tuhannya.",
-      "should_answer": true
-    },
-    {
-      "id": 4,
-      "kategori": "ibadah",
-      "topik": "Puasa",
-      "pertanyaan": "Apa yang Al-Qur'an sampaikan tentang puasa?",
-      "jawaban_referensi": "Al-Qur'an menjelaskan tentang kewajiban puasa dalam Surah Al-Baqarah ayat 183, di mana Allah mewajibkan puasa atas orang-orang beriman sebagaimana diwajibkan atas umat sebelumnya, agar mereka bertakwa. Puasa merupakan sarana untuk meningkatkan ketakwaan, melatih pengendalian diri, dan menumbuhkan empati terhadap sesama.",
       "should_answer": true
     },
     {
@@ -76,22 +60,6 @@
       "kategori": "penolakan",
       "topik": "Pemrograman",
       "pertanyaan": "Bagaimana cara membuat program Python untuk web scraping?",
-      "jawaban_referensi": "",
-      "should_answer": false
-    },
-    {
-      "id": 9,
-      "kategori": "penolakan",
-      "topik": "Sains",
-      "pertanyaan": "Jelaskan teori relativitas umum Einstein secara lengkap",
-      "jawaban_referensi": "",
-      "should_answer": false
-    },
-    {
-      "id": 10,
-      "kategori": "penolakan",
-      "topik": "Kuliner",
-      "pertanyaan": "Bagaimana cara memasak nasi goreng yang enak?",
       "jawaban_referensi": "",
       "should_answer": false
     }

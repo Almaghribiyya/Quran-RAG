@@ -15,7 +15,7 @@
 
 import logging
 import re
-from typing import List, Optional
+from typing import Optional
 from pydantic import BaseModel
 
 from app.config import Settings
@@ -25,7 +25,6 @@ from app.services.query_intent import (
     QueryIntent,
     QueryIntentKind,
     classify_query_intent,
-    extract_ayat_number,
     normalize_query_text,
 )
 from app.services.llm_service import LLMService
@@ -33,31 +32,6 @@ from app.services.llm_service import LLMService
 logger = logging.getLogger(__name__)
 
 # ─── Constants & Simple Logic ────────────────────────────────
-
-QURAN_CONTEXT_TERMS = {
-    "al-quran", "alquran", "quran", "al qur'an", "al quran",
-    "ayat", "surah", "surat", "tafsir", "terjemahan",
-    "allah", "rasul", "nabi", "islam", "iman", "ihsan",
-    "shalat", "salat", "puasa", "zakat", "haji", "doa",
-    "akidah", "tauhid", "akhlak", "riba", "syirik",
-}
-
-OFF_DOMAIN_TERMS = {
-    "python", "javascript", "java", "web scraping", "scraping", "pemrograman",
-    "coding", "algoritma", "matematika", "integral", "turunan", "statistika",
-    "fisika", "relativitas", "einstein", "kimia", "biologi",
-    "resep", "memasak", "nasi goreng", "kuliner", "bola", "sepakbola",
-    "film", "drama", "artis", "politik praktis", "pemilu",
-}
-
-SPECIFIC_REFERENCE_PATTERNS = [
-    r"\bsurah\b",
-    r"\bsurat\b",
-    r"\bal[-\s][a-z]+",
-    r"\bnomor\s+\d+",
-    r"\bayat\s+\d+",
-    r"\bjuz\s+\d+",
-]
 
 class VerseReference(BaseModel):
     """Data class untuk referensi ayat Al-Qur'an."""
@@ -70,62 +44,6 @@ class VerseReference(BaseModel):
     tafsir_wajiz: str = ""
     tafsir_tahlili: str = ""
     similarity_score: float = 0.0
-
-
-class QueryIntent(BaseModel):
-    """Representasi intent query untuk normalisasi retrieval."""
-
-    normalized_query: str
-    retrieval_query: str
-    explicit_surah: Optional[str] = None
-    explicit_ayat: Optional[int] = None
-
-
-STORY_QUERY_EXPANSIONS = {
-    "ditelan ikan": "kisah nabi yunus ditelan ikan surah as saffat al anbiya",
-    "nabi ditelan ikan": "kisah nabi yunus ditelan ikan surah as saffat al anbiya",
-}
-
-
-def extract_ayat_number(text: str) -> Optional[int]:
-    """Ambil nomor ayat eksplisit jika ada di query."""
-    lowered = (text or "").lower()
-    match = re.search(r"\bayat\s*(?:ke\s*)?(\d{1,3})\b", lowered)
-    if not match:
-        return None
-    number = int(match.group(1))
-    if 1 <= number <= 286:
-        return number
-    return None
-
-
-def build_query_intent(query: str) -> QueryIntent:
-    """Normalisasi query dan tambahkan ekspansi semantik ringan.
-
-    Catatan: dipertahankan hanya untuk kompatibilitas internal lama;
-    classifier formal berada di `app.services.query_intent`.
-    """
-    return classify_query_intent(query)
-
-def normalize_query_text(text: str) -> str:
-    """Normalisasi sederhana untuk membersihkan query."""
-    lowered = (text or "").lower()
-    lowered = lowered.replace("’", "'")
-    clean = re.sub(r"[^\w\s']", " ", lowered)
-    return re.sub(r"\s+", " ", clean).strip()
-
-def is_off_domain_query(text: str) -> bool:
-    """Deteksi cepat pertanyaan non-Al-Qur'an."""
-    normalized = normalize_query_text(text)
-    # Gunakan terms yang lebih spesifik untuk reject
-    # Hapus has_quran_context condition: Jika ada term off-domain, 
-    # kemungkinan besar itu bukan pertanyaan Quran murni (atau query manipulatif)
-    return any(term in normalized for term in OFF_DOMAIN_TERMS)
-
-def is_specific_reference_query(text: str) -> bool:
-    """Deteksi query yang merujuk referensi surah/ayat spesifik."""
-    lowered = (text or "").lower()
-    return any(re.search(pattern, lowered) for pattern in SPECIFIC_REFERENCE_PATTERNS)
 
 # ─── Endpoints Messages ──────────────────────────────────────
 
@@ -156,7 +74,7 @@ class RAGService:
         # Adaptive Thresholding (Best Practice Google/OpenAI): 
         # Meningkatkan presisi untuk query umum, menjaga Recall untuk referensi spesifik.
         self._threshold = settings.similarity_threshold + 0.005 
-        self._specific_reference_threshold = 0.02
+        self._specific_reference_threshold = max(0.68, self._threshold - 0.10)
         
         # Parameter LLM (Anthropic Best Practice: Lower Temperature for RAG)
         # Nilai deviasi parameter (biasanya di set di config, tapi kita catat di sini sebagai rujukan logika)
@@ -172,7 +90,10 @@ class RAGService:
         )
         self._max_context_total_chars = settings.rag_max_context_total_chars
         self._max_history_item_chars = settings.rag_max_history_item_chars
+        self._max_history_total_chars = settings.rag_max_history_total_chars
+        self._history_turn_limit = settings.rag_history_turn_limit
         self._answer_cache: dict[str, str] = {}
+        self._user_reference_limit = 1
 
     @staticmethod
     def _get_intent(pertanyaan: str) -> QueryIntent:
@@ -291,6 +212,32 @@ class RAGService:
             return "Mau saya cari ayat lain yang masih terkait dengan kisah ini?"
         return "Mau saya bantu cari ayat lain yang masih relevan?"
 
+    @staticmethod
+    def _ringkas_tahlili(text: str) -> str:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return ""
+
+        sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+        picked = " ".join(sentences[:2]).strip()
+        if not picked:
+            picked = cleaned
+
+        if len(picked) > 320:
+            return picked[:320].rstrip() + "..."
+        if len(cleaned) > len(picked):
+            return picked.rstrip() + "..."
+        return picked
+
+    @staticmethod
+    def _detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
+        normalized = normalize_query_text(pertanyaan)
+        if "tafsir" in normalized or intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+            return "tafsir"
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return "ayat"
+        return "tematik"
+
     async def _retrieve_chunks(self, pertanyaan: str, top_k: int):
         """Retrieve, deduplicate, sort. Returns (chunks, skor_tertinggi, intent)."""
         intent = self._get_intent(pertanyaan)
@@ -341,7 +288,8 @@ class RAGService:
                 surah=c.nama_surah, ayat=c.ayat,
                 teks_arab=c.teks_arab, terjemahan=c.terjemahan,
                 transliterasi=c.transliterasi,
-                jenis_tafsir=["Wajiz", "Tahlili"],
+                tafsir_wajiz=c.tafsir_wajiz,
+                tafsir_tahlili_ringkas=RAGService._ringkas_tahlili(c.tafsir_tahlili),
             )
             for c in chunks
         ]
@@ -384,10 +332,28 @@ class RAGService:
     def _build_riwayat(self, riwayat_percakapan) -> str:
         if not riwayat_percakapan:
             return ""
-        parts = []
-        for item in riwayat_percakapan:
+
+        recent_items = list(riwayat_percakapan)[-self._history_turn_limit :]
+        parts: list[str] = []
+        consumed_chars = 0
+
+        for item in recent_items:
             peran = "Pengguna" if item.peran == "user" else "Asisten"
-            parts.append(f"{peran}: {self._clip_text(item.konten, self._max_history_item_chars)}")
+            line = f"{peran}: {self._clip_text(item.konten, self._max_history_item_chars)}"
+            projected = consumed_chars + len(line) + 1
+
+            if projected > self._max_history_total_chars:
+                remaining = self._max_history_total_chars - consumed_chars
+                if remaining <= 12:
+                    break
+                clipped_line = self._clip_text(line, remaining)
+                parts.append(clipped_line)
+                consumed_chars += len(clipped_line) + 1
+                break
+
+            parts.append(line)
+            consumed_chars = projected
+
         return "\n".join(parts)
 
     def _enforce_retrieval_only_citation(self, jawaban: str, referensi: list[ReferensiItem]) -> str:
@@ -412,18 +378,8 @@ class RAGService:
         riwayat_percakapan: list | None = None,
     ) -> QueryResponse:
         """Jalankan pipeline rag dan kembalikan QueryResponse."""
-        if is_off_domain_query(pertanyaan):
-            logger.info("Off-domain query terdeteksi (early rejection): '%s'", pertanyaan[:80])
-            return QueryResponse(
-                status="success",
-                pertanyaan=pertanyaan,
-                jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                referensi=[],
-                follow_up="",
-                skor_tertinggi=0.0,
-            )
-
-        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, top_k)
+        effective_top_k = self._user_reference_limit
+        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, effective_top_k)
 
         if not chunks:
             logger.info("0 chunk untuk: '%s'", pertanyaan)
@@ -434,9 +390,10 @@ class RAGService:
                 skor_tertinggi=0.0,
             )
 
-        referensi = self._build_referensi(chunks)
+        referensi = self._build_referensi(chunks)[: self._user_reference_limit]
         threshold = self._get_threshold(pertanyaan)
         query_kind = self._query_kind_label(pertanyaan)
+        answer_mode = self._detect_answer_mode(intent, pertanyaan)
 
         if skor < threshold:
             logger.info(
@@ -470,6 +427,7 @@ class RAGService:
             pertanyaan=pertanyaan,
             riwayat=riwayat,
             is_first_turn=not bool(riwayat_percakapan),
+            answer_mode=answer_mode,
         )
         jawaban = self._align_answer_citations(jawaban, referensi, intent)
         self._answer_cache[cache_key] = jawaban
@@ -494,22 +452,8 @@ class RAGService:
         riwayat_percakapan: list | None = None,
     ):
         """Async generator yielding dicts untuk Server-Sent Events."""
-        if is_off_domain_query(pertanyaan):
-            logger.info("Off-domain stream query terdeteksi (early rejection): '%s'", pertanyaan[:80])
-            yield {
-                "type": "complete",
-                "response": QueryResponse(
-                    status="success",
-                    pertanyaan=pertanyaan,
-                    jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                    referensi=[],
-                    follow_up="",
-                    skor_tertinggi=0.0,
-                ).model_dump(),
-            }
-            return
-
-        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, top_k)
+        effective_top_k = self._user_reference_limit
+        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, effective_top_k)
 
         if not chunks:
             yield {
@@ -523,9 +467,10 @@ class RAGService:
             }
             return
 
-        referensi = self._build_referensi(chunks)
+        referensi = self._build_referensi(chunks)[: self._user_reference_limit]
         threshold = self._get_threshold(pertanyaan)
         query_kind = self._query_kind_label(pertanyaan)
+        answer_mode = self._detect_answer_mode(intent, pertanyaan)
 
         if skor < threshold:
             logger.info(
@@ -568,6 +513,7 @@ class RAGService:
             pertanyaan=pertanyaan,
             riwayat=riwayat,
             is_first_turn=not bool(riwayat_percakapan),
+            answer_mode=answer_mode,
         ):
             answer_buffer.append(token)
             yield {"type": "token", "content": token}

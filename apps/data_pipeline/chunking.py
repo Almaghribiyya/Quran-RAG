@@ -12,13 +12,11 @@ from qdrant_client import QdrantClient, models
 from qdrant_client.models import (
     Distance,
     VectorParams,
-    SparseVectorParams,
     PointStruct,
     HnswConfigDiff,
     OptimizersConfigDiff,
 )
 from langchain_huggingface import HuggingFaceEmbeddings
-from fastembed import SparseTextEmbedding
 
 from document_builder import build_documents
 from config import settings
@@ -31,7 +29,6 @@ COLLECTION_NAME = settings.COLLECTION_NAME
 BATCH_SIZE = settings.BATCH_SIZE
 EMBEDDING_DIM = settings.EMBEDDING_DIM
 MODEL_NAME = settings.EMBEDDING_MODEL
-SPARSE_MODEL_NAME = settings.SPARSE_MODEL
 
 
 # WHY: Progress file menjaga idempotensi parsial saat batch upload terhenti.
@@ -59,13 +56,10 @@ def clear_progress():
 # WHY: Collection dibuat eksplisit untuk memastikan config HNSW konsisten.
 
 def _create_collection(client: QdrantClient):
-    """Buat collection dengan konfigurasi HNSW & Sparse Vectors."""
+    """Buat collection dense-only dengan konfigurasi HNSW."""
     client.create_collection(
         collection_name=COLLECTION_NAME,
         vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
-        sparse_vectors_config={
-            "sparse_keywords": SparseVectorParams()
-        },
         hnsw_config=HnswConfigDiff(
             m=32, ef_construct=200, full_scan_threshold=10000,
         ),
@@ -73,7 +67,7 @@ def _create_collection(client: QdrantClient):
     )
 
 
-def _upload_batches(client, dense_embeddings, sparse_embeddings, documents, uploaded_count):
+def _upload_batches(client, dense_embeddings, documents, uploaded_count):
     """Embed lalu upsert dokumen ke Qdrant secara bertahap per batch."""
     total_docs = len(documents)
     remaining = documents[uploaded_count:]
@@ -99,26 +93,14 @@ def _upload_batches(client, dense_embeddings, sparse_embeddings, documents, uplo
             t0 = time.time()
             # Dense vectors (semantic)
             dense_vectors = dense_embeddings.embed_documents(texts)
-            # Sparse vectors (keywords via SPLADE)
-            sparse_vectors_iter = sparse_embeddings.embed(texts)
-            sparse_vectors = list(sparse_vectors_iter)
             dt = time.time() - t0
 
             points = []
             for i, d in enumerate(batch):
-                # Format sparse vector untuk Qdrant
-                sparse_vector_data = sparse_vectors[i]
-                
                 points.append(
                     PointStruct(
                         id=d["point_id"],
-                        vector={
-                            "": dense_vectors[i],
-                            "sparse_keywords": models.SparseVector(
-                                indices=sparse_vector_data.indices.tolist(),
-                                values=sparse_vector_data.values.tolist()
-                            )
-                        },
+                        vector=dense_vectors[i],
                         payload={
                             "page_content": d["page_content"],
                             "metadata": d["metadata"]
@@ -154,7 +136,7 @@ def main(force_recreate: bool = False):
         sys.exit(1)
 
     print("=" * 60)
-    print("CHUNKING PIPELINE v2 — Hybrid Search (Dense + Sparse)")
+    print("CHUNKING PIPELINE v2 — Dense Search Only")
     print("=" * 60)
 
     print("\n1. Membaca dataset hybrid MSI Kemenag...")
@@ -179,15 +161,13 @@ def main(force_recreate: bool = False):
     if uploaded > 0:
         print(f"\n   Resume dari {uploaded}/{total}. Sisa: {total-uploaded}.")
 
-    print("\n3. Inisialisasi model embedding (Dense + Sparse)...")
+    print("\n3. Inisialisasi model embedding (Dense only)...")
     dense_embeddings = HuggingFaceEmbeddings(
         model_name=MODEL_NAME,
         model_kwargs={"device": "cpu"},
         encode_kwargs={"normalize_embeddings": True},
     )
-    sparse_embeddings = SparseTextEmbedding(model_name=SPARSE_MODEL_NAME)
     print(f"   Dense : {MODEL_NAME}")
-    print(f"   Sparse: {SPARSE_MODEL_NAME}")
 
     print("\n4. Menghubungkan ke Qdrant...")
     client = QdrantClient(url=QDRANT_URL, timeout=120)
@@ -201,13 +181,13 @@ def main(force_recreate: bool = False):
         uploaded = 0
         save_progress(0)
         _create_collection(client)
-        print("   Collection dibuat ulang dengan HNSW & Sparse config.")
+        print("   Collection dibuat ulang dengan HNSW dense-only config.")
     elif uploaded == 0:
         print("   Belum ada progress: membuat collection baru...")
         if client.collection_exists(COLLECTION_NAME):
             client.delete_collection(COLLECTION_NAME)
         _create_collection(client)
-        print("   Collection dibuat dengan HNSW & Sparse config.")
+        print("   Collection dibuat dengan HNSW dense-only config.")
     elif not client.collection_exists(COLLECTION_NAME):
         # WARNING: Progress file ada tetapi collection hilang (inconsistent state).
         # Solusi aman: reset progres dan mulai indexing dari awal.
@@ -216,13 +196,13 @@ def main(force_recreate: bool = False):
         save_progress(0)
         _create_collection(client)
 
-    _upload_batches(client, dense_embeddings, sparse_embeddings, documents, uploaded)
+    _upload_batches(client, dense_embeddings, documents, uploaded)
     clear_progress()
 
     info = client.get_collection(COLLECTION_NAME)
     print(f"\n{'='*60}")
     print(f"SELESAI! Total vektor: {info.points_count}")
-    print(f"  Hybrid Search Active: Dense + Sparse (SPLADE)")
+    print("  Dense Search Active: Cosine Similarity")
     print(f"  HNSW: m=32, ef_construct=200")
     print(f"  Strategi index: 1 dokumen per ayat (tanpa chunking tafsir)")
     print(f"{'='*60}")
@@ -232,7 +212,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description=(
             "Bangun ulang index Qdrant dari dataset Quran hybrid "
-            "dengan strategi Hybrid Search (Dense + Sparse)."
+            "dengan strategi Dense Search (Cosine Similarity)."
         )
     )
     parser.add_argument(

@@ -45,13 +45,13 @@ class Settings(BaseSettings):
 
     # Hybrid Retrieval (Sparse + Dense RRF).
     similarity_threshold: float = Field(
-        0.04,
+        0.78,
         alias="SIMILARITY_THRESHOLD",
         description=(
-            "Skor minimum RRF (Reciprocal Rank Fusion) hybrid search. "
+            "Skor minimum cosine similarity dari dense retrieval. "
             "Dokumen di bawah ambang ini dianggap tidak cukup relevan. "
-            "Skor RRF biasanya bernilai rendah (default 0.04 - 0.08 untuk RRF 60). "
-            "Threshold disesuaikan dari cosine (0.80) ke RRF (0.04) demi konsistensi hybrid."
+            "Untuk E5, skor biasanya terdistribusi tinggi, sehingga threshold "
+            "awal direkomendasikan pada rentang 0.75 - 0.82."
         ),
     )
 
@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     )
     rag_max_history_item_chars: int = Field(
         260, alias="RAG_MAX_HISTORY_ITEM_CHARS"
+    )
+    rag_max_history_total_chars: int = Field(
+        1400, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
+    )
+    rag_history_turn_limit: int = Field(
+        8, alias="RAG_HISTORY_TURN_LIMIT"
     )
 
     model_config = {

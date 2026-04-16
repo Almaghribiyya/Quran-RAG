@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import 'backend_endpoint_service.dart';
 
 // WHY: ViewModel butuh tipe error domain agar bisa mapping UI state
 // (snackbar, re-login prompt, retry hint) tanpa parsing string mentah.
@@ -29,10 +30,15 @@ class NlpCancelledException implements Exception {
 class NlpService {
   final String baseUrl;
   final Future<String?> Function()? _authTokenProvider;
+  final BackendEndpointService _endpointService;
 
-  NlpService({String? baseUrl, Future<String?> Function()? authTokenProvider})
-    : baseUrl = baseUrl ?? ApiConfig.baseUrl,
-      _authTokenProvider = authTokenProvider;
+  NlpService({
+    String? baseUrl,
+    Future<String?> Function()? authTokenProvider,
+    BackendEndpointService? endpointService,
+  })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
+        _authTokenProvider = authTokenProvider,
+        _endpointService = endpointService ?? BackendEndpointService();
 
   // WHY: Injection `authTokenProvider` menjaga testability tanpa Firebase nyata.
   // Ref: docs/commenting-guidelines.md (hindari hard dependency di test unit).
@@ -86,7 +92,8 @@ class NlpService {
     required Map<String, String> headers,
     List<Map<String, String>>? chatHistory,
   }) async {
-    final url = Uri.parse(ApiConfig.askStreamEndpoint);
+    final resolvedBaseUrl = await _endpointService.getBaseUrl();
+    final url = Uri.parse('$resolvedBaseUrl/api/ask/stream');
     final bodyMap = <String, dynamic>{'pertanyaan': query, 'top_k': topK};
 
     if (chatHistory != null && chatHistory.isNotEmpty) {

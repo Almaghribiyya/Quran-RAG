@@ -53,30 +53,34 @@ void main() {
       expect(restored.translation, original.translation);
     });
 
-    test('fromJson membaca jenis_tafsir dengan benar', () {
+    test('fromJson membaca field tafsir eksplisit dengan benar', () {
       final json = {
         'surah': 'Al-Baqarah',
         'ayat': 275,
         'teks_arab': 'وَأَحَلَّ اللَّهُ الْبَيْعَ وَحَرَّمَ الرِّبَا',
         'terjemahan': 'Allah menghalalkan jual beli dan mengharamkan riba.',
-        'jenis_tafsir': ['Wajiz', 'Tahlili'],
+        'tafsir_wajiz': 'Riba diharamkan dalam transaksi yang zalim.',
+        'tafsir_tahlili_ringkas': 'Ayat ini menegaskan beda jual beli dan riba...',
       };
       final ref = VerseReference.fromJson(json);
 
-      expect(ref.tafsirTypes, ['Wajiz', 'Tahlili']);
+      expect(ref.tafsirWajiz, 'Riba diharamkan dalam transaksi yang zalim.');
+      expect(ref.tafsirTahliliRingkas, 'Ayat ini menegaskan beda jual beli dan riba...');
     });
 
-    test('toJson menyertakan jenis_tafsir', () {
+    test('toJson menyertakan field tafsir eksplisit', () {
       final ref = VerseReference(
         surahName: 'Al-Ma\'idah',
         ayatNumber: '3',
         arabicText: 'حُرِّمَتْ عَلَيْكُمُ الْمَيْتَةُ',
         translation: 'Diharamkan bagimu bangkai...',
-        tafsirTypes: ['Wajiz', 'Tahlili'],
+        tafsirWajiz: 'Penjelasan ringkas tafsir wajiz.',
+        tafsirTahliliRingkas: 'Potongan tafsir tahlili awal...',
       );
 
       final json = ref.toJson();
-      expect(json['jenis_tafsir'], ['Wajiz', 'Tahlili']);
+      expect(json['tafsir_wajiz'], 'Penjelasan ringkas tafsir wajiz.');
+      expect(json['tafsir_tahlili_ringkas'], 'Potongan tafsir tahlili awal...');
     });
   });
 

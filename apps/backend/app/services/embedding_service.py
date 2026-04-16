@@ -10,9 +10,7 @@ from functools import lru_cache
 from typing import Optional
 
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient, AsyncQdrantClient, models
-from fastembed import SparseTextEmbedding
 
 from app.config import Settings
 from app.services.query_intent import classify_query_intent, QueryIntentKind
@@ -205,6 +203,30 @@ SURAH_NAME_MAP: dict[str, str] = _build_surah_name_map()
 SURAH_NAME_ALIASES_SORTED: list[str] = sorted(
     SURAH_NAME_MAP.keys(), key=len, reverse=True
 )
+SURAH_CANONICAL_TO_NUMBER: dict[str, int] = {
+    name: number for number, name in SURAH_CANONICAL_NAMES.items()
+}
+
+
+def resolve_surah_number(surah_name: str) -> Optional[int]:
+    """Konversi nama/alias surah ke nomor surah (1..114) bila memungkinkan."""
+    if not surah_name:
+        return None
+
+    canonical = surah_name
+    normalized_input = _normalize_alias_cached(surah_name)
+    mapped_canonical = SURAH_NAME_MAP.get(normalized_input)
+    if mapped_canonical:
+        canonical = mapped_canonical
+
+    direct = SURAH_CANONICAL_TO_NUMBER.get(canonical)
+    if direct is not None:
+        return direct
+
+    for number, official in SURAH_CANONICAL_NAMES.items():
+        if _normalize_alias_cached(official) == normalized_input:
+            return number
+    return None
 
 
 def _story_target_surah_hints(query: str) -> set[str]:
@@ -301,7 +323,6 @@ class EmbeddingService:
             model_kwargs={"device": settings.embedding_device},
             encode_kwargs={"normalize_embeddings": True},
         )
-        self._sparse_embeddings = SparseTextEmbedding(model_name="prithivida/Splade_PP_en_v1")
 
         # klien sync untuk health check
         self._qdrant_client = QdrantClient(
@@ -313,27 +334,8 @@ class EmbeddingService:
             url=settings.qdrant_url,
             check_compatibility=False,
         )
-
-        try:
-            self._vector_store = QdrantVectorStore(
-                client=self._qdrant_client,
-                async_client=self._async_client,
-                collection_name=settings.qdrant_collection,
-                embedding=self._embeddings,
-            )
-        except TypeError:
-            # Kompatibilitas untuk versi langchain_qdrant yang belum mendukung
-            # parameter async_client pada konstruktor.
-            logger.warning(
-                "QdrantVectorStore tidak mendukung async_client; menggunakan mode kompatibilitas."
-            )
-            self._vector_store = QdrantVectorStore(
-                client=self._qdrant_client,
-                collection_name=settings.qdrant_collection,
-                embedding=self._embeddings,
-            )
         logger.info(
-            "EmbeddingService initialized (async): model=%s, qdrant=%s",
+            "EmbeddingService initialized (dense-only): model=%s, qdrant=%s",
             settings.embedding_model,
             settings.qdrant_url,
         )
@@ -346,21 +348,11 @@ class EmbeddingService:
         ayat_number: Optional[int] = None,
         auto_detect_surah: bool = True,
     ) -> list[RetrievedChunk]:
-        """Cari ayat yang paling mirip secara async menggunakan Hybrid Search (RRF).
-
-        Strategi:
-        - Prefetch 1: Sparse Vector Search (Keywords via SPLADE).
-        - Prefetch 2: Dense Vector Search (Semantic via E5).
-        - Fusion: Reciprocal Rank Fusion (RRF) untuk menggabungkan skor.
-        """
+        """Cari ayat paling mirip dengan dense cosine similarity (E5)."""
         intent = classify_query_intent(query)
 
         # prefix "query: " wajib untuk model e5 agar similarity search optimal
         prefixed_query = f"query: {query}"
-
-        # Generate Sparse Vector
-        sparse_vec_iter = self._sparse_embeddings.embed([query])
-        sparse_vec = next(sparse_vec_iter)
 
         detected_surah = surah_name
         if detected_surah is None and auto_detect_surah:
@@ -368,12 +360,21 @@ class EmbeddingService:
         filter_conditions = []
 
         if detected_surah:
-            filter_conditions.append(
-                models.FieldCondition(
-                    key="metadata.nama_surah",
-                    match=models.MatchValue(value=detected_surah),
+            detected_surah_number = resolve_surah_number(detected_surah)
+            if detected_surah_number is not None:
+                filter_conditions.append(
+                    models.FieldCondition(
+                        key="metadata.surah",
+                        match=models.MatchValue(value=detected_surah_number),
+                    )
                 )
-            )
+            else:
+                filter_conditions.append(
+                    models.FieldCondition(
+                        key="metadata.nama_surah",
+                        match=models.MatchValue(value=detected_surah),
+                    )
+                )
 
         if ayat_number is not None:
             filter_conditions.append(
@@ -395,59 +396,22 @@ class EmbeddingService:
                 query[:80],
             )
 
-        # Execute Hybrid Query via Query API (Batch/Prefetch mode)
-        # Note: Kita menggunakan client async mentah untuk kontrol penuh atas Prefetch/Fusion
         response = await self._async_client.query_points(
-            collection_name=self._settings.qdrant_collection,
-            prefetch=[
-                # Prefetch 1: Keyword/Sparse
-                models.Prefetch(
-                    query=models.SparseVector(
-                        indices=sparse_vec.indices.tolist(),
-                        values=sparse_vec.values.tolist()
-                    ),
-                    using="sparse_keywords",
-                    filter=search_filter,
-                    limit=top_k * 3,
-                ),
-                # Prefetch 2: Semantic/Dense
-                models.Prefetch(
-                    query=self._embeddings.embed_query(prefixed_query),
-                    using="", # default dense
-                    filter=search_filter,
-                    limit=top_k * 3,
-                ),
-            ],
-            query=models.FusionQuery(fusion=models.Fusion.RRF),
-            limit=top_k,
-            with_payload=True,
-        )
-
-        dense_scores_by_ref: dict[tuple[int, int], float] = {}
-        dense_response = await self._async_client.query_points(
             collection_name=self._settings.qdrant_collection,
             query=self._embeddings.embed_query(prefixed_query),
             using="",
             query_filter=search_filter,
-            limit=max(top_k * 6, 20),
+            limit=max(top_k * 3, 15),
             with_payload=True,
         )
-        for point in dense_response.points:
-            meta = point.payload.get("metadata", {})
-            key = (int(meta.get("surah", 0)), int(meta.get("ayat", 0)))
-            dense_score = float(point.score)
-            existing = dense_scores_by_ref.get(key)
-            if existing is None or dense_score > existing:
-                dense_scores_by_ref[key] = dense_score
 
         chunks: list[RetrievedChunk] = []
         for point in response.points:
             meta = point.payload.get("metadata", {})
-            key = (int(meta.get("surah", 0)), int(meta.get("ayat", 0)))
             chunks.append(
                 RetrievedChunk(
                     score=float(point.score),
-                    dense_score=dense_scores_by_ref.get(key),
+                    dense_score=float(point.score),
                     surah=int(meta.get("surah", 0)),
                     nama_surah=meta.get("nama_surah", "Tidak Diketahui"),
                     ayat=int(meta.get("ayat", 0)),
@@ -519,7 +483,7 @@ class EmbeddingService:
                     )
                 chunks = reranked
 
-        # chunks.sort(key=lambda c: c.score, reverse=True) # RRF sudah terurut
+        chunks.sort(key=lambda c: c.score, reverse=True)
         return chunks
 
     def health_check(self) -> bool:

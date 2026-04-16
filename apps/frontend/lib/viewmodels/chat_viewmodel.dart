@@ -12,7 +12,7 @@ class ChatViewModel extends ChangeNotifier {
   final ScrollController scrollController = ScrollController();
   final NlpService _nlpService;
   final FirestoreService _firestoreService;
-  
+
   List<ChatSession> sessions = [];
   String? activeSessionId;
   bool isLoading = false;
@@ -40,8 +40,8 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   ChatViewModel({NlpService? nlpService, FirestoreService? firestoreService})
-      : _nlpService = nlpService ?? NlpService(),
-        _firestoreService = firestoreService ?? FirestoreService() {
+    : _nlpService = nlpService ?? NlpService(),
+      _firestoreService = firestoreService ?? FirestoreService() {
     createNewSession();
   }
 
@@ -125,8 +125,10 @@ class ChatViewModel extends ChangeNotifier {
     createNewSession();
   }
 
-  // WHY: Batasi history untuk menekan token dan latensi request backend.
-  static const int _maxHistoryMessages = 10;
+  // WHY: Selaraskan history yang dikirim dengan batas backend terbaru.
+  // Backend hanya memproses 8 pesan riwayat terakhir dan memangkas konteks
+  // berdasarkan budget karakter internalnya.
+  static const int _maxHistoryMessages = 8;
 
   // WHY: Menandai titik truncation saat user men-submit hasil edit.
   int? _editingAtIndex;
@@ -268,20 +270,23 @@ class ChatViewModel extends ChangeNotifier {
 
     // WHY: Judul sesi diambil dari prompt pertama untuk memudahkan scan drawer.
     if (sessions[sessionIndex].messages.isEmpty) {
-      sessions[sessionIndex].title =
-          text.length > 25 ? "${text.substring(0, 25)}..." : text;
+      sessions[sessionIndex].title = text.length > 25
+          ? "${text.substring(0, 25)}..."
+          : text;
     }
 
     // WHY: Hindari duplikasi pesan user saat aksi regenerate.
     if (!isRegenerate) {
-      sessions[sessionIndex].messages.add(MessageModel(
-        id: DateTime.now().toString(),
-        text: text,
-        sender: MessageSender.user,
-        timestamp: DateTime.now(),
-      ));
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: text,
+          sender: MessageSender.user,
+          timestamp: DateTime.now(),
+        ),
+      );
     }
-    
+
     textController.clear();
     isLoading = true;
     isEditingMessage = false;
@@ -300,14 +305,21 @@ class ChatViewModel extends ChangeNotifier {
     final allMessages = sessions[sessionIndex].messages;
     if (allMessages.length > 1) {
       final historyMessages = allMessages.sublist(
-        (allMessages.length - 1 - _maxHistoryMessages).clamp(0, allMessages.length - 1),
+        (allMessages.length - 1 - _maxHistoryMessages).clamp(
+          0,
+          allMessages.length - 1,
+        ),
         allMessages.length - 1,
       );
       if (historyMessages.isNotEmpty) {
-        chatHistory = historyMessages.map((m) => {
-          'peran': m.sender == MessageSender.user ? 'user' : 'ai',
-          'konten': m.text,
-        }).toList();
+        chatHistory = historyMessages
+            .map(
+              (m) => {
+                'peran': m.sender == MessageSender.user ? 'user' : 'ai',
+                'konten': m.text,
+              },
+            )
+            .toList();
       }
     }
 
@@ -334,26 +346,28 @@ class ChatViewModel extends ChangeNotifier {
         if (followUp.isNotEmpty) '— $followUp',
       ].where((item) => item.trim().isNotEmpty).join('\n\n');
 
-      sessions[sessionIndex].messages.add(MessageModel(
-        id: DateTime.now().toString(),
-        text: answerText,
-        sender: MessageSender.ai,
-        timestamp: DateTime.now(),
-        verseReferences: refs,
-      ));
-
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: answerText,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+          verseReferences: refs,
+        ),
+      );
     } on NlpCancelledException {
       // WHY: Stop adalah aksi eksplisit user, bukan fault sistem.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
-      sessions[sessionIndex].messages.add(MessageModel(
-        id: DateTime.now().toString(),
-        text: 'Response dihentikan.',
-        sender: MessageSender.ai,
-        timestamp: DateTime.now(),
-      ));
-
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: 'Response dihentikan.',
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+      );
     } on NlpException catch (e) {
       // WHY: Error mapping dari service menjaga pesan konsisten lintas flow.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
@@ -367,27 +381,30 @@ class ChatViewModel extends ChangeNotifier {
         lastError = e.message;
       }
 
-      sessions[sessionIndex].messages.add(MessageModel(
-        id: DateTime.now().toString(),
-        text: e.message,
-        sender: MessageSender.ai,
-        timestamp: DateTime.now(),
-      ));
-
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: e.message,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+      );
     } catch (e) {
       // WARNING: Jangan tampilkan exception mentah ke pengguna akhir.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
 
-      String fallbackMsg = "Maaf, terjadi kesalahan yang tidak terduga. "
+      String fallbackMsg =
+          "Maaf, terjadi kesalahan yang tidak terduga. "
           "Silakan coba lagi.";
-      
+
       // WHY: Deteksi error koneksi di luar NlpException (misal saat inisialisasi)
       final errStr = e.toString().toLowerCase();
       if (errStr.contains('timeoutexception') ||
           errStr.contains('server membutuhkan waktu terlalu lama')) {
-        fallbackMsg = "Server membutuhkan waktu terlalu lama untuk merespons. Silakan coba lagi.";
-      } else if (errStr.contains('socketexception') || 
+        fallbackMsg =
+            "Server membutuhkan waktu terlalu lama untuk merespons. Silakan coba lagi.";
+      } else if (errStr.contains('socketexception') ||
           errStr.contains('connection failed') ||
           errStr.contains('host lookup failed') ||
           errStr.contains('handshakeException') ||
@@ -400,16 +417,17 @@ class ChatViewModel extends ChangeNotifier {
           errStr.contains('service unavailable')) {
         fallbackMsg = "Server mengalami gangguan. Silakan coba lagi nanti.";
       }
-      
+
       lastError = fallbackMsg;
 
-      sessions[sessionIndex].messages.add(MessageModel(
-        id: DateTime.now().toString(),
-        text: fallbackMsg,
-        sender: MessageSender.ai,
-        timestamp: DateTime.now(),
-      ));
-
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: fallbackMsg,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+      );
     } finally {
       _activeClient = null;
       isLoading = false;
@@ -435,7 +453,9 @@ class ChatViewModel extends ChangeNotifier {
   // WHY: Kegagalan hapus tidak boleh membuat app crash; cukup log warning.
   void _deleteSessionFromFirestore(String sessionId) {
     if (_currentUid == null) return;
-    _firestoreService.deleteChatSession(_currentUid!, sessionId).catchError((e) {
+    _firestoreService.deleteChatSession(_currentUid!, sessionId).catchError((
+      e,
+    ) {
       debugPrint('Gagal menghapus sesi dari Firestore: $e');
     });
   }

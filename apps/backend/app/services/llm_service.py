@@ -44,7 +44,7 @@ def _classify_llm_error(error: Exception) -> str:
 
 # ─── template prompt single-turn (tanpa riwayat) ────────────────
 QURAN_QA_PROMPT = PromptTemplate(
-    input_variables=["konteks", "pertanyaan", "is_first_turn"],
+    input_variables=["konteks", "pertanyaan", "is_first_turn", "answer_mode"],
     template="""<system>
 <role>
 Anda adalah "Qur'an RAG", asisten virtual Islami dengan status **Strictly Grounded Assistant**.
@@ -63,12 +63,16 @@ Fungsi utama Anda adalah memberikan jawaban yang 100% akurat hanya berdasarkan <
 
 <session_state>
 is_first_turn: {is_first_turn}
+answer_mode: {answer_mode}
 </session_state>
 
 <output_format>
+- Jika answer_mode=ayat: tampilkan ayat/terjemah ringkas lalu inti tafsir singkat.
+- Jika answer_mode=tafsir: tampilkan Tafsir Wajiz lalu Tafsir Tahlili ringkas terlebih dahulu.
+- Jika answer_mode=tematik: tampilkan poin tematik berbasis context.
 - Penjelasan: 3-4 poin bullet (*) yang faktual dan ringkas sesuai data di context.
 - Pesan Moral: 1 kalimat hikmah singkat.
-- **Rujukan ayat:** list format `- NamaSurah:NomorAyat`.
+- Jangan membuat footer rujukan manual; backend mengatur referensi final.
 </output_format>
 
 <refusal_message>
@@ -94,7 +98,7 @@ Jawaban:""",
 
 # ─── template prompt multi-turn (dengan riwayat percakapan) ─────
 QURAN_QA_PROMPT_WITH_HISTORY = PromptTemplate(
-    input_variables=["konteks", "pertanyaan", "riwayat", "is_first_turn"],
+    input_variables=["konteks", "pertanyaan", "riwayat", "is_first_turn", "answer_mode"],
     template="""<system>
 <role>
 Anda adalah "Qur'an RAG", asisten virtual Islami dengan status **Strictly Grounded Multi-Turn Assistant**.
@@ -115,6 +119,7 @@ Tujuan Anda adalah menjawab pertanyaan lanjutan HANYA berdasarkan <conversation_
 
 <session_state>
 is_first_turn: {is_first_turn}
+answer_mode: {answer_mode}
 </session_state>
 
 <refusal_message>
@@ -136,6 +141,7 @@ Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang 
 
 <final_reminder>
 Pastikan jawaban Anda 100% setia pada context di atas. Jangan berhalusinasi.
+Jika answer_mode=tafsir, wajib tampilkan bagian tafsir terlebih dahulu.
 </final_reminder>
 
 Jawaban:""",
@@ -223,6 +229,7 @@ class LLMService:
         pertanyaan: str,
         riwayat: str = "",
         is_first_turn: bool = True,
+        answer_mode: str = "tematik",
     ) -> str:
         """Format prompt sesuai mode single-turn atau multi-turn."""
         if riwayat:
@@ -231,11 +238,13 @@ class LLMService:
                 pertanyaan=pertanyaan,
                 riwayat=riwayat,
                 is_first_turn=str(is_first_turn).lower(),
+                answer_mode=answer_mode,
             )
         return QURAN_QA_PROMPT.format(
             konteks=konteks,
             pertanyaan=pertanyaan,
             is_first_turn=str(is_first_turn).lower(),
+            answer_mode=answer_mode,
         )
 
     async def generate(
@@ -244,6 +253,7 @@ class LLMService:
         pertanyaan: str,
         riwayat: str = "",
         is_first_turn: bool = True,
+        answer_mode: str = "tematik",
     ) -> str:
         """Panggil LLM async dengan fallback chain."""
         try:
@@ -252,6 +262,7 @@ class LLMService:
                 pertanyaan,
                 riwayat,
                 is_first_turn=is_first_turn,
+                answer_mode=answer_mode,
             )
             response = await self._primary.ainvoke(prompt_text)
             return response.content
@@ -284,6 +295,7 @@ class LLMService:
         pertanyaan: str,
         riwayat: str = "",
         is_first_turn: bool = True,
+        answer_mode: str = "tematik",
     ) -> AsyncGenerator[str, None]:
         """Stream token LLM satu per satu dengan fallback.
 
@@ -294,6 +306,7 @@ class LLMService:
             pertanyaan,
             riwayat,
             is_first_turn=is_first_turn,
+                answer_mode=answer_mode,
         )
         yielded_any = False
 
