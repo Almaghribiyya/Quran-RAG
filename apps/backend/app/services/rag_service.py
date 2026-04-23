@@ -58,6 +58,20 @@ LOW_RELEVANCE_MESSAGE = (
     "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih mendasar."
 )
 
+SESSION_BUDGET_EXCEEDED_MESSAGE = (
+    "Percakapan pada sesi ini telah mencapai batas kapasitas. "
+    "Silakan mulai sesi obrolan baru."
+)
+
+
+class SessionBudgetExceededError(Exception):
+    """Error domain untuk sesi yang melampaui budget karakter."""
+
+    def __init__(self, message: str, *, current_chars: int, max_chars: int) -> None:
+        super().__init__(message)
+        self.current_chars = current_chars
+        self.max_chars = max_chars
+
 
 class RAGService:
     """Async orkestrator pipeline rag: retrieve, gate, generate/stream."""
@@ -92,6 +106,7 @@ class RAGService:
         self._max_history_item_chars = settings.rag_max_history_item_chars
         self._max_history_total_chars = settings.rag_max_history_total_chars
         self._history_turn_limit = settings.rag_history_turn_limit
+        self._session_char_budget = settings.rag_session_char_budget
         self._answer_cache: dict[str, str] = {}
         self._user_reference_limit = 1
 
@@ -102,6 +117,8 @@ class RAGService:
     def _query_kind_label(self, query: str) -> str:
         """Label query untuk logging agar observability lebih mudah dibaca."""
         intent = self._get_intent(query)
+        if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            return "query summary percakapan"
         if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
             return "query ayat spesifik"
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
@@ -144,6 +161,169 @@ class RAGService:
             )
         )
 
+    @staticmethod
+    def _resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
+        normalized = normalize_query_text(pertanyaan)
+        token_count = len(normalized.split())
+
+        if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            return 0
+
+        metadata_intents = {
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }
+        if intent.kind in metadata_intents and not RAGService._query_requests_verse_reference(normalized):
+            return 0
+
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return 1
+
+        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+            if len(intent.explicit_surahs) >= 2 or intent.full_scope_requested:
+                return 3
+            # Tafsir single-surah tetap adaptif 2-3 agar user-facing grounding tidak terlalu sempit.
+            return 2 if token_count <= 5 else 3
+
+        if intent.kind == QueryIntentKind.ASK_KISAH:
+            # Kisah juga dijaga 2-3 referensi agar narasi tidak bertumpu pada satu ayat saja.
+            return 2 if token_count <= 5 else 3
+
+        # Default (tematik umum): minimal 2 referensi, naik ke 3 untuk query lebih panjang.
+        return 2 if token_count <= 5 else 3
+
+    @staticmethod
+    def _is_refusal_answer(answer_text: str) -> bool:
+        normalized = normalize_query_text(answer_text)
+        refusal_markers = (
+            "di luar domain",
+            "belum menemukan penjelasan spesifik",
+            "belum memiliki data ayat",
+            "silakan coba kata kunci lain",
+        )
+        return any(marker in normalized for marker in refusal_markers)
+
+    @staticmethod
+    def _extract_reference_keys_from_text(text: str) -> set[str]:
+        if not text:
+            return set()
+
+        normalized_text = normalize_query_text(text)
+        keys: set[str] = set()
+
+        for surah_name, ayat in re.findall(r"\b([a-z][a-z'\-\s]{1,40}):\s*(\d{1,3})\b", normalized_text):
+            key = f"{normalize_query_text(surah_name)}:{ayat}"
+            keys.add(key)
+
+        for surah_name, ayat in re.findall(
+            r"\bsurah\s+([a-z][a-z'\-\s]{1,40})\s+ayat\s+(\d{1,3})\b",
+            normalized_text,
+        ):
+            key = f"{normalize_query_text(surah_name)}:{ayat}"
+            keys.add(key)
+
+        return keys
+
+    def _extract_allowed_history_reference_keys(self, riwayat_percakapan) -> set[str]:
+        if not riwayat_percakapan:
+            return set()
+
+        allowed: set[str] = set()
+        for item in riwayat_percakapan:
+            konten = (getattr(item, "konten", "") or "").strip()
+            if not konten:
+                continue
+            allowed.update(self._extract_reference_keys_from_text(konten))
+
+        return allowed
+
+    @staticmethod
+    def _remove_unsupported_reference_mentions(text: str, unsupported: set[str]) -> str:
+        if not text or not unsupported:
+            return text
+
+        cleaned = text
+        for key in unsupported:
+            surah_key, ayat = key.split(":", 1)
+            surah_pattern = re.escape(surah_key).replace(r"\ ", r"\\s+")
+
+            colon_pattern = re.compile(
+                rf"\b{surah_pattern}\s*:\s*{re.escape(ayat)}\b",
+                flags=re.IGNORECASE,
+            )
+            surah_ayat_pattern = re.compile(
+                rf"\bsurah\s+{surah_pattern}\s+ayat\s+{re.escape(ayat)}\b",
+                flags=re.IGNORECASE,
+            )
+
+            cleaned = colon_pattern.sub("", cleaned)
+            cleaned = surah_ayat_pattern.sub("", cleaned)
+
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+        return cleaned.strip()
+
+    def _validate_summary_claims_against_history(self, summary_text: str, riwayat_percakapan) -> str:
+        if not summary_text:
+            return ""
+
+        mentioned = self._extract_reference_keys_from_text(summary_text)
+        if not mentioned:
+            return summary_text
+
+        allowed = self._extract_allowed_history_reference_keys(riwayat_percakapan)
+        unsupported = {key for key in mentioned if key not in allowed}
+        if not unsupported:
+            return summary_text
+
+        logger.warning(
+            "Summary claim validator removed unsupported refs: %s",
+            ", ".join(sorted(unsupported)),
+        )
+        return self._remove_unsupported_reference_mentions(summary_text, unsupported)
+
+    def _build_history_only_summary(self, riwayat_percakapan) -> str:
+        if not riwayat_percakapan:
+            return "Belum ada riwayat percakapan yang bisa diringkas."
+
+        recent_items = list(riwayat_percakapan)[-self._history_turn_limit :]
+        user_messages: list[str] = []
+        ai_messages: list[str] = []
+
+        for item in recent_items:
+            konten = (getattr(item, "konten", "") or "").strip()
+            if not konten:
+                continue
+            peran = (getattr(item, "peran", "") or "").lower().strip()
+            if peran == "user":
+                user_messages.append(self._clip_text(konten, 140))
+            elif peran == "ai":
+                ai_messages.append(self._clip_text(konten, 180))
+
+        highlights = user_messages[-3:]
+        answers = ai_messages[-2:]
+        history_text = "\n".join((getattr(item, "konten", "") or "") for item in recent_items)
+        refs = sorted(self._extract_reference_keys_from_text(history_text))
+
+        lines: list[str] = ["Ringkasan percakapan saat ini:"]
+        if highlights:
+            lines.append("- Topik yang ditanyakan pengguna: " + " | ".join(highlights))
+        if answers:
+            lines.append("- Inti jawaban yang sudah diberikan: " + " | ".join(answers))
+        if refs:
+            pretty_refs = [ref.replace(":", ":") for ref in refs[:5]]
+            lines.append("- Rujukan yang sudah muncul di percakapan: " + ", ".join(pretty_refs))
+
+        lines.append("Silakan pilih satu poin jika Anda ingin saya lanjutkan pembahasan lebih mendalam.")
+        summary = "\n".join(lines)
+        return self._validate_summary_claims_against_history(summary, riwayat_percakapan)
+
+    def _iter_summary_tokens(self, summary_text: str):
+        # Tokenisasi ringan agar tetap kompatibel dengan alur SSE token-by-token.
+        for chunk in re.findall(r"\S+\s*", summary_text):
+            yield chunk
+
     def _select_user_references(
         self,
         intent: QueryIntent,
@@ -153,19 +333,13 @@ class RAGService:
         if not referensi:
             return []
 
-        normalized = normalize_query_text(pertanyaan)
-        metadata_intents = {
-            QueryIntentKind.ASK_SURAH_METADATA,
-            QueryIntentKind.ASK_ENTITY_ALIAS,
-            QueryIntentKind.ASK_QURAN_METADATA,
-        }
-
-        if intent.kind in metadata_intents and not self._query_requests_verse_reference(normalized):
+        ref_limit = self._resolve_user_reference_limit(intent, pertanyaan)
+        if ref_limit <= 0:
             return []
 
-        # User-facing references dibatasi 1 item agar UI tetap fokus,
-        # sementara retrieval internal tetap adaptif untuk grounding.
-        return referensi[:1]
+        # User-facing references dibatasi adaptif supaya UI tetap fokus,
+        # sementara retrieval internal tetap overfetch untuk grounding.
+        return referensi[:ref_limit]
 
     @staticmethod
     def _normalize_question(question: str) -> str:
@@ -179,6 +353,35 @@ class RAGService:
     def _looks_like_followup_query(normalized_query: str) -> bool:
         tokens = [token for token in normalized_query.split() if token]
         return len(tokens) <= 5
+
+    @staticmethod
+    def _estimate_session_char_usage(pertanyaan: str, riwayat_percakapan) -> int:
+        total_chars = len((pertanyaan or "").strip())
+        if not riwayat_percakapan:
+            return total_chars
+
+        for item in riwayat_percakapan:
+            konten = (getattr(item, "konten", "") or "").strip()
+            if not konten:
+                continue
+            total_chars += len(konten)
+        return total_chars
+
+    def ensure_session_budget(self, pertanyaan: str, riwayat_percakapan=None) -> None:
+        total_chars = self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
+        if total_chars <= self._session_char_budget:
+            return
+
+        logger.info(
+            "Session budget exceeded: total=%d budget=%d",
+            total_chars,
+            self._session_char_budget,
+        )
+        raise SessionBudgetExceededError(
+            SESSION_BUDGET_EXCEEDED_MESSAGE,
+            current_chars=total_chars,
+            max_chars=self._session_char_budget,
+        )
 
     @staticmethod
     def _extract_last_reference(riwayat_percakapan) -> str:
@@ -499,6 +702,8 @@ class RAGService:
     @staticmethod
     def _detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
         normalized = normalize_query_text(pertanyaan)
+        if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            return "conversation_summary"
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2:
             return "multi_surah"
         if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
@@ -713,6 +918,18 @@ class RAGService:
     ) -> QueryResponse:
         """Jalankan pipeline rag dan kembalikan QueryResponse."""
         pre_intent = self._get_intent(pertanyaan)
+
+        if pre_intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            summary = self._build_history_only_summary(riwayat_percakapan)
+            return QueryResponse(
+                status="success",
+                pertanyaan=pertanyaan,
+                jawaban_llm=summary,
+                referensi=[],
+                follow_up="",
+                skor_tertinggi=0.0,
+            )
+
         effective_top_k = self._resolve_top_k(pre_intent, top_k)
         chunks, skor, intent = await self._retrieve_chunks(
             pertanyaan,
@@ -773,6 +990,10 @@ class RAGService:
         jawaban = self._postprocess_answer_by_mode(jawaban, answer_mode)
         if not jawaban:
             jawaban = NO_DATA_MESSAGE
+
+        if self._is_refusal_answer(jawaban):
+            referensi = []
+
         jawaban = self._align_answer_citations(jawaban, referensi, intent)
         self._answer_cache[cache_key] = jawaban
 
@@ -797,6 +1018,30 @@ class RAGService:
     ):
         """Async generator yielding dicts untuk Server-Sent Events."""
         pre_intent = self._get_intent(pertanyaan)
+
+        if pre_intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            summary = self._build_history_only_summary(riwayat_percakapan)
+            yield {
+                "type": "referensi",
+                "referensi": [],
+                "skor_tertinggi": 0.0,
+                "pertanyaan": pertanyaan,
+            }
+            for token in self._iter_summary_tokens(summary):
+                yield {"type": "token", "content": token}
+            yield {
+                "type": "complete",
+                "response": QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=summary,
+                    referensi=[],
+                    follow_up="",
+                    skor_tertinggi=0.0,
+                ).model_dump(),
+            }
+            return
+
         effective_top_k = self._resolve_top_k(pre_intent, top_k)
         chunks, skor, intent = await self._retrieve_chunks(
             pertanyaan,
@@ -873,6 +1118,10 @@ class RAGService:
         final_answer = self._postprocess_answer_by_mode(final_answer, answer_mode)
         if not final_answer:
             final_answer = NO_DATA_MESSAGE
+
+        if self._is_refusal_answer(final_answer):
+            referensi = []
+
         final_answer = self._align_answer_citations(final_answer, referensi, intent)
         yield {
             "type": "complete",

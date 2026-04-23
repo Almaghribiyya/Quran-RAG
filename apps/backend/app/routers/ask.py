@@ -4,7 +4,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -12,7 +12,10 @@ from slowapi.util import get_remote_address
 from app.dependencies import get_rag_service
 from app.middleware.firebase_auth import verify_firebase_token
 from app.models.schemas import QueryRequest, ErrorResponse
-from app.services.rag_service import RAGService
+from app.services.rag_service import (
+    RAGService,
+    SessionBudgetExceededError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,19 @@ async def ask_quran_stream(
     """
     uid = user.get("uid", "anonymous") if user else "auth-disabled"
     logger.info("Stream dari user=%s: '%s'", uid, payload.pertanyaan[:80])
+    try:
+        rag_service.ensure_session_budget(
+            pertanyaan=payload.pertanyaan,
+            riwayat_percakapan=payload.riwayat_percakapan or None,
+        )
+    except SessionBudgetExceededError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "session_budget_exceeded",
+                "message": str(exc),
+            },
+        ) from exc
 
     async def _event_generator():
         # WHY: Gunakan generator async agar token dapat dikirim bertahap.

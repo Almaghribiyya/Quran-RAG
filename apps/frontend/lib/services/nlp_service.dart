@@ -28,6 +28,10 @@ class NlpCancelledException implements Exception {
 // Semua kebijakan I/O (auth header, retry, timeout, status mapping)
 // dipusatkan di sini agar ViewModel tetap fokus pada state UI.
 class NlpService {
+  static const String _sessionBudgetExceededMessage =
+      'Percakapan pada sesi ini telah mencapai batas kapasitas. '
+      'Silakan mulai sesi obrolan baru.';
+
   final String baseUrl;
   final Future<String?> Function()? _authTokenProvider;
   final BackendEndpointService _endpointService;
@@ -58,6 +62,14 @@ class NlpService {
     try {
       final decoded = json.decode(responseBody);
       final detail = decoded is Map<String, dynamic> ? decoded['detail'] : null;
+
+      if (detail is Map<String, dynamic>) {
+        final code = (detail['code'] ?? '').toString().trim().toLowerCase();
+        final message = (detail['message'] ?? '').toString().trim();
+        if (code == 'session_budget_exceeded') {
+          return message.isNotEmpty ? message : _sessionBudgetExceededMessage;
+        }
+      }
 
       if (detail is List && detail.isNotEmpty) {
         final first = detail.first;
@@ -94,6 +106,13 @@ class NlpService {
           : '';
       if (directDetail.isNotEmpty && directDetail.toLowerCase() != 'unprocessable entity') {
         return directDetail;
+      }
+
+      final directMessage = (decoded is Map<String, dynamic>)
+          ? (decoded['message'] ?? '').toString().trim()
+          : '';
+      if (directMessage.isNotEmpty) {
+        return directMessage;
       }
     } catch (_) {}
 

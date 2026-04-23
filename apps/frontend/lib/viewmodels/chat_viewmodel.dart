@@ -8,6 +8,11 @@ import '../services/firestore_service.dart';
 // ViewModel ini mengorkestrasi multi-sesi, kirim pesan, cancellation,
 // serta sinkronisasi Firestore tanpa membebani layer widget.
 class ChatViewModel extends ChangeNotifier {
+  static const int _sessionCharBudget = 9000;
+  static const String _sessionBudgetExceededMessage =
+      'Percakapan pada sesi ini telah mencapai batas kapasitas. '
+      'Silakan mulai sesi obrolan baru.';
+
   final TextEditingController textController = TextEditingController();
   final ScrollController scrollController = ScrollController();
   final NlpService _nlpService;
@@ -129,6 +134,20 @@ class ChatViewModel extends ChangeNotifier {
   // Backend hanya memproses 8 pesan riwayat terakhir dan memangkas konteks
   // berdasarkan budget karakter internalnya.
   static const int _maxHistoryMessages = 8;
+
+  int _estimateSessionChars(
+    Iterable<MessageModel> messages, {
+    String incomingText = '',
+    bool includeIncomingText = true,
+  }) {
+    int total = includeIncomingText ? incomingText.trim().length : 0;
+    for (final message in messages) {
+      final text = message.text.trim();
+      if (text.isEmpty) continue;
+      total += text.length;
+    }
+    return total;
+  }
 
   // WHY: Menandai titik truncation saat user men-submit hasil edit.
   int? _editingAtIndex;
@@ -266,6 +285,27 @@ class ChatViewModel extends ChangeNotifier {
       if (editIdx < msgs.length) {
         msgs.removeRange(editIdx, msgs.length);
       }
+    }
+
+    final projectedMessages = List<MessageModel>.from(sessions[sessionIndex].messages);
+    final projectedSessionChars = _estimateSessionChars(
+      projectedMessages,
+      incomingText: text,
+      includeIncomingText: !isRegenerate,
+    );
+    if (projectedSessionChars > _sessionCharBudget) {
+      lastError = _sessionBudgetExceededMessage;
+      sessions[sessionIndex].messages.add(
+        MessageModel(
+          id: DateTime.now().toString(),
+          text: _sessionBudgetExceededMessage,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+      );
+      notifyListeners();
+      _scrollToBottom();
+      return;
     }
 
     // WHY: Judul sesi diambil dari prompt pertama untuk memudahkan scan drawer.

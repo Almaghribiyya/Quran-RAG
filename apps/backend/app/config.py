@@ -88,7 +88,10 @@ class Settings(BaseSettings):
         260, alias="RAG_MAX_HISTORY_ITEM_CHARS"
     )
     rag_max_history_total_chars: int = Field(
-        1400, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
+        4000, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
+    )
+    rag_session_char_budget: int = Field(
+        9000, alias="RAG_SESSION_CHAR_BUDGET"
     )
     rag_history_turn_limit: int = Field(
         8, alias="RAG_HISTORY_TURN_LIMIT"
