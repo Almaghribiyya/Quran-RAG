@@ -49,3 +49,4 @@ apps/backend/firebase-credentials.json/
 # Dataset JSON 
 apps/data_pipeline/quran_hybrid_dataset.json
 quran_test_dataset.json
+QuranRAG.json
