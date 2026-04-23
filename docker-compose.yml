@@ -40,6 +40,10 @@ services:
         condition: service_healthy
     restart: unless-stopped
     volumes:
+      # Mount source code aplikasi agar perubahan Python aktif tanpa rebuild image.
+      # Dependency tetap memakai image hasil build, sehingga restart backend jauh lebih cepat.
+      - ./apps/backend/app:/app/app
+      - ./apps/backend/tests:/app/tests
       # mount firebase credentials (opsional, kalau ada)
       - ./apps/backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
       - huggingface_cache:/root/.cache/huggingface

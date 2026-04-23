@@ -1,54 +1,59 @@
-# Evaluasi Performa Sistem Tanya Jawab Al-Qur'an
+# Evaluasi Performa Sistem Tanya Jawab Al-Qur'an (RAGAS Only)
 
-Modul ini digunakan untuk evaluasi end-to-end kualitas jawaban sistem RAG Al-Qur'an.
-Setelah konsolidasi, alur evaluasi aktif dipusatkan melalui `run_evaluation.py`.
+Modul ini dipakai untuk evaluasi end-to-end kualitas jawaban sistem RAG Al-Qur'an.
+Status terbaru: evaluasi aktif hanya menggunakan RAGAS.
 
 WHY:
-- Menjaga satu jalur evaluasi aktif agar operasional sederhana dan hasil mudah diaudit.
+- Menjaga satu jalur evaluasi aktif agar operasional sederhana, konsisten, dan mudah diaudit.
 
 WARNING:
-- Jangan menambah command/script baru di README tanpa sinkronisasi implementasi aktual (termasuk perubahan endpoint backend).
-- Jangan ubah struktur event SSE atau kontrak API `/api/ask/stream` tanpa update evaluator dan klien sekaligus.
+- Jangan menambah metrik non-RAGAS di dokumentasi tanpa implementasi nyata di kode.
+- Jangan ubah kontrak SSE endpoint `/api/ask/stream` tanpa sinkronisasi evaluator.
 
-Ref:
-- `apps/evaluation/run_evaluation.py`
+Referensi utama:
+- `apps/evaluation/eval_runner.py`
 - `apps/evaluation/eval_core/pipeline.py`
-- `docs/governance/change_ledger.md`
+- `apps/evaluation/eval_core/metrics.py`
 
 ## Ringkasan Arsitektur
 
 Eksekusi utama:
-- `run_evaluation.py` → entrypoint CLI
+- `eval_runner.py` -> entrypoint evaluasi
 
 Modul internal:
-- `eval_core/pipeline.py` → orkestrasi alur evaluasi
-- `eval_core/api_client.py` → health check backend + request kasus uji (SSE parsing)
-- `eval_core/metrics.py` → Ragas (Faithfulness, Relevancy, etc.), Negative Rejection
-- `eval_core/reporting.py` → ringkasan terminal + ekspor CSV
-- `eval_core/utils.py` dan `eval_core/constants.py` → utilitas + konstanta
+- `eval_core/pipeline.py` -> orkestrasi evaluasi RAGAS
+- `eval_core/metrics.py` -> inisialisasi metrik RAGAS
+- `eval_core/constants.py` -> konfigurasi evaluator
 
-**Catatan Architektur (April 2026):**
-- Backend menyediakan satu endpoint tunggal: `/api/ask/stream` (SSE berbasis).
-- Evaluator mengkonsumsi response stream dan melakukan parsing event SSE secara internal.
-- Tidak ada fallback endpoint lama (sinkron `/api/ask`); semua evaluasi modern melalui SSE.
+Catatan arsitektur:
+- Backend target memakai endpoint tunggal: `/api/ask/stream` (SSE).
+- Evaluator melakukan parsing event SSE (`referensi`, `token`, `complete`) secara internal.
+- Tidak ada endpoint fallback lama `/api/ask` di pipeline evaluasi.
 
-## Metrik yang Dipakai (Ragas 0.2.1)
+## Metrik yang Dipakai Saat Ini
 
-| Metrik | Deskripsi |
-|--------|-----------|
-| Faithfulness | Seberapa setia jawaban terhadap konteks ayat yang ditemukan (Groundedness) |
-| Answer Relevancy | Seberapa relevan jawaban terhadap pertanyaan user |
-| Answer Correctness | Kesamaan makna semantik jawaban sistem vs jawaban referensi |
-| Context Precision | Kualitas dokumen yang diambil dari Vector DB |
-| Negative Rejection | Akurasi penolakan pertanyaan di luar domain Al-Qur'an (Custom) |
+Sesuai implementasi aktif di `eval_core/metrics.py`, metrik yang dipakai adalah:
+
+| Metrik | Sumber | Fungsi |
+|---|---|---|
+| `faithfulness` | RAGAS | Mengukur kesetiaan jawaban terhadap konteks retrieval |
+| `answer_relevancy` | RAGAS | Mengukur relevansi jawaban terhadap pertanyaan |
+| `answer_similarity` | RAGAS | Mengukur kemiripan semantik jawaban sistem vs referensi |
+| `context_precision` | RAGAS | Mengukur ketepatan konteks yang diambil retrieval |
+| `context_recall` | RAGAS | Mengukur cakupan konteks retrieval terhadap kebutuhan jawaban |
+
+Catatan:
+- Metrik non-RAGAS (mis. DeepEval, BERTScore, BLEU, ROUGE, METEOR) tidak menjadi bagian evaluasi aktif.
 
 ## Prasyarat
 
-1. Backend aktif (`apps/backend`) dan bisa diakses dari evaluator.
-2. Qdrant sudah berisi data ayat.
+1. Backend aktif dan dapat diakses.
+2. Qdrant sudah berisi data.
 3. Python 3.10+.
-4. API key evaluator (Ragas menggunakan model Gemini/LLM untuk judging):
-   - `GEMINI_API_KEY` (Rekomendasi)
+4. Dependency evaluator terpasang (`requirements.txt`).
+5. API key evaluator tersedia sesuai provider:
+- Groq: `EVAL_GROQ_API_KEY` atau `GROQ_API_KEY`
+- Gemini: `EVAL_GEMINI_API_KEY` atau `GEMINI_API_KEY`
 
 ## Instalasi
 
@@ -57,64 +62,26 @@ cd apps/evaluation
 pip install -r requirements.txt
 ```
 
-## Quick Start
-
-### Evaluasi penuh (Ragas 0.2.1)
+## Menjalankan Evaluasi
 
 ```bash
-python run_evaluation.py --api-url http://localhost:8000
+python eval_runner.py
 ```
 
-Backend akan otomatis memanggil `/api/ask/stream` untuk setiap pertanyaan uji.
-
-### Evaluasi cepat (Subset terbatas)
-
-```bash
-python run_evaluation.py \
-  --api-url http://localhost:8000 \
-  --dataset apps/evaluation/eval_dataset_quick_dev.json \
-  --max-cases 2
-```
-
-### Dengan autentikasi Firebase
-
-```bash
-python run_evaluation.py --auth-token YOUR_FIREBASE_TOKEN
-```
-
-## Opsi CLI penting
-
-- `--dataset <path>` → gunakan dataset custom (default: eval_dataset.json)
-- `--max-cases N` → batas jumlah baris evaluasi
-- `--top-k N` → jumlah referensi yang ditarik dari backend
-- `--query-delay-seconds X` → jeda antar request (proteksi Rate Limit)
-- `--eval-model <model>` → ganti model judge (default: gemini-1.5-flash)
-- `--local-metrics-only` → mode debug tanpa LLM judge (Negative Rejection)
-
-WARNING:
-- `--local-metrics-only` ditujukan untuk iterasi cepat anti-rate-limit, bukan pengganti evaluasi final penuh.
-
-Lihat help lengkap:
-
-```bash
-python run_evaluation.py --help
-```
-
-## Struktur Output
-
-Output default berada di `apps/evaluation/results/`:
-
-```text
-hasil_evaluasi_YYYYMMDD_HHMMSS.csv
-deepeval_detail_YYYYMMDD_HHMMSS.csv
-bertscore_detail_YYYYMMDD_HHMMSS.csv
-ringkasan_metrik_YYYYMMDD_HHMMSS.csv
-```
+Konfigurasi dijalankan melalui environment variable dengan prefix `EVAL_`, misalnya:
+- `EVAL_TARGET_API_URL`
+- `EVAL_EVAL_LLM_PROVIDER` (`groq`/`gemini`)
+- `EVAL_EVAL_LLM_MODEL`
+- `EVAL_EVAL_DATASET_PATH`
+- `EVAL_MAX_POSITIVE_CASES`
 
 ## Dataset
 
-- `apps/evaluation/eval_dataset.json` → dataset utama
-- `apps/evaluation/eval_dataset_quick_dev.json` → dataset cepat untuk iterasi
+Dataset default:
+- `apps/evaluation/eval_dataset_quick_dev.json`
+
+Dataset alternatif:
+- `apps/evaluation/eval_dataset.json`
 
 Format kasus:
 
@@ -129,29 +96,22 @@ Format kasus:
 }
 ```
 
-Untuk kasus penolakan, set `should_answer` ke `false` dan `jawaban_referensi` boleh kosong.
-
-## Interpretasi Hasil
-
-Target operasional saat ini:
-- Faithfulness ≥ 0.80
-- Answer Relevancy ≥ 0.80
-- BERTScore F1 ≥ 0.80
-- Negative Rejection ≥ 80% (target akhir domain: 100%)
-
 Catatan:
-- Jika evaluator eksternal tidak stabil (`rate limit` / validasi JSON gagal), gunakan `--skip-deepeval` atau `--local-metrics-only` untuk menjaga iterasi tetap berjalan.
+- Runner RAGAS saat ini hanya mengevaluasi kasus positif (`should_answer=true`).
 
-Ref:
-- `apps/evaluation/eval_core/metrics.py`
-- `apps/evaluation/eval_core/pipeline.py`
+## Struktur Output
 
-## Catatan Konsolidasi Modul
+Output disimpan di `apps/evaluation/results/` dengan nama file:
 
-Script berikut sudah dihapus dari modul evaluasi:
-- `ablation_study.py`
-- `run_ab_evaluation.py`
-- `generate_sidang_summary.py`
-- `run_uat_semi_automated.py`
+```text
+ragas_full_<timestamp>.csv
+```
 
-Jika butuh eksperimen A/B atau UAT semi-otomatis lagi, buat script terpisah baru berbasis `run_evaluation.py` agar arsitektur tetap sederhana.
+## Kebijakan Konsistensi Dokumen
+
+- Jika metrik aktif berubah, update wajib pada:
+1. `eval_core/metrics.py`
+2. `README.md` ini
+3. Lampiran/dokumen penelitian yang menyebut metrik evaluasi
+
+- Dokumentasi tidak boleh menyebut metrik yang tidak dipakai runtime.

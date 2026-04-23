@@ -35,6 +35,8 @@ void main() {
         .thenAnswer((_) async {});
     when(() => mockFirestore.deleteChatSession(any(), any()))
         .thenAnswer((_) async {});
+    when(() => mockFirestore.loadChatSessions(any()))
+        .thenAnswer((_) async => []);
 
     vm = ChatViewModel(
       nlpService: mockNlp,
@@ -122,6 +124,32 @@ void main() {
 
       vm.clearAllSessions();
       expect(vm.sessions.length, 1);
+    });
+
+    test('loadUserSessions selalu mengaktifkan sesi baru kosong di depan', () async {
+      when(() => mockFirestore.loadChatSessions(any())).thenAnswer((_) async => [
+            ChatSession(
+              id: 'old-1',
+              title: 'Sesi Lama',
+              messages: [
+                MessageModel(
+                  id: 'm1',
+                  text: 'Riwayat lama',
+                  sender: MessageSender.user,
+                  timestamp: DateTime.now(),
+                ),
+              ],
+              createdAt: DateTime.now(),
+            ),
+          ]);
+
+      await vm.loadUserSessions('uid-1');
+
+      expect(vm.sessions.length, 2);
+      expect(vm.sessions.first.title, 'Obrolan Baru');
+      expect(vm.sessions.first.messages, isEmpty);
+      expect(vm.activeSessionId, vm.sessions.first.id);
+      expect(vm.sessions[1].id, 'old-1');
     });
   });
 

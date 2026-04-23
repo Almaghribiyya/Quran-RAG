@@ -101,20 +101,6 @@ class ReferensiItem(BaseModel):
             "semakin tinggi semakin relevan)."
         ),
     )
-    skor_rrf: float | None = Field(
-        default=None,
-        description=(
-            "DEPRECATED (compatibility alias). "
-            "Untuk klien lama, nilainya disamakan dengan `skor_kemiripan`."
-        ),
-    )
-    skor_dense_cosine: float | None = Field(
-        default=None,
-        description=(
-            "Skor cosine dari dense embedding (E5) untuk referensi yang terpetakan. "
-            "Bisa null jika tidak tersedia pada kandidat dense saat retrieval."
-        ),
-    )
     surah: str = Field(..., description="Nama surah.")
     ayat: int = Field(..., description="Nomor ayat.")
     teks_arab: str = Field(..., description="Teks Arab ayat.")

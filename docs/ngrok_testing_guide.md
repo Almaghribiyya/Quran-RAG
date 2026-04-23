@@ -100,6 +100,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://sprinkled-dipping
 - [ ] APK dibuild dengan `API_BASE_URL` yang benar.
 - [ ] Login Firebase berhasil di perangkat tester.
 - [ ] Endpoint `/health` dan `/api/ask/stream` terjangkau.
+- [ ] Saat inspeksi manual SSE, payload referensi hanya memakai `skor_kemiripan` sebagai skor canonical.
 
 ## Checklist Pasca-Uji
 - [ ] Tunnel dimatikan.
@@ -119,6 +120,14 @@ Jika IP lokal berubah dan Anda tidak ingin build ulang:
 Catatan:
 - Nilai endpoint disimpan lokal di perangkat.
 - Tombol `Reset Default` mengembalikan endpoint ke nilai bawaan saat APK dibuild.
+
+## Catatan Kontrak Respons SSE
+
+Artefak testing manual seperti Postman sebaiknya mengikuti kontrak runtime terbaru:
+- Endpoint aktif tunggal: `/api/ask/stream`
+- Urutan event sukses: `referensi -> token -> complete`
+- Item pada `referensi` memakai satu skor canonical: `skor_kemiripan`
+- Field legacy `skor_rrf` dan `skor_dense_cosine` tidak lagi menjadi bagian payload runtime
 
 
 

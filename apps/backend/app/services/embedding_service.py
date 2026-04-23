@@ -18,6 +18,35 @@ from app.services.query_intent import classify_query_intent, QueryIntentKind
 logger = logging.getLogger(__name__)
 
 
+_BROKEN_TEXT_REPLACEMENTS = {
+    "\u0091": "'",
+    "\u0092": "'",
+    "\u0093": '"',
+    "\u0094": '"',
+    "\u0096": "-",
+    "\u0097": "-",
+    "\u00a0": " ",
+    "′": "'",
+    "‘": "'",
+    "’": "'",
+    "“": '"',
+    "”": '"',
+    "±": "a",
+    "²": "u",
+    "³": "i",
+    "µ": "u",
+    "¡": "s",
+    "¦": "h",
+    "¥": "h",
+    "£": "kh",
+    "¤": "z",
+    "©": "i",
+    "®": "a",
+    "¯": "t",
+    "°": "t",
+}
+
+
 SURAH_CANONICAL_NAMES: dict[int, str] = {
     1: "Al-Fātiḥah",
     2: "Al-Baqarah",
@@ -201,6 +230,24 @@ def _to_common_indonesian_variant(text: str) -> str:
     variant = _normalize_alias(variant)
     variant = re.sub(r"\s+", " ", variant).strip()
     return variant
+
+
+def sanitize_runtime_text(text: str) -> str:
+    """Bersihkan noise mojibake/diakritik rusak pada teks non-Arabic runtime.
+
+    Tujuannya bukan transliterasi akademik sempurna, tetapi membuat teks
+    terjemahan/tafsir lebih bersih dan konsisten untuk LLM serta UI.
+    """
+    if not text:
+        return ""
+
+    cleaned = str(text)
+    for source, target in _BROKEN_TEXT_REPLACEMENTS.items():
+        cleaned = cleaned.replace(source, target)
+
+    cleaned = re.sub(r"[\u0080-\u009f]", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned.strip()
 
 
 @lru_cache(maxsize=4096)
@@ -530,14 +577,14 @@ class EmbeddingService:
                     score=float(point.score),
                     dense_score=float(point.score),
                     surah=int(meta.get("surah", 0)),
-                    nama_surah=meta.get("nama_surah", "Tidak Diketahui"),
+                    nama_surah=sanitize_runtime_text(meta.get("nama_surah", "Tidak Diketahui")),
                     ayat=int(meta.get("ayat", 0)),
                     teks_arab=meta.get("teks_arab", ""),
-                    transliterasi=meta.get("transliterasi", ""),
-                    terjemahan=meta.get("terjemahan", ""),
-                    tafsir_wajiz=meta.get("tafsir_wajiz", ""),
-                    tafsir_tahlili=meta.get("tafsir_tahlili", ""),
-                    kategori_surah=meta.get("kategori_surah", ""),
+                    transliterasi=sanitize_runtime_text(meta.get("transliterasi", "")),
+                    terjemahan=sanitize_runtime_text(meta.get("terjemahan", "")),
+                    tafsir_wajiz=sanitize_runtime_text(meta.get("tafsir_wajiz", "")),
+                    tafsir_tahlili=sanitize_runtime_text(meta.get("tafsir_tahlili", "")),
+                    kategori_surah=sanitize_runtime_text(meta.get("kategori_surah", "")),
                     chunk_index=int(meta.get("chunk_index", 0)),
                     total_chunks=int(meta.get("total_chunks", 1)),
                 )

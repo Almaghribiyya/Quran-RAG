@@ -28,13 +28,56 @@ HEADERS = {
 }
 
 
+BROKEN_TEXT_REPLACEMENTS = {
+    "\u0091": "'",
+    "\u0092": "'",
+    "\u0093": '"',
+    "\u0094": '"',
+    "\u0096": "-",
+    "\u0097": "-",
+    "\u00a0": " ",
+    "′": "'",
+    "‘": "'",
+    "’": "'",
+    "“": '"',
+    "”": '"',
+    "±": "a",
+    "²": "u",
+    "³": "i",
+    "µ": "u",
+    "¡": "s",
+    "¦": "h",
+    "¥": "h",
+    "£": "kh",
+    "¤": "z",
+    "©": "i",
+    "®": "a",
+    "¯": "t",
+    "°": "t",
+}
+
+
+def sanitize_text_noise(teks: str) -> str:
+    if not teks:
+        return ""
+
+    clean = str(teks)
+    for source, target in BROKEN_TEXT_REPLACEMENTS.items():
+        clean = clean.replace(source, target)
+
+    clean = re.sub(r"[\u0080-\u009f]", "", clean)
+    clean = re.sub(r"\s+", " ", clean)
+    return clean.strip()
+
+
 def bersihkan_html(teks: str) -> str:
     """Bersihkan tag html dari teks tafsir yang dikembalikan api.
     Kadang field tahlili mengandung tag html yang tidak kita butuhkan."""
     if not teks: return ""
     clean = html.unescape(str(teks))
     clean = re.sub(r'<[^>]+>', ' ', clean)
-    return " ".join(clean.split())
+    clean = " ".join(clean.split())
+    return sanitize_text_noise(clean)
 
 
 def normalize_text(teks: str) -> str:
@@ -47,7 +90,7 @@ def normalize_text(teks: str) -> str:
         return ""
     clean = html.unescape(str(teks))
     clean = re.sub(r"\s+", " ", clean)
-    return clean.strip()
+    return sanitize_text_noise(clean)
 
 
 # Dataset output dipakai oleh `document_builder.py`/`chunking.py`.

@@ -20,11 +20,16 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.models.schemas import ReferensiItem, QueryResponse
-from app.services.embedding_service import EmbeddingService, RetrievedChunk
+from app.services.embedding_service import (
+    EmbeddingService,
+    RetrievedChunk,
+    sanitize_runtime_text,
+)
 from app.services.query_intent import (
     QueryIntent,
     QueryIntentKind,
     classify_query_intent,
+    detect_surah_from_query,
     normalize_query_text,
 )
 from app.services.llm_service import LLMService
@@ -43,7 +48,6 @@ class VerseReference(BaseModel):
     transliteration: str = ""
     tafsir_wajiz: str = ""
     tafsir_tahlili: str = ""
-    similarity_score: float = 0.0
 
 # ─── Endpoints Messages ──────────────────────────────────────
 
@@ -168,7 +172,6 @@ class RAGService:
     @staticmethod
     def _resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
         normalized = normalize_query_text(pertanyaan)
-        token_count = len(normalized.split())
 
         if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
             return 0
@@ -187,17 +190,14 @@ class RAGService:
             return 1
 
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
-            if len(intent.explicit_surahs) >= 2 or intent.full_scope_requested:
-                return 3
-            # Tafsir single-surah tetap adaptif 2-3 agar user-facing grounding tidak terlalu sempit.
-            return 2 if token_count <= 5 else 3
+            return 3
 
         if intent.kind == QueryIntentKind.ASK_KISAH:
-            # Kisah juga dijaga 2-3 referensi agar narasi tidak bertumpu pada satu ayat saja.
-            return 2 if token_count <= 5 else 3
+            return 3
 
-        # Default (tematik umum): minimal 2 referensi, naik ke 3 untuk query lebih panjang.
-        return 2 if token_count <= 5 else 3
+        # Default tematik umum diprioritaskan ke 3 referensi user-facing
+        # selama retrieval memang menemukan kandidat yang relevan.
+        return 3
 
     @staticmethod
     def _is_refusal_answer(answer_text: str) -> bool:
@@ -218,18 +218,37 @@ class RAGService:
         normalized_text = normalize_query_text(text)
         keys: set[str] = set()
 
-        for surah_name, ayat in re.findall(r"\b([a-z][a-z'\-\s]{1,40}):\s*(\d{1,3})\b", normalized_text):
-            key = f"{normalize_query_text(surah_name)}:{ayat}"
-            keys.add(key)
+        candidate_patterns = (
+            r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+ayat\s+(\d{1,3})\b",
+            r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+(\d{1,3})\b",
+            r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+\d{1,3}\s*:\s*(\d{1,3})\b",
+            r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+ayat\s+(\d{1,3})\b",
+            r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+\d{1,3}\s*:\s*(\d{1,3})\b",
+            r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,3})\s*:\s*(\d{1,3})\b",
+        )
 
-        for surah_name, ayat in re.findall(
-            r"\bsurah\s+([a-z][a-z'\-\s]{1,40})\s+ayat\s+(\d{1,3})\b",
-            normalized_text,
-        ):
-            key = f"{normalize_query_text(surah_name)}:{ayat}"
-            keys.add(key)
+        for pattern in candidate_patterns:
+            for surah_name, ayat in re.findall(pattern, normalized_text):
+                canonical_surah = detect_surah_from_query(surah_name)
+                if not canonical_surah:
+                    continue
+                key = f"{RAGService._normalize_reference_surah_key(canonical_surah)}:{ayat}"
+                keys.add(key)
 
         return keys
+
+    @staticmethod
+    def _normalize_reference_surah_key(surah_name: str) -> str:
+        return normalize_query_text(surah_name).replace("'", "").strip()
+
+    @staticmethod
+    def _answer_mentions_reference(answer_text: str, ref: ReferensiItem) -> bool:
+        if not answer_text:
+            return False
+
+        mentioned = RAGService._extract_reference_keys_from_text(answer_text)
+        ref_key = f"{RAGService._normalize_reference_surah_key(ref.surah)}:{ref.ayat}"
+        return ref_key in mentioned
 
     def _extract_allowed_history_reference_keys(self, riwayat_percakapan) -> set[str]:
         if not riwayat_percakapan:
@@ -262,9 +281,24 @@ class RAGService:
                 rf"\bsurah\s+{surah_pattern}\s+ayat\s+{re.escape(ayat)}\b",
                 flags=re.IGNORECASE,
             )
+            parenthetical_pattern = re.compile(
+                rf"\b(?:surah\s+)?{surah_pattern}\s*\(\s*\d{{1,3}}\s*:\s*{re.escape(ayat)}\s*\)\b",
+                flags=re.IGNORECASE,
+            )
+            numeric_pattern = re.compile(
+                rf"\b(?:surah\s+)?{surah_pattern}\s+\d{{1,3}}\s*:\s*{re.escape(ayat)}\b",
+                flags=re.IGNORECASE,
+            )
+            plain_number_pattern = re.compile(
+                rf"\b(?:surah\s+)?{surah_pattern}\s+{re.escape(ayat)}\b",
+                flags=re.IGNORECASE,
+            )
 
             cleaned = colon_pattern.sub("", cleaned)
             cleaned = surah_ayat_pattern.sub("", cleaned)
+            cleaned = parenthetical_pattern.sub("", cleaned)
+            cleaned = numeric_pattern.sub("", cleaned)
+            cleaned = plain_number_pattern.sub("", cleaned)
 
         cleaned = re.sub(r"\s{2,}", " ", cleaned)
         cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
@@ -289,6 +323,51 @@ class RAGService:
         )
         return self._remove_unsupported_reference_mentions(summary_text, unsupported)
 
+    @staticmethod
+    def _strip_reference_mentions_for_summary(text: str) -> str:
+        if not text:
+            return ""
+
+        cleaned = text
+        cleaned = re.sub(
+            r"(?is)\*\*?\s*rujukan\s+ayat\s*:.*$",
+            "",
+            cleaned,
+        )
+        cleaned = re.sub(
+            r"\b(?:dalam|pada|tentang|mengenai)\s+(?:surah\s+)?"
+            r"[A-Za-z][A-Za-z'\-]*(?:[\s\-][A-Za-z][A-Za-z'\-]*){0,3}\s*:\s*\d{1,3}\b",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(
+            r"\b(?:surah\s+)?[A-Za-z][A-Za-z'\-]*(?:[\s\-][A-Za-z][A-Za-z'\-]*){0,3}\s*:\s*\d{1,3}\b",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(
+            r"\b(?:dalam|pada|tentang|mengenai)\s+(?:surah\s+)?"
+            r"[A-Za-z][A-Za-z'\-]*(?:[\s\-][A-Za-z][A-Za-z'\-]*){0,3}\s*\(\s*\d{1,3}\s*:\s*\d{1,3}\s*\)",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        mentioned_refs = RAGService._extract_reference_keys_from_text(cleaned)
+        cleaned = RAGService._remove_unsupported_reference_mentions(cleaned, mentioned_refs)
+        cleaned = re.sub(
+            r"\b(dalam|pada|tentang|mengenai)\s*(?=[.,;:!?]|$)",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(r"\(\s*\)", "", cleaned)
+        cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        cleaned = re.sub(r"\n{2,}", "\n", cleaned)
+        return cleaned.strip(" \n-:")
+
     def _build_history_only_summary(self, riwayat_percakapan) -> str:
         if not riwayat_percakapan:
             return "Belum ada riwayat percakapan yang bisa diringkas."
@@ -298,7 +377,9 @@ class RAGService:
         ai_messages: list[str] = []
 
         for item in recent_items:
-            konten = (getattr(item, "konten", "") or "").strip()
+            konten = self._strip_reference_mentions_for_summary(
+                (getattr(item, "konten", "") or "").strip()
+            )
             if not konten:
                 continue
             peran = (getattr(item, "peran", "") or "").lower().strip()
@@ -309,17 +390,12 @@ class RAGService:
 
         highlights = user_messages[-3:]
         answers = ai_messages[-2:]
-        history_text = "\n".join((getattr(item, "konten", "") or "") for item in recent_items)
-        refs = sorted(self._extract_reference_keys_from_text(history_text))
 
         lines: list[str] = ["Ringkasan percakapan saat ini:"]
         if highlights:
             lines.append("- Topik yang ditanyakan pengguna: " + " | ".join(highlights))
         if answers:
             lines.append("- Inti jawaban yang sudah diberikan: " + " | ".join(answers))
-        if refs:
-            pretty_refs = [ref.replace(":", ":") for ref in refs[:5]]
-            lines.append("- Rujukan yang sudah muncul di percakapan: " + ", ".join(pretty_refs))
 
         lines.append("Silakan pilih satu poin jika Anda ingin saya lanjutkan pembahasan lebih mendalam.")
         summary = "\n".join(lines)
@@ -343,6 +419,37 @@ class RAGService:
             "- Jawaban dibatasi pada data yang tersedia di basis data sistem (vektor + metadata).\n"
             "- Saya tidak menebak dan tidak menambahkan rujukan baru jika tidak didukung konteks.\n"
             "- Jika data tidak tersedia atau tidak relevan, saya akan menyampaikan keterbatasan secara jujur."
+        )
+
+    @classmethod
+    def _build_surah_alias_metadata_answer(
+        cls,
+        intent: QueryIntent,
+        pertanyaan: str,
+    ) -> str:
+        """Jawaban deterministik untuk query alias surah.
+
+        Sistem saat ini belum mengindeks field alias/nama lain surah secara
+        terstruktur. Karena itu, query alias tidak boleh diserahkan ke LLM
+        berbasis ayat agar tidak memicu hallucination dari pengetahuan internal.
+        """
+        surah_label = sanitize_runtime_text(intent.explicit_surah or "surah tersebut")
+        normalized_query = normalize_query_text(pertanyaan)
+        asks_explicit_reference = cls._query_requests_verse_reference(normalized_query) or (
+            "eksplisit" in normalized_query
+        )
+
+        if asks_explicit_reference:
+            return (
+                f"Dalam data sistem yang tersedia saat ini, saya belum menemukan metadata alias "
+                f"resmi untuk Surah {surah_label} dan belum menemukan ayat yang secara eksplisit "
+                "menyebut nama lain surah tersebut. Karena itu, saya tidak akan menebak atau "
+                "memaksakan rujukan yang tidak didukung data sistem."
+            )
+
+        return (
+            f"Dalam data sistem yang tersedia saat ini, saya belum menemukan metadata alias resmi "
+            f"untuk Surah {surah_label}. Karena itu, saya tidak akan menebak nama lainnya."
         )
 
     def _select_user_references(
@@ -373,7 +480,44 @@ class RAGService:
     @staticmethod
     def _looks_like_followup_query(normalized_query: str) -> bool:
         tokens = [token for token in normalized_query.split() if token]
-        return len(tokens) <= 5
+        if not tokens:
+            return False
+
+        short_followup_markers = (
+            "lanjut",
+            "maksud",
+            "jelas",
+            "rinc",
+            "urai",
+            "tersebut",
+            "ayatnya",
+            "surahnya",
+            "topiknya",
+            "bahasannya",
+            "konteksnya",
+        )
+        if len(tokens) <= 3 and any(marker in normalized_query for marker in short_followup_markers):
+            return True
+
+        return bool(
+            re.search(
+                r"\b("
+                r"lanjut(?:kan)?|"
+                r"jelaskan(?:\s+lagi|\s+lanjut)?|"
+                r"maksudnya|"
+                r"yang\s+dimaksud|"
+                r"ayat(?:nya|\s+tersebut)|"
+                r"surah(?:nya|\s+tersebut)|"
+                r"tema(?:nya|\s+ini)|"
+                r"topik(?:nya|\s+ini)|"
+                r"bahasan(?:nya|\s+ini)|"
+                r"pembahasan(?:nya|\s+ini)|"
+                r"penjelasan\s+lanjut|"
+                r"uraikan\s+lebih\s+lanjut"
+                r")\b",
+                normalized_query,
+            )
+        )
 
     @staticmethod
     def _estimate_session_char_usage(pertanyaan: str, riwayat_percakapan) -> int:
@@ -468,7 +612,48 @@ class RAGService:
 
         return " | ".join(pieces)
 
-    def _build_history_aware_retrieval_query(
+    def _build_recent_history_window(self, riwayat_percakapan) -> str:
+        if not riwayat_percakapan:
+            return ""
+
+        recent_items = list(riwayat_percakapan)[-4:]
+        parts: list[str] = []
+        for item in recent_items:
+            peran = "Pengguna" if (getattr(item, "peran", "") or "").lower().strip() == "user" else "Asisten"
+            konten = self._clip_text(
+                (getattr(item, "konten", "") or "").strip(),
+                220,
+            )
+            if konten:
+                parts.append(f"{peran}: {konten}")
+        return "\n".join(parts)
+
+    def _prioritize_history_references_for_followup(
+        self,
+        chunks: list[RetrievedChunk],
+        intent: QueryIntent,
+        riwayat_percakapan,
+    ) -> list[RetrievedChunk]:
+        if not chunks or not riwayat_percakapan:
+            return chunks
+
+        if intent.explicit_surah or intent.explicit_ayat is not None:
+            return chunks
+
+        if not self._looks_like_followup_query(intent.normalized_query):
+            return chunks
+
+        allowed_keys = self._extract_allowed_history_reference_keys(riwayat_percakapan)
+        if not allowed_keys:
+            return chunks
+
+        prioritized = [
+            chunk for chunk in chunks
+            if f"{self._normalize_reference_surah_key(chunk.nama_surah)}:{chunk.ayat}" in allowed_keys
+        ]
+        return prioritized or chunks
+
+    async def _build_history_aware_retrieval_query(
         self,
         intent: QueryIntent,
         riwayat_percakapan,
@@ -486,6 +671,14 @@ class RAGService:
         anchor = self._build_history_anchor(riwayat_percakapan)
         if not anchor:
             return base_query
+        history_window = self._build_recent_history_window(riwayat_percakapan)
+        rewritten = await self._llm.rewrite_followup_query(
+            query=base_query,
+            conversation_history=history_window,
+        )
+        rewritten = rewritten.strip()
+        if rewritten and rewritten != base_query:
+            return rewritten
 
         return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
 
@@ -666,9 +859,17 @@ class RAGService:
         if not referensi:
             return jawaban
 
-        allowed = [f"{r.surah}:{r.ayat}" for r in referensi]
+        allowed = []
+        for ref in referensi:
+            if RAGService._answer_mentions_reference(jawaban, ref):
+                allowed.append(f"{ref.surah}:{ref.ayat}")
+
         if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and allowed:
             allowed = allowed[:1]
+        elif not allowed:
+            # Untuk jawaban tematik/tafsir, footer sitasi cukup memuat rujukan
+            # utama yang benar-benar dibahas agar tidak membingungkan user.
+            allowed = [f"{referensi[0].surah}:{referensi[0].ayat}"]
 
         footer = "\n\n**Rujukan ayat:**\n" + "\n".join(f"- {ref}" for ref in allowed)
 
@@ -687,6 +888,28 @@ class RAGService:
             return answer_head + footer
 
         return jawaban.rstrip() + footer
+
+    @staticmethod
+    def _select_answer_aligned_references(
+        jawaban: str,
+        referensi: list[ReferensiItem],
+        intent: QueryIntent,
+    ) -> list[ReferensiItem]:
+        if not referensi:
+            return []
+
+        matched = [
+            ref for ref in referensi
+            if RAGService._answer_mentions_reference(jawaban, ref)
+        ]
+
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return (matched or referensi)[:1]
+
+        if matched:
+            return matched
+
+        return referensi[:1]
 
     @staticmethod
     def _sanitize_llm_output(text: str) -> str:
@@ -709,6 +932,31 @@ class RAGService:
             flags=re.IGNORECASE | re.DOTALL,
         )
         sanitized = re.sub(r"</?think\b[^>]*>", "", sanitized, flags=re.IGNORECASE)
+        sanitized = re.sub(
+            r"</?(?:conversation_history|user_context|system|role|instructions|"
+            r"refusal_message|final_reminder|session_state|output_format)\b[^>]*>",
+            "",
+            sanitized,
+            flags=re.IGNORECASE,
+        )
+        sanitized = re.sub(
+            r"(?i)(?:^|[\s.])informasi\s+ini\s+ditemukan\s+dalam\s+"
+            r"(?:conversation_history|user_context)\b\.?",
+            ".",
+            sanitized,
+        )
+        sanitized = re.sub(
+            r"(?i)(?:^|[\s.])berdasarkan\s+"
+            r"(?:conversation_history|user_context|prompt|instruksi\s+sistem)\b\.?",
+            ".",
+            sanitized,
+        )
+        sanitized = re.sub(
+            r"(?i)\b(?:conversation_history|user_context|refusal_message|"
+            r"final_reminder|session_state|output_format)\b",
+            "",
+            sanitized,
+        )
 
         sanitized = re.sub(r"\n{3,}", "\n\n", sanitized)
         return sanitized.strip()
@@ -741,6 +989,11 @@ class RAGService:
                 "",
                 cleaned,
                 flags=re.IGNORECASE | re.DOTALL,
+            )
+            cleaned = re.sub(
+                r"(?i)\.?\s*informasi\s+ini\s+ditemukan\s+dalam\s+.*?(?=\n|$)",
+                "",
+                cleaned,
             )
             cleaned = re.sub(r"\n{2,}", "\n", cleaned)
 
@@ -803,7 +1056,7 @@ class RAGService:
         # ayat unik yang relevan setelah deduplikasi (terutama jika ada chunking tahlili).
         overfetch_k = max(top_k * 3, 15)
 
-        retrieval_query = self._build_history_aware_retrieval_query(
+        retrieval_query = await self._build_history_aware_retrieval_query(
             intent,
             riwayat_percakapan,
         )
@@ -889,7 +1142,12 @@ class RAGService:
         scoped_chunks = self._filter_chunks_by_intent(chunks, intent)
         if scoped_chunks:
             chunks = scoped_chunks
-        
+        chunks = self._prioritize_history_references_for_followup(
+            chunks,
+            intent,
+            riwayat_percakapan,
+        )
+
         # Urutkan kandidat berdasar skor kemiripan tertinggi.
         chunks.sort(key=lambda c: c.score, reverse=True)
         chunks = self._balance_multi_surah_chunks(chunks, intent, top_k)
@@ -900,9 +1158,6 @@ class RAGService:
         return [
             ReferensiItem(
                 skor_kemiripan=round(c.score, 4),
-                # kompatibilitas transisional untuk klien lama.
-                skor_rrf=round(c.score, 4),
-                skor_dense_cosine=(round(c.dense_score, 4) if c.dense_score is not None else None),
                 surah=c.nama_surah, ayat=c.ayat,
                 teks_arab=c.teks_arab, terjemahan=c.terjemahan,
                 transliterasi=c.transliterasi,
@@ -1033,6 +1288,20 @@ class RAGService:
                 skor_tertinggi=0.0,
             )
 
+        if pre_intent.kind == QueryIntentKind.ASK_SURAH_METADATA:
+            metadata_answer = self._postprocess_answer_by_mode(
+                self._build_surah_alias_metadata_answer(pre_intent, pertanyaan),
+                "metadata",
+            )
+            return QueryResponse(
+                status="success",
+                pertanyaan=pertanyaan,
+                jawaban_llm=metadata_answer,
+                referensi=[],
+                follow_up="",
+                skor_tertinggi=0.0,
+            )
+
         effective_top_k = self._resolve_top_k(pre_intent, top_k)
         chunks, skor, intent = await self._retrieve_chunks(
             pertanyaan,
@@ -1097,6 +1366,7 @@ class RAGService:
         if self._is_refusal_answer(jawaban):
             referensi = []
 
+        referensi = self._select_answer_aligned_references(jawaban, referensi, intent)
         jawaban = self._align_answer_citations(jawaban, referensi, intent)
         self._answer_cache[cache_key] = jawaban
 
@@ -1164,6 +1434,32 @@ class RAGService:
                     status="success",
                     pertanyaan=pertanyaan,
                     jawaban_llm=summary,
+                    referensi=[],
+                    follow_up="",
+                    skor_tertinggi=0.0,
+                ).model_dump(),
+            }
+            return
+
+        if pre_intent.kind == QueryIntentKind.ASK_SURAH_METADATA:
+            metadata_answer = self._postprocess_answer_by_mode(
+                self._build_surah_alias_metadata_answer(pre_intent, pertanyaan),
+                "metadata",
+            )
+            yield {
+                "type": "referensi",
+                "referensi": [],
+                "skor_tertinggi": 0.0,
+                "pertanyaan": pertanyaan,
+            }
+            for token in self._iter_summary_tokens(metadata_answer):
+                yield {"type": "token", "content": token}
+            yield {
+                "type": "complete",
+                "response": QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=metadata_answer,
                     referensi=[],
                     follow_up="",
                     skor_tertinggi=0.0,
@@ -1251,6 +1547,7 @@ class RAGService:
         if self._is_refusal_answer(final_answer):
             referensi = []
 
+        referensi = self._select_answer_aligned_references(final_answer, referensi, intent)
         final_answer = self._align_answer_citations(final_answer, referensi, intent)
         yield {
             "type": "complete",

@@ -67,7 +67,7 @@ class ChatViewModel extends ChangeNotifier {
       final loaded = await _firestoreService.loadChatSessions(uid);
       if (loaded.isNotEmpty) {
         sessions = loaded;
-        activeSessionId = sessions.first.id;
+        createNewSession();
       } else {
         if (sessions.isNotEmpty) {
           await _firestoreService.saveChatSession(uid, sessions.first);
