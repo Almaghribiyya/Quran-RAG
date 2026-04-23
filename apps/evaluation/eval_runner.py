@@ -166,8 +166,12 @@ async def fetch_api_result(
     """Panggil API Backend untuk mendapatkan jawaban dan konteks."""
     payload = {
         "pertanyaan": case["pertanyaan"],
-        "top_k": 1
+        "top_k": int(case.get("top_k", 3) or 3),
     }
+    if case.get("riwayat_percakapan"):
+        payload["riwayat_percakapan"] = case["riwayat_percakapan"]
+    if case.get("session_total_chars") is not None:
+        payload["session_total_chars"] = int(case["session_total_chars"])
     
     start_time = time.time()
     try:
@@ -210,6 +214,9 @@ async def fetch_api_result(
         ]
         
         return {
+            "id": case.get("id"),
+            "kategori": case.get("kategori", ""),
+            "topik": case.get("topik", ""),
             "pertanyaan": case["pertanyaan"],
             "jawaban_llm": answer_text,
             "contexts": contexts,
@@ -220,6 +227,9 @@ async def fetch_api_result(
     except Exception as e:
         logger.error("Error fetching case %s: %s", case.get("id", "N/A"), e)
         return {
+            "id": case.get("id"),
+            "kategori": case.get("kategori", ""),
+            "topik": case.get("topik", ""),
             "pertanyaan": case["pertanyaan"],
             "jawaban_llm": "ERROR",
             "contexts": [],
@@ -240,8 +250,12 @@ async def main():
         data = json.load(f)
         test_cases = data.get("test_cases", [])
         
-    # Filter hanya kasus yang "should_answer" (positif) untuk Ragas
-    positive_cases = [c for c in test_cases if c.get("should_answer", True)]
+    # Filter hanya kasus positif + mode ragas agar metrik tetap valid.
+    positive_cases = [
+        c
+        for c in test_cases
+        if c.get("should_answer", True) and str(c.get("eval_mode", "ragas")).lower() == "ragas"
+    ]
     if eval_settings.max_positive_cases > 0:
         positive_cases = positive_cases[: eval_settings.max_positive_cases]
     logger.info(f"Loaded {len(positive_cases)} positive test cases.")

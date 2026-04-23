@@ -64,10 +64,10 @@ class QueryRequest(BaseModel):
     riwayat_percakapan: list[RiwayatItem] = Field(
         default_factory=list,
         validation_alias=AliasChoices("riwayat_percakapan", "chat_history", "history"),
-        max_length=10,
+        max_length=24,
         description=(
             "Riwayat percakapan sebelumnya untuk konteks memori. "
-            "Maksimal 10 pesan terakhir (5 giliran)."
+            "Maksimal 24 pesan terakhir (12 giliran)."
         ),
     )
     session_total_chars: int = Field(

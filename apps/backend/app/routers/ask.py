@@ -30,7 +30,7 @@ limiter = Limiter(key_func=get_remote_address)
     "/ask/stream",
     summary="Tanya Jawab Al-Qur'an (Streaming)",
     description=(
-        "Sama seperti /ask tapi mengembalikan SSE stream. "
+        "Endpoint tanya jawab berbasis SSE stream. "
         "Event types: 'referensi', 'token', 'done', 'complete'."
     ),
     responses={

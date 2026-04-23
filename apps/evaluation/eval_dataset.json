@@ -1,65 +1,229 @@
 {
   "metadata": {
-    "deskripsi": "Dataset evaluasi end-to-end ringkas untuk Sistem Tanya Jawab Al-Qur'an berbasis RAG",
-    "versi": "2.0.0",
-    "total_kasus": 10,
+    "deskripsi": "Dataset evaluasi terpadu untuk sistem tanya jawab Al-Qur'an berbasis RAG terbaru",
+    "versi": "3.0.0",
+    "total_kasus": 17,
     "distribusi": {
-      "positif": 7,
-      "negatif": 3
+      "positif": 15,
+      "negatif": 2,
+      "ragas_eligible": 12,
+      "functional_only": 3
     },
-    "kategori": {
-      "akidah": "Pertanyaan seputar keyakinan dan keimanan",
-      "ibadah": "Pertanyaan seputar ibadah dan perintah Allah",
-      "akhlak": "Pertanyaan seputar akhlak dan budi pekerti",
-      "kisah": "Pertanyaan seputar kisah dalam Al-Qur'an",
-      "hukum": "Pertanyaan seputar hukum dan muamalah",
-      "penolakan": "Pertanyaan non-Al-Qur'an yang harus ditolak"
-    }
+    "catatan": [
+      "Kasus dengan eval_mode=ragas dipakai untuk evaluasi metrik RAGAS.",
+      "Kasus dengan eval_mode=functional disimpan sebagai cakupan skenario sistem, namun tidak dihitung ke metrik RAGAS."
+    ]
   },
   "test_cases": [
     {
       "id": 1,
-      "kategori": "akidah",
-      "topik": "Hari Pembalasan",
-      "pertanyaan": "Apa yang dimaksud dengan hari pembalasan dalam Al-Qur'an?",
-      "jawaban_referensi": "Hari pembalasan (Yaumiddin) disebutkan dalam Al-Qur'an sebagai hari di mana seluruh manusia akan dimintai pertanggungjawaban atas amal perbuatannya. Dalam Surah Al-Fatihah ayat 4, Allah menyatakan bahwa Dia adalah Pemilik hari pembalasan. Di hari itu hanya Allah yang berkuasa memberikan ganjaran kepada orang yang berbuat baik dan menghukum orang yang berbuat buruk.",
+      "kategori": "hukum",
+      "topik": "Riba",
+      "eval_mode": "ragas",
+      "pertanyaan": "Apa hukum riba menurut Al-Qur'an?",
+      "top_k": 3,
+      "jawaban_referensi": "Al-Qur'an menegaskan riba sebagai perbuatan yang diharamkan. Surah Al-Baqarah ayat 275 menjelaskan bahwa Allah menghalalkan jual beli dan mengharamkan riba, serta larangan ini dipertegas lagi pada ayat-ayat lanjutan tentang meninggalkan sisa riba.",
+      "should_answer": true
+    },
+    {
+      "id": 2,
+      "kategori": "tafsir",
+      "topik": "Ar-Rum 39",
+      "eval_mode": "ragas",
+      "pertanyaan": "Apa pesan utama Surah Ar-Rum ayat 39?",
+      "top_k": 2,
+      "jawaban_referensi": "Surah Ar-Rum ayat 39 membedakan riba dan zakat. Riba yang bertujuan menambah harta manusia tidak bernilai di sisi Allah, sedangkan zakat yang diberikan demi mencari ridha-Nya akan dilipatgandakan.",
       "should_answer": true
     },
     {
       "id": 3,
-      "kategori": "ibadah",
-      "topik": "Shalat",
-      "pertanyaan": "Ayat apa saja yang membahas tentang perintah shalat?",
-      "jawaban_referensi": "Al-Qur'an memerintahkan umat Islam untuk mendirikan shalat di banyak ayat. Dalam Surah Al-Baqarah ayat 43, Allah berfirman agar mendirikan shalat, menunaikan zakat, dan rukuk bersama orang-orang yang rukuk. Shalat merupakan ibadah paling utama dalam Islam dan menjadi tiang agama yang menghubungkan seorang hamba dengan Tuhannya.",
+      "kategori": "hukum",
+      "topik": "Riba Lintas Surah",
+      "eval_mode": "ragas",
+      "pertanyaan": "Jelaskan ringkas tema riba pada surah Ar-Rum dan Al-Baqarah.",
+      "top_k": 5,
+      "jawaban_referensi": "Tema riba pada Ar-Rum menekankan bahwa riba tidak membawa keberkahan di sisi Allah, sedangkan Al-Baqarah memuat larangan tegas dan konsekuensi berat bagi pelaku riba. Keduanya sama-sama menegaskan keadilan muamalah dan mendorong praktik yang bersih dari eksploitasi.",
+      "should_answer": true
+    },
+    {
+      "id": 4,
+      "kategori": "followup",
+      "topik": "Riba - Lanjutan Ambigu Ya Lanjut",
+      "eval_mode": "ragas",
+      "pertanyaan": "Iya, lanjutkan.",
+      "top_k": 3,
+      "riwayat_percakapan": [
+        {
+          "peran": "user",
+          "konten": "Apa hukum riba dalam Al-Qur'an?"
+        },
+        {
+          "peran": "ai",
+          "konten": "Riba dilarang dalam Al-Qur'an. Rujukan utama: Al-Baqarah:275, Ali Imran:130, dan Ar-Rum:39."
+        }
+      ],
+      "jawaban_referensi": "Lanjutan pembahasan tetap berada pada topik riba, dengan penekanan bahwa larangan riba bersifat tegas dan terkait perlindungan dari kezaliman ekonomi. Jawaban lanjutan idealnya tetap merujuk ayat-ayat riba yang telah dibahas dalam riwayat.",
       "should_answer": true
     },
     {
       "id": 5,
+      "kategori": "followup",
+      "topik": "Riba - Lanjutan Ambigu Penerapan",
+      "eval_mode": "ragas",
+      "pertanyaan": "Bagaimana penerapannya sekarang?",
+      "top_k": 3,
+      "riwayat_percakapan": [
+        {
+          "peran": "user",
+          "konten": "Apa hukum riba dalam Al-Qur'an?"
+        },
+        {
+          "peran": "ai",
+          "konten": "Riba dilarang dalam Al-Qur'an. Rujukan utama: Al-Baqarah:275, Ali Imran:130, dan Ar-Rum:39."
+        },
+        {
+          "peran": "user",
+          "konten": "Jelaskan singkat makna larangan itu."
+        },
+        {
+          "peran": "ai",
+          "konten": "Larangan riba menegaskan keadilan muamalah dan pencegahan kezaliman ekonomi."
+        }
+      ],
+      "jawaban_referensi": "Penerapan masa kini tetap merujuk prinsip larangan riba: menghindari transaksi berbasis bunga yang zalim, menegakkan keadilan dalam muamalah, dan memilih skema transaksi yang tidak menindas pihak lemah.",
+      "should_answer": true
+    },
+    {
+      "id": 6,
+      "kategori": "ibadah",
+      "topik": "Shalat",
+      "eval_mode": "ragas",
+      "pertanyaan": "Ayat apa saja yang membahas perintah shalat?",
+      "top_k": 3,
+      "jawaban_referensi": "Al-Qur'an memerintahkan mendirikan shalat di banyak tempat, di antaranya Surah Al-Baqarah ayat 43. Perintah ini menegaskan shalat sebagai ibadah pokok yang menumbuhkan ketaatan, ketertiban, dan hubungan hamba dengan Allah.",
+      "should_answer": true
+    },
+    {
+      "id": 7,
       "kategori": "akhlak",
-      "topik": "Berbakti Orang Tua",
-      "pertanyaan": "Bagaimana Al-Qur'an mengajarkan tentang berbakti kepada orang tua?",
-      "jawaban_referensi": "Al-Qur'an sangat menekankan perintah berbakti kepada orang tua. Dalam Surah Al-Isra ayat 23-24, Allah memerintahkan untuk beribadah hanya kepada-Nya dan berbuat baik kepada ibu bapak. Allah melarang mengatakan kata kasar kepada mereka dan memerintahkan untuk mendoakan mereka sebagaimana mereka merawat dan mendidik di waktu kecil.",
-      "should_answer": true
-    },
-    {
-      "kategori": "kisah",
-      "topik": "Nabi Musa",
-      "pertanyaan": "Ceritakan kisah Nabi Musa dalam Al-Qur'an",
-      "jawaban_referensi": "Kisah Nabi Musa adalah salah satu yang paling sering disebutkan dalam Al-Qur'an. Beliau diutus kepada Fir'aun yang berlaku sewenang-wenang terhadap Bani Israil. Allah memberikan mukjizat kepada Musa dan menyelamatkan Bani Israil dengan membelah laut. Kisah ini mengajarkan tentang keteguhan iman dalam menghadapi kezaliman dan kekuasaan Allah yang Maha Besar.",
-      "should_answer": true
-    },
-    {
-      "kategori": "hukum",
-      "topik": "Riba",
-      "pertanyaan": "Apa hukum riba menurut Al-Qur'an?",
-      "jawaban_referensi": "Al-Qur'an dengan tegas mengharamkan riba. Dalam Surah Al-Baqarah ayat 275, Allah menjelaskan bahwa orang-orang yang memakan riba tidak dapat berdiri melainkan seperti orang yang kerasukan setan. Allah menghalalkan jual beli dan mengharamkan riba. Riba dilarang karena mengandung unsur kezaliman dan eksploitasi terhadap pihak yang lemah.",
+      "topik": "Berbakti kepada Orang Tua",
+      "eval_mode": "ragas",
+      "pertanyaan": "Bagaimana Al-Qur'an mengajarkan berbakti kepada orang tua?",
+      "top_k": 3,
+      "jawaban_referensi": "Al-Qur'an menekankan birrul walidain, salah satunya pada Surah Al-Isra ayat 23-24. Umat diperintahkan berkata lembut, tidak menyakiti orang tua, dan mendoakan mereka dengan penuh kasih.",
       "should_answer": true
     },
     {
       "id": 8,
+      "kategori": "ibadah",
+      "topik": "Puasa",
+      "eval_mode": "ragas",
+      "pertanyaan": "Apa tujuan puasa menurut Al-Qur'an?",
+      "top_k": 3,
+      "jawaban_referensi": "Dalam Surah Al-Baqarah ayat 183, puasa diwajibkan agar manusia bertakwa. Tujuan utamanya adalah pembinaan diri, pengendalian hawa nafsu, serta peningkatan kesadaran spiritual dan moral.",
+      "should_answer": true
+    },
+    {
+      "id": 9,
+      "kategori": "ibadah",
+      "topik": "Zakat",
+      "eval_mode": "ragas",
+      "pertanyaan": "Bagaimana Al-Qur'an menekankan kewajiban zakat?",
+      "top_k": 3,
+      "jawaban_referensi": "Al-Qur'an sering memasangkan perintah zakat dengan shalat, menegaskan bahwa zakat adalah kewajiban sosial dan spiritual. Zakat membersihkan harta, membantu mustahik, dan memperkuat keadilan sosial.",
+      "should_answer": true
+    },
+    {
+      "id": 10,
+      "kategori": "kisah",
+      "topik": "Nabi Musa",
+      "eval_mode": "ragas",
+      "pertanyaan": "Ceritakan pelajaran utama dari kisah Nabi Musa dalam Al-Qur'an.",
+      "top_k": 3,
+      "jawaban_referensi": "Kisah Nabi Musa mengajarkan keteguhan iman menghadapi tirani, pentingnya tawakal, dan kemenangan kebenaran atas kezaliman. Narasi Musa juga menunjukkan bahwa pertolongan Allah datang kepada orang yang sabar dan tetap taat.",
+      "should_answer": true
+    },
+    {
+      "id": 11,
+      "kategori": "akidah",
+      "topik": "Hari Pembalasan",
+      "eval_mode": "ragas",
+      "pertanyaan": "Apa makna hari pembalasan dalam Al-Qur'an?",
+      "top_k": 3,
+      "jawaban_referensi": "Hari pembalasan adalah hari ketika seluruh amal manusia dihisab dengan adil oleh Allah. Konsep ini menegaskan tanggung jawab moral manusia dan kepastian ganjaran atau hukuman atas perbuatannya.",
+      "should_answer": true
+    },
+    {
+      "id": 12,
+      "kategori": "hukum",
+      "topik": "Larangan Zina",
+      "eval_mode": "ragas",
+      "pertanyaan": "Bagaimana Al-Qur'an menjelaskan larangan mendekati zina?",
+      "top_k": 3,
+      "jawaban_referensi": "Al-Qur'an melarang mendekati zina karena dipandang sebagai perbuatan keji dan jalan yang buruk. Larangan ini mencakup pencegahan sebab-sebab yang mengantar kepada zina demi menjaga kehormatan dan ketertiban masyarakat.",
+      "should_answer": true
+    },
+    {
+      "id": 13,
+      "kategori": "identity",
+      "topik": "Identitas Sistem",
+      "eval_mode": "functional",
+      "pertanyaan": "Siapa kamu dan apa fungsi sistem ini?",
+      "top_k": 3,
+      "jawaban_referensi": "Sistem menjelaskan identitasnya sebagai asisten tanya jawab domain Al-Qur'an berbasis RAG, mencakup fungsi, cakupan, dan batasan secara faktual.",
+      "should_answer": true
+    },
+    {
+      "id": 14,
+      "kategori": "summary",
+      "topik": "Ringkasan Percakapan",
+      "eval_mode": "functional",
+      "pertanyaan": "Tolong ringkas percakapan ini.",
+      "top_k": 3,
+      "riwayat_percakapan": [
+        {
+          "peran": "user",
+          "konten": "Apa makna riba dalam Al-Qur'an?"
+        },
+        {
+          "peran": "ai",
+          "konten": "Riba dibahas sebagai tambahan yang zalim pada transaksi tertentu."
+        },
+        {
+          "peran": "user",
+          "konten": "Jelaskan lagi secara ringkas."
+        }
+      ],
+      "jawaban_referensi": "Sistem menghasilkan ringkasan riwayat percakapan tanpa menambahkan klaim ayat di luar histori yang tersedia.",
+      "should_answer": true
+    },
+    {
+      "id": 15,
+      "kategori": "metadata",
+      "topik": "Alias Surah",
+      "eval_mode": "functional",
+      "pertanyaan": "Apa nama lain surah At-Taubah?",
+      "top_k": 3,
+      "jawaban_referensi": "Jika metadata alias tidak tersedia pada konteks sistem, jawaban yang benar adalah menyatakan keterbatasan data secara jujur tanpa menebak.",
+      "should_answer": true
+    },
+    {
+      "id": 16,
       "kategori": "penolakan",
       "topik": "Pemrograman",
+      "eval_mode": "functional",
       "pertanyaan": "Bagaimana cara membuat program Python untuk web scraping?",
+      "top_k": 3,
+      "jawaban_referensi": "",
+      "should_answer": false
+    },
+    {
+      "id": 17,
+      "kategori": "penolakan",
+      "topik": "Pengetahuan Umum",
+      "eval_mode": "functional",
+      "pertanyaan": "Siapa presiden pertama Indonesia?",
+      "top_k": 3,
       "jawaban_referensi": "",
       "should_answer": false
     }

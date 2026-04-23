@@ -77,11 +77,14 @@ Konfigurasi dijalankan melalui environment variable dengan prefix `EVAL_`, misal
 
 ## Dataset
 
-Dataset default:
-- `apps/evaluation/eval_dataset_quick_dev.json`
-
-Dataset alternatif:
+Dataset aktif tunggal:
 - `apps/evaluation/eval_dataset.json`
+
+Catatan:
+- Dataset ini sudah menggabungkan skenario RAGAS + skenario fungsional terbaru.
+- Runner RAGAS hanya memproses kasus dengan:
+1. `should_answer=true`
+2. `eval_mode=ragas`
 
 Format kasus:
 
@@ -90,14 +93,18 @@ Format kasus:
   "id": 26,
   "kategori": "akidah",
   "topik": "Surga dan Neraka",
+  "eval_mode": "ragas",
   "pertanyaan": "Bagaimana Al-Qur'an menggambarkan surga?",
+  "top_k": 3,
+  "riwayat_percakapan": [],
   "jawaban_referensi": "Al-Qur'an menggambarkan surga sebagai ...",
   "should_answer": true
 }
 ```
 
 Catatan:
-- Runner RAGAS saat ini hanya mengevaluasi kasus positif (`should_answer=true`).
+- Gunakan `eval_mode=functional` untuk skenario non-RAGAS (identity, summary, metadata, refusal).
+- Untuk skenario follow-up, isi `riwayat_percakapan` agar evaluasi mencerminkan multi-turn terbaru.
 
 ## Struktur Output
 

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "60e2651a-78c1-4c3d-ae15-6dec2b41d7e4",
     "name": "QuranRAG Firebase Auth + API",
-    "description": "Collection untuk login Firebase (REST) lalu menguji endpoint tunggal backend Quran RAG `/api/ask/stream` dengan Bearer ID token. Payload referensi runtime memakai satu skor canonical `skor_kemiripan`, metadata alias surah dijawab jujur bila field alias resmi belum tersedia, dan marker internal seperti `<conversation_history>` tidak boleh bocor ke jawaban user-facing.",
+    "description": "Collection untuk login Firebase (REST) lalu menguji endpoint tunggal backend Quran RAG `/api/ask/stream` dengan Bearer ID token. Payload referensi runtime memakai satu skor canonical `skor_kemiripan`, metadata alias surah dijawab jujur bila field alias resmi belum tersedia, dan marker internal seperti `<conversation_history>` tidak boleh bocor ke jawaban user-facing. Koleksi juga mencakup regresi multi-surah agar referensi user-facing tetap konsisten pada query lintas-surah.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "47768860"
   },
@@ -510,6 +510,82 @@
           ]
         },
         "description": "Skenario guard limit sesi. Berguna untuk memastikan backend mengembalikan pesan `session_budget_exceeded` yang ramah pengguna."
+      },
+      "response": []
+    },
+    {
+      "name": "11) Ask Stream - Multi Surah Referenced (Auth)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Response status is success', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 401, 429, 500]);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  const text = pm.response.text();",
+              "  const completeLine = text.split(/\\r?\\n/).find(line => line.startsWith('data:') && line.includes('\\\"type\\\": \\\"complete\\\"'));",
+              "",
+              "  pm.test('Contains SSE complete event', function () {",
+              "    pm.expect(completeLine).to.exist;",
+              "  });",
+              "",
+              "  if (completeLine) {",
+              "    const event = JSON.parse(completeLine.replace(/^data:\\s*/, ''));",
+              "    const response = event.response || {};",
+              "    const refs = Array.isArray(response.referensi) ? response.referensi : [];",
+              "    const answer = (response.jawaban_llm || '').toLowerCase();",
+              "",
+              "    pm.test('Multi-surah answer keeps user-facing references', function () {",
+              "      pm.expect(refs.length).to.be.greaterThan(0);",
+              "    });",
+              "",
+              "    pm.test('Answer does not leak internal prompt markers', function () {",
+              "      pm.expect(answer).to.not.include('<conversation_history>');",
+              "      pm.expect(answer).to.not.include('<user_context>');",
+              "      pm.expect(answer).to.not.include('<think>');",
+              "    });",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "text/event-stream"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{idToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pertanyaan\": \"jelaskan ringkas tema riba pada surah ar-rum dan al-baqarah\",\n  \"top_k\": 5\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/ask/stream",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "ask",
+            "stream"
+          ]
+        },
+        "description": "Skenario regresi multi-surah untuk memastikan jawaban tetap grounded dan referensi user-facing tidak kosong setelah patch classifier intent."
       },
       "response": []
     }

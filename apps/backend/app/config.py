@@ -85,16 +85,28 @@ class Settings(BaseSettings):
         5200, alias="RAG_MAX_CONTEXT_TOTAL_CHARS"
     )
     rag_max_history_item_chars: int = Field(
-        260, alias="RAG_MAX_HISTORY_ITEM_CHARS"
+        420, alias="RAG_MAX_HISTORY_ITEM_CHARS"
     )
     rag_max_history_total_chars: int = Field(
-        4000, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
+        6200, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
     )
     rag_session_char_budget: int = Field(
-        9000, alias="RAG_SESSION_CHAR_BUDGET"
+        18000, alias="RAG_SESSION_CHAR_BUDGET"
     )
     rag_history_turn_limit: int = Field(
-        8, alias="RAG_HISTORY_TURN_LIMIT"
+        12, alias="RAG_HISTORY_TURN_LIMIT"
+    )
+    rag_followup_history_turn_limit: int = Field(
+        8, alias="RAG_FOLLOWUP_HISTORY_TURN_LIMIT"
+    )
+    rag_followup_history_item_chars: int = Field(
+        320, alias="RAG_FOLLOWUP_HISTORY_ITEM_CHARS"
+    )
+    rag_followup_history_total_chars: int = Field(
+        2800, alias="RAG_FOLLOWUP_HISTORY_TOTAL_CHARS"
+    )
+    rag_followup_rewrite_max_chars: int = Field(
+        2600, alias="RAG_FOLLOWUP_REWRITE_MAX_CHARS"
     )
 
     model_config = {

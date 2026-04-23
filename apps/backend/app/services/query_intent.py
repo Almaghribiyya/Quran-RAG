@@ -5,6 +5,10 @@ from functools import lru_cache
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.services.surah_utils import (
+    detect_surah_from_query as _detect_surah_from_query,
+    detect_surahs_from_query as _detect_surahs_from_query,
+)
 
 
 class QueryIntentKind(str, Enum):
@@ -104,8 +108,10 @@ def _contains_system_identity_signal(normalized: str) -> bool:
 
 def _extract_requested_metadata_fields(normalized: str) -> list[str]:
     metadata_signals: dict[str, tuple[str, ...]] = {
-        "surah": ("nama surah", "surah", "surat"),
-        "ayat": ("ayat", "ayatnya", "nomor ayat"),
+        # Hindari sinyal terlalu generik seperti "surah"/"ayat" tunggal
+        # agar query tematik multi-surah tidak salah diklasifikasi metadata.
+        "surah": ("nama surah", "nama surat", "nomor surah", "nomor surat"),
+        "ayat": ("nomor ayat", "ayatnya"),
         "juz": ("juz", "juz ke"),
         "halaman": ("halaman", "page"),
         "arti_surah": ("arti surah", "makna surah", "arti surat"),
@@ -133,9 +139,7 @@ def _build_retrieval_query(normalized: str, explicit_surah: Optional[str], expli
 
 
 def detect_surahs_from_query(query: str) -> list[str]:
-    from app.services.embedding_service import detect_surahs_from_query as _detect_many
-
-    return _detect_many(query)
+    return _detect_surahs_from_query(query)
 
 
 @lru_cache(maxsize=2048)
@@ -195,6 +199,4 @@ def classify_query_intent(query: str) -> QueryIntent:
 
 
 def detect_surah_from_query(query: str) -> Optional[str]:
-    from app.services.embedding_service import detect_surah_from_query as _detect
-
-    return _detect(query)
+    return _detect_surah_from_query(query)

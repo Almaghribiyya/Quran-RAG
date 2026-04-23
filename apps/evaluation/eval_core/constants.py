@@ -22,14 +22,15 @@ class EvalSettings(BaseSettings):
     eval_embedding_model: str = "intfloat/multilingual-e5-base"
     
     # Dataset
-    # Default ke quick-dev agar run harian hemat token; full dataset tetap bisa via env.
-    eval_dataset_path: str = "apps/evaluation/eval_dataset_quick_dev.json"
+    # Gunakan satu dataset evaluasi terpadu agar tidak ada duplikasi source of truth.
+    eval_dataset_path: str = "apps/evaluation/eval_dataset.json"
     eval_output_dir: str = "apps/evaluation/results"
     
     # Execution
     max_workers: int = 1
     request_timeout: int = 180
-    max_positive_cases: int = 5
+    # 0 berarti jalankan semua kasus positif dari dataset.
+    max_positive_cases: int = 0
 
     model_config = SettingsConfigDict(
         env_file=".env", 

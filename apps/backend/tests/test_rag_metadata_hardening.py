@@ -1,14 +1,20 @@
 import pytest
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.services.embedding_service import sanitize_runtime_text
-from app.services.query_intent import QueryIntent, QueryIntentKind
+from app.services.query_intent import (
+    QueryIntent,
+    QueryIntentKind,
+    classify_query_intent,
+)
 from app.services.rag_service import RAGService
+from app.services import rag_helpers as helpers
 
 
 def _build_alias_intent(surah_name: str = "At-Taubah") -> QueryIntent:
@@ -195,6 +201,58 @@ def test_followup_detection_accepts_contextual_prompt_but_not_new_short_query():
     assert not RAGService._looks_like_followup_query("apa itu riba")
 
 
+def test_should_use_history_detects_context_dependent_followup():
+    assert RAGService._should_use_history_for_query("bagaimana penerapannya di kehidupan sekarang")
+    assert RAGService._should_use_history_for_query("iya")
+    assert not RAGService._should_use_history_for_query("hukum riba menurut al quran")
+
+
+def test_build_recent_history_window_supports_longer_followup_context_window():
+    history = [
+        type("Item", (), {"peran": "user", "konten": "Apa hukum riba?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Riba dilarang, rujukan Al-Baqarah:275."})(),
+        type("Item", (), {"peran": "user", "konten": "Apa dampaknya?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Dampak sosial ekonomi dijelaskan pada ayat lanjutan."})(),
+        type("Item", (), {"peran": "user", "konten": "Bagaimana penerapannya di era modern?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Prinsip larangan riba tetap berlaku pada praktik modern."})(),
+    ]
+
+    window = helpers.build_recent_history_window(
+        history,
+        max_items=6,
+        max_item_chars=120,
+        max_total_chars=700,
+    )
+
+    assert "Apa hukum riba?" in window
+    assert "Bagaimana penerapannya di era modern?" in window
+
+
+@pytest.mark.asyncio
+async def test_history_aware_retrieval_query_uses_history_for_context_dependent_followup():
+    rag = RAGService.__new__(RAGService)
+    rag._followup_history_turn_limit = 8
+    rag._followup_history_item_chars = 320
+    rag._followup_history_total_chars = 2800
+    rag._llm = type("LLMStub", (), {})()
+    rag._llm.rewrite_followup_query = AsyncMock(return_value="penerapan larangan riba pada praktik modern")
+
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="bagaimana penerapannya di kehidupan sekarang",
+        retrieval_query="bagaimana penerapannya di kehidupan sekarang",
+    )
+    history = [
+        type("Item", (), {"peran": "user", "konten": "Apa hukum riba menurut Al-Qur'an?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Riba dilarang, rujukan utama Al-Baqarah:275."})(),
+    ]
+
+    rewritten = await rag._build_history_aware_retrieval_query(intent, history)
+
+    assert rewritten == "penerapan larangan riba pada praktik modern"
+    rag._llm.rewrite_followup_query.assert_awaited_once()
+
+
 def test_followup_prioritizes_references_that_already_exist_in_history():
     rag = RAGService.__new__(RAGService)
     intent = QueryIntent(
@@ -241,3 +299,20 @@ def test_sanitize_runtime_text_repairs_common_mojibake_characters():
     assert "Jarir" in cleaned
     assert "Abu Hurairah" in cleaned
     assert "Qur'an" in cleaned
+
+
+def test_classify_query_intent_prioritizes_multi_surah_thematic_over_metadata():
+    intent = classify_query_intent(
+        "jelaskan ringkas tema riba pada surah ar-rum dan al-baqarah"
+    )
+
+    assert intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH
+    assert len(intent.explicit_surahs) >= 2
+
+
+def test_classify_query_intent_keeps_quran_metadata_for_explicit_metadata_fields():
+    intent = classify_query_intent(
+        "sebutkan juz dan halaman untuk ayat tentang riba"
+    )
+
+    assert intent.kind == QueryIntentKind.ASK_QURAN_METADATA
