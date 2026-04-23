@@ -343,7 +343,7 @@ class ChatViewModel extends ChangeNotifier {
       final followUp = (response['follow_up'] ?? '').toString().trim();
       final answerText = [
         response['answer']?.toString() ?? '',
-        if (followUp.isNotEmpty) '— $followUp',
+        if (followUp.isNotEmpty) followUp,
       ].where((item) => item.trim().isNotEmpty).join('\n\n');
 
       sessions[sessionIndex].messages.add(

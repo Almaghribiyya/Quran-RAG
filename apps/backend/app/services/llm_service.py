@@ -16,6 +16,7 @@
 # - Groq API docs: https://console.groq.com/docs
 
 import logging
+import re
 from collections.abc import AsyncGenerator
 
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -28,6 +29,28 @@ from langchain_core.prompts import PromptTemplate
 from app.config import Settings
 
 logger = logging.getLogger(__name__)
+
+
+QUERY_REFINEMENT_PROMPT = PromptTemplate(
+    input_variables=["query", "context_hint"],
+    template="""<system>
+Anda adalah modul normalisasi query untuk sistem pencarian Al-Qur'an.
+Tugas Anda: ubah query pengguna menjadi istilah standar database yang paling mungkin.
+Output harus singkat, hanya berupa query pencarian yang sudah distandardisasi.
+Jangan menjawab pertanyaan, jangan menambah penjelasan, dan jangan membuat ayat baru.
+Jika tidak yakin, keluarkan string kosong.
+</system>
+
+<query>
+{query}
+</query>
+
+<context_hint>
+{context_hint}
+</context_hint>
+
+Keluaran:""",
+)
 
 
 def _classify_llm_error(error: Exception) -> str:
@@ -54,11 +77,14 @@ Fungsi utama Anda adalah memberikan jawaban yang 100% akurat hanya berdasarkan <
 <constraints>
 1. **Faithfulness Pertama:** Jangan pernah mengarang informasi (hallucinate). Jika informasi tidak ada di <user_context>, gunakan <refusal_message>.
 2. **Knowledge Silence:** Abaikan seluruh pengetahuan internal Anda tentang agama, sejarah, atau sains. Gunakan HANYA data teks yang disediakan.
-3. **Pola Bahasa:** Gunakan Bahasa Indonesia yang santun, edukatif, dan ringkas.
+3. **Pola Bahasa:** Gunakan Bahasa Indonesia yang santun, mengalir, dan terasa natural seperti percakapan asisten modern.
+4. **Bahasa Konsisten:** Seluruh jawaban wajib dalam Bahasa Indonesia. Hindari kalimat berbahasa Inggris, kecuali istilah teknis yang tidak punya padanan umum.
 4. **No Speculation:** Jika pertanyaan ambigu tetapi konteks ada, jawablah hanya bagian yang didukung oleh konteks.
 5. **Clean Response:** Dilarang menulis header/template seperti "[Qur'an RAG]".
 6. **No Question Echo:** Dilarang mengulang pertanyaan pengguna di awal jawaban.
-7. **Follow-up Ringkas:** Jika jawaban sudah selesai, boleh tambahkan satu pertanyaan lanjutan singkat yang relevan bila memang membantu user.
+7. **Natural Follow-up:** Jika dan hanya jika relevan, akhiri dengan satu pertanyaan lanjutan yang singkat, natural, dan langsung terkait konteks. Jangan memakai format daftar, label, atau gaya template.
+8. **No New Verse Claims:** Jika Anda menyebut ayat lain saat memberi saran, ayat itu harus benar-benar ada di <user_context> atau <conversation_history>. Jangan melompat ke surah/ayat baru yang tidak didukung context.
+9. **No Reasoning Leakage:** Dilarang menampilkan proses berpikir internal atau tag seperti <think>, </think>, atau penjelasan meta tentang cara Anda bernalar.
 </constraints>
 
 <session_state>
@@ -67,11 +93,18 @@ answer_mode: {answer_mode}
 </session_state>
 
 <output_format>
-- Jika answer_mode=ayat: tampilkan ayat/terjemah ringkas lalu inti tafsir singkat.
-- Jika answer_mode=tafsir: tampilkan Tafsir Wajiz lalu Tafsir Tahlili ringkas terlebih dahulu.
-- Jika answer_mode=tematik: tampilkan poin tematik berbasis context.
-- Penjelasan: 3-4 poin bullet (*) yang faktual dan ringkas sesuai data di context.
-- Pesan Moral: 1 kalimat hikmah singkat.
+- Jawab dengan alur natural dan nyaman dibaca, seperti asisten chat modern.
+- Jika answer_mode=ayat: tampilkan ayat dan terjemahan secara ringkas, lalu jelaskan maknanya dalam 1-2 paragraf natural.
+- Jika answer_mode=tafsir: jelaskan tafsir secara mengalir; gunakan label hanya bila benar-benar membantu keterbacaan.
+- Jika user meminta cakupan surah lengkap dan context memuat beberapa ayat, rangkum ayat-ayat utama yang tersedia dalam context secara utuh, jangan berhenti pada satu ayat saja.
+- Jika query memuat lebih dari satu surah, bahas tiap surah secara berurutan sesuai context yang tersedia dan jangan mencampur isinya menjadi satu paragraf kabur.
+- Jika answer_mode=multi_surah, gunakan pemisahan per surah yang sangat jelas dan ringkas, misalnya satu subbagian per surah dengan judul surah, lalu isi utama/tafsirnya di bawahnya.
+- Jika answer_mode=metadata: jawab langsung fakta yang diminta (mis. nama lain/alias) bila ada di context. Jika tidak ada, katakan bahwa data spesifiknya tidak ditemukan di context tanpa menebak.
+- Jika answer_mode=metadata dan user meminta field seperti juz/halaman/catatan kaki, jawab hanya field yang tersedia di context dan jangan menambahkan referensi ayat yang tidak diminta.
+- Jika answer_mode=tematik: rangkum tema utamanya dalam 3-5 poin bullet singkat yang faktual berdasarkan context.
+- Untuk answer_mode=tematik/tafsir/ayat, sertakan satu kalimat penutup dengan label "Pesan Moral:" yang relevan dengan context.
+- Untuk answer_mode=tematik/tafsir/ayat, akhiri dengan satu pertanyaan lanjutan yang kontekstual terhadap pertanyaan user dan riwayat percakapan.
+- Hindari subjudul yang berulang, daftar yang panjang, atau nada seperti formulir.
 - Jangan membuat footer rujukan manual; backend mengatur referensi final.
 </output_format>
 
@@ -90,7 +123,8 @@ Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang 
 
 <final_reminder>
 URGENT: Anda dilarang menjawab "Menurut Al-Qur'an..." jika ayatnya tidak ada di <user_context>. 
-Gunakan kata-kata "Berdasarkan rujukan yang tersedia...".
+Gunakan kata-kata yang natural seperti "Berdasarkan rujukan yang tersedia..." hanya bila memang diperlukan.
+Untuk answer_mode=tematik/tafsir/ayat, pastikan ada bagian "Pesan Moral:" dan satu pertanyaan lanjutan kontekstual di akhir.
 </final_reminder>
 
 Jawaban:""",
@@ -107,14 +141,19 @@ Tujuan Anda adalah menjawab pertanyaan lanjutan HANYA berdasarkan <conversation_
 
 <instructions>
 1. Prioritaskan <user_context> terbaru untuk menjawab pertanyaan.
-2. Gunakan <conversation_history> HANYA untuk memahami referensi kata ganti (misal: "itu", "mengapa demikian?").
-3. DILARANG menggunakan pengetahuan eksternal atau asumsi. Jika informasi tidak ada di context, gunakan <refusal_message>.
-4. Jawablah dengan nada bijak, ramah, dan edukatif (Indonesia).
-5. Jangan menyebutkan rujukan ayat yang tidak ada dalam <user_context>.
-6. Dilarang menulis header/template seperti "[Qur'an RAG]".
-7. Dilarang mengulang pertanyaan pengguna di awal jawaban.
-8. Jika ini bukan pertanyaan pertama dalam sesi, jangan beri salam pembuka lagi.
-9. Jika relevan, akhiri dengan satu pertanyaan lanjutan singkat agar percakapan terasa natural.
+2. Gunakan <conversation_history> untuk menjaga kesinambungan topik sesi, memahami referensi kata ganti, dan mengikat pertanyaan lanjutan ke ayat/surah yang sudah dibahas.
+3. Jika user menulis pertanyaan pendek yang informasinya minim, pertahankan topik percakapan sebelumnya dan gunakan konteks history untuk mengisi referensi yang hilang tanpa melompat ke topik baru.
+4. Jika user meminta cakupan surah lengkap atau menyebut lebih dari satu surah, cakup seluruh surah yang tersedia di context secara proporsional, bukan hanya satu ayat acak.
+5. Jika query memuat lebih dari satu surah, bahas tiap surah secara berurutan sesuai context yang tersedia dan jangan mencampur isinya menjadi satu paragraf kabur.
+6. Jika answer_mode=multi_surah, gunakan pemisahan per surah yang sangat jelas dan ringkas, misalnya satu subbagian per surah dengan judul surah, lalu isi utama/tafsirnya di bawahnya.
+7. DILARANG menggunakan pengetahuan eksternal atau asumsi. Jika informasi tidak ada di context, gunakan <refusal_message>.
+8. Jawablah dengan nada bijak, ramah, dan edukatif (Indonesia).
+9. Jangan menyebutkan rujukan ayat yang tidak ada dalam <user_context> atau <conversation_history>.
+10. Dilarang menulis header/template seperti "[Qur'an RAG]".
+11. Dilarang mengulang pertanyaan pengguna di awal jawaban.
+12. Jika ini bukan pertanyaan pertama dalam sesi, jangan beri salam pembuka lagi.
+13. Jika relevan, akhiri dengan satu pertanyaan lanjutan singkat yang terasa natural, tanpa mengimajinasikan ayat baru atau memakai gaya template.
+14. Jangan tampilkan proses berpikir internal, reasoning mentah, atau tag seperti <think> dalam jawaban.
 </instructions>
 
 <session_state>
@@ -142,6 +181,10 @@ Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang 
 <final_reminder>
 Pastikan jawaban Anda 100% setia pada context di atas. Jangan berhalusinasi.
 Jika answer_mode=tafsir, wajib tampilkan bagian tafsir terlebih dahulu.
+Jika answer_mode=metadata, jawab ringkas dan langsung ke inti tanpa membuat klaim di luar context.
+Jika answer_mode=metadata dan data tidak eksplisit di context, nyatakan keterbatasan context secara jujur tanpa menebak.
+Jika Anda memberi saran ayat lain, gunakan hanya ayat yang benar-benar ada di context atau history.
+Untuk answer_mode=tematik/tafsir/ayat, tutup jawaban dengan "Pesan Moral:" dan satu pertanyaan lanjutan yang kontekstual.
 </final_reminder>
 
 Jawaban:""",
@@ -198,6 +241,10 @@ class LLMService:
           terlihat lebih awal, bukan saat request pertama user.
         """
         if provider == "gemini":
+            if not self._settings.gemini_api_key:
+                raise RuntimeError(
+                    "Provider 'gemini' dipilih tetapi GEMINI_API_KEY belum di-set."
+                )
             return ChatGoogleGenerativeAI(
                 model=model,
                 google_api_key=self._settings.gemini_api_key,
@@ -247,6 +294,56 @@ class LLMService:
             answer_mode=answer_mode,
         )
 
+    @staticmethod
+    def _clean_refined_query(text: str) -> str:
+        if not text:
+            return ""
+        cleaned = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+        cleaned = cleaned.replace("\n", " ").strip()
+        cleaned = re.sub(r"^keluaran\s*:\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"^query\s*:\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        return cleaned[:180]
+
+    async def refine_search_query(self, query: str, context_hint: str = "") -> str:
+        """Minta LLM menormalkan query ke istilah database yang standar.
+
+        Dipakai hanya sebagai fallback ketika retrieval awal belum memadai.
+        """
+        try:
+            prompt_text = QUERY_REFINEMENT_PROMPT.format(
+                query=query,
+                context_hint=context_hint or "-",
+            )
+            response = await self._primary.ainvoke(prompt_text)
+            refined = self._clean_refined_query(response.content)
+            if refined:
+                return refined
+        except Exception as error:
+            logger.warning(
+                "LLM_FAIL stage=refine_query provider=%s reason=%s",
+                self._primary_provider,
+                _classify_llm_error(error),
+            )
+
+        try:
+            prompt_text = QUERY_REFINEMENT_PROMPT.format(
+                query=query,
+                context_hint=context_hint or "-",
+            )
+            response = await self._fallback.ainvoke(prompt_text)
+            refined = self._clean_refined_query(response.content)
+            if refined:
+                return refined
+        except Exception as error:
+            logger.warning(
+                "LLM_FAIL stage=refine_query fallback_provider=%s reason=%s",
+                self._fallback_provider,
+                _classify_llm_error(error),
+            )
+
+        return ""
+
     async def generate(
         self,
         konteks: str,
@@ -278,6 +375,7 @@ class LLMService:
                 pertanyaan,
                 riwayat,
                 is_first_turn=is_first_turn,
+                answer_mode=answer_mode,
             )
             response = await self._fallback.ainvoke(prompt_text)
             return response.content

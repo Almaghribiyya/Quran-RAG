@@ -108,7 +108,64 @@ class RAGService:
             return "query tafsir surah"
         if intent.kind == QueryIntentKind.ASK_KISAH:
             return "query kisah"
+        if intent.kind == QueryIntentKind.ASK_SURAH_METADATA:
+            return "query metadata surah"
+        if intent.kind == QueryIntentKind.ASK_ENTITY_ALIAS:
+            return "query alias entitas"
+        if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
+            return "query metadata quran"
         return "query tematik"
+
+    @staticmethod
+    def _resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
+        safe_top_k = max(1, min(requested_top_k, 5))
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return 1
+        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+            if len(intent.explicit_surahs) >= 2:
+                if intent.full_scope_requested:
+                    return max(safe_top_k, 8)
+                return max(safe_top_k, 4)
+            return max(safe_top_k, 3)
+        if intent.kind in {
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
+            return max(safe_top_k, 3)
+        return min(safe_top_k, 3)
+
+    @staticmethod
+    def _query_requests_verse_reference(normalized_query: str) -> bool:
+        return bool(
+            re.search(
+                r"\b(ayat|rujukan|dalil|surah\s+berapa|surat\s+berapa|teks\s+arab)\b",
+                normalized_query,
+            )
+        )
+
+    def _select_user_references(
+        self,
+        intent: QueryIntent,
+        pertanyaan: str,
+        referensi: list[ReferensiItem],
+    ) -> list[ReferensiItem]:
+        if not referensi:
+            return []
+
+        normalized = normalize_query_text(pertanyaan)
+        metadata_intents = {
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }
+
+        if intent.kind in metadata_intents and not self._query_requests_verse_reference(normalized):
+            return []
+
+        # User-facing references dibatasi 1 item agar UI tetap fokus,
+        # sementara retrieval internal tetap adaptif untuk grounding.
+        return referensi[:1]
 
     @staticmethod
     def _normalize_question(question: str) -> str:
@@ -117,6 +174,112 @@ class RAGService:
     @staticmethod
     def _build_reference_signature(referensi: list[ReferensiItem]) -> str:
         return "|".join(f"{r.surah}:{r.ayat}" for r in referensi)
+
+    @staticmethod
+    def _looks_like_followup_query(normalized_query: str) -> bool:
+        tokens = [token for token in normalized_query.split() if token]
+        return len(tokens) <= 5
+
+    @staticmethod
+    def _extract_last_reference(riwayat_percakapan) -> str:
+        if not riwayat_percakapan:
+            return ""
+
+        recent_items = list(riwayat_percakapan)[-4:]
+        pattern = re.compile(r"\b([A-Za-z][A-Za-z'\-\s]+):\s*(\d{1,3})\b")
+
+        for item in reversed(recent_items):
+            konten = (getattr(item, "konten", "") or "").strip()
+            if not konten:
+                continue
+            matches = pattern.findall(konten)
+            if matches:
+                surah, ayat = matches[-1]
+                return f"{surah.strip()}:{ayat}"
+
+        return ""
+
+    @staticmethod
+    def _build_history_anchor(riwayat_percakapan) -> str:
+        if not riwayat_percakapan:
+            return ""
+
+        recent_items = list(riwayat_percakapan)[-4:]
+        last_user = ""
+        last_ai = ""
+
+        for item in reversed(recent_items):
+            konten = (getattr(item, "konten", "") or "").strip()
+            if not konten:
+                continue
+            peran = (getattr(item, "peran", "") or "").lower().strip()
+            if not last_ai and peran == "ai":
+                last_ai = konten
+            if not last_user and peran == "user":
+                last_user = konten
+            if last_user and last_ai:
+                break
+
+        pieces: list[str] = []
+        if last_user:
+            pieces.append(
+                f"pertanyaan sebelumnya: {RAGService._clip_text(last_user, 180)}"
+            )
+        if last_ai:
+            pieces.append(
+                f"jawaban sebelumnya: {RAGService._clip_text(last_ai, 180)}"
+            )
+
+        last_reference = RAGService._extract_last_reference(riwayat_percakapan)
+        if last_reference:
+            pieces.append(f"rujukan terakhir: {last_reference}")
+
+        return " | ".join(pieces)
+
+    def _build_history_aware_retrieval_query(
+        self,
+        intent: QueryIntent,
+        riwayat_percakapan,
+    ) -> str:
+        base_query = intent.retrieval_query.strip()
+        if not riwayat_percakapan:
+            return base_query
+
+        if intent.explicit_surah or intent.explicit_ayat is not None:
+            return base_query
+
+        if not self._looks_like_followup_query(intent.normalized_query):
+            return base_query
+
+        anchor = self._build_history_anchor(riwayat_percakapan)
+        if not anchor:
+            return base_query
+
+        return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+
+    async def _refine_retrieval_query_if_needed(
+        self,
+        pertanyaan: str,
+        intent: QueryIntent,
+        top_score: float,
+        threshold: float,
+    ) -> str:
+        if top_score >= threshold:
+            return intent.retrieval_query
+
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return intent.retrieval_query
+
+        context_hint = (
+            f"kind={intent.kind.value}; "
+            f"fields={','.join(intent.requested_metadata_fields) or '-'}; "
+            f"surah={','.join(intent.explicit_surahs) or intent.explicit_surah or '-'}"
+        )
+        refined = await self._llm.refine_search_query(
+            pertanyaan,
+            context_hint=context_hint,
+        )
+        return refined or intent.retrieval_query
 
     def _build_answer_cache_key(
         self,
@@ -135,6 +298,8 @@ class RAGService:
         intent = self._get_intent(pertanyaan)
         if intent.kind in {QueryIntentKind.ASK_TAFSIR_SURAH, QueryIntentKind.ASK_AYAT_SPESIFIK}:
             return self._specific_reference_threshold
+        if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
+            return max(self._threshold + 0.06, 0.76)
         return self._threshold
 
     # ─── shared helpers ──────────────────────────────────────────
@@ -168,12 +333,66 @@ class RAGService:
         filtered = chunks
 
         if intent.explicit_surah:
-            filtered = [c for c in filtered if c.nama_surah == intent.explicit_surah]
+            allowed_surahs = set(intent.explicit_surahs or [intent.explicit_surah])
+            filtered = [c for c in filtered if c.nama_surah in allowed_surahs]
 
         if intent.explicit_ayat is not None:
             filtered = [c for c in filtered if c.ayat == intent.explicit_ayat]
 
         return filtered
+
+    @staticmethod
+    def _balance_multi_surah_chunks(
+        chunks: list[RetrievedChunk],
+        intent: QueryIntent,
+        top_k: int,
+    ) -> list[RetrievedChunk]:
+        if len(intent.explicit_surahs) < 2:
+            return chunks[:top_k]
+
+        grouped: dict[str, list[RetrievedChunk]] = {name: [] for name in intent.explicit_surahs}
+
+        for chunk in chunks:
+            if chunk.nama_surah in grouped:
+                grouped[chunk.nama_surah].append(chunk)
+
+        for bucket in grouped.values():
+            bucket.sort(key=lambda item: item.score, reverse=True)
+
+        selected: list[RetrievedChunk] = []
+        used_keys: set[str] = set()
+
+        # Round-robin pass: pastikan setiap surah muncul dulu sebelum diisi sisanya.
+        max_rounds = max(len(bucket) for bucket in grouped.values()) if grouped else 0
+        for round_idx in range(max_rounds):
+            if len(selected) >= top_k:
+                break
+            for surah_name in intent.explicit_surahs:
+                if len(selected) >= top_k:
+                    break
+                bucket = grouped.get(surah_name, [])
+                if round_idx >= len(bucket):
+                    continue
+                candidate = bucket[round_idx]
+                key = f"{candidate.nama_surah}:{candidate.ayat}"
+                if key in used_keys:
+                    continue
+                selected.append(candidate)
+                used_keys.add(key)
+
+        if len(selected) < top_k:
+            remaining = [chunk for chunk in chunks if f"{chunk.nama_surah}:{chunk.ayat}" not in used_keys]
+            remaining.sort(key=lambda item: item.score, reverse=True)
+            for candidate in remaining:
+                if len(selected) >= top_k:
+                    break
+                key = f"{candidate.nama_surah}:{candidate.ayat}"
+                if key in used_keys:
+                    continue
+                selected.append(candidate)
+                used_keys.add(key)
+
+        return selected[:top_k]
 
     @staticmethod
     def _align_answer_citations(
@@ -194,51 +413,105 @@ class RAGService:
         if "rujukan ayat" not in jawaban.lower():
             return jawaban.rstrip() + footer
 
-        # Ganti semua variasi marker sitasi (markdown/non-markdown) dengan footer standar.
-        marker = re.search(r"rujukan\s+ayat\s*:?", jawaban, flags=re.IGNORECASE)
-        if marker:
-            answer_head = jawaban[: marker.start()].rstrip()
+        # Ganti hanya marker section sitasi yang eksplisit (baris sendiri),
+        # bukan frasa naratif seperti "berdasarkan rujukan ayat ...".
+        section_marker = re.search(
+            r"(?:^|\n)\s*(?:\*\*\s*)?rujukan\s+ayat\s*:\s*(?:\*\*)?\s*(?:\n|$)",
+            jawaban,
+            flags=re.IGNORECASE,
+        )
+        if section_marker:
+            answer_head = jawaban[: section_marker.start()].rstrip()
             return answer_head + footer
 
         return jawaban.rstrip() + footer
 
     @staticmethod
-    def _build_follow_up(intent: QueryIntent) -> str:
-        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
-            return "Mau saya tampilkan juga tafsir Wajiz dan Tahlili ayat ini?"
-        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
-            return "Mau saya lanjutkan dengan rangkuman tema utama surah ini?"
-        if intent.kind == QueryIntentKind.ASK_KISAH:
-            return "Mau saya cari ayat lain yang masih terkait dengan kisah ini?"
-        return "Mau saya bantu cari ayat lain yang masih relevan?"
-
-    @staticmethod
-    def _ringkas_tahlili(text: str) -> str:
-        cleaned = (text or "").strip()
-        if not cleaned:
+    def _sanitize_llm_output(text: str) -> str:
+        if not text:
             return ""
 
-        sentences = re.split(r"(?<=[.!?])\s+", cleaned)
-        picked = " ".join(sentences[:2]).strip()
-        if not picked:
-            picked = cleaned
+        sanitized = text
 
-        if len(picked) > 320:
-            return picked[:320].rstrip() + "..."
-        if len(cleaned) > len(picked):
-            return picked.rstrip() + "..."
-        return picked
+        # Hapus blok reasoning mentah yang kadang dikirim model fallback.
+        sanitized = re.sub(
+            r"<think\b[^>]*>.*?</think>",
+            "",
+            sanitized,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        sanitized = re.sub(
+            r"<think\b[^>]*>.*$",
+            "",
+            sanitized,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        sanitized = re.sub(r"</?think\b[^>]*>", "", sanitized, flags=re.IGNORECASE)
+
+        sanitized = re.sub(r"\n{3,}", "\n\n", sanitized)
+        return sanitized.strip()
+
+    @staticmethod
+    def _postprocess_answer_by_mode(jawaban: str, answer_mode: str) -> str:
+        if not jawaban:
+            return ""
+
+        cleaned = jawaban
+        if answer_mode == "metadata":
+            cleaned = re.sub(
+                r"\n?\s*pesan\s+moral\s*:\s*.*?(?=\n\n|\Z)",
+                "",
+                cleaned,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+        return cleaned.strip()
+
+    @staticmethod
+    def _build_follow_up(
+        intent: QueryIntent,
+        referensi: list[ReferensiItem] | None = None,
+        riwayat_percakapan=None,
+    ) -> str:
+        refs = referensi or []
+        if not refs:
+            return ""
+
+        if intent.kind in {
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
+            return ""
+
+        lead = refs[0]
+        ref_label = f"{lead.surah}:{lead.ayat}"
+
+        if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return f"Apakah Anda ingin saya lanjutkan dengan tafsir ringkas dari {ref_label}?"
+
+        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(refs) > 1:
+            return "Apakah Anda ingin saya lanjutkan dengan perbandingan poin utama antar ayat rujukan ini?"
+
+        return f"Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan {ref_label}?"
 
     @staticmethod
     def _detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
         normalized = normalize_query_text(pertanyaan)
+        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2:
+            return "multi_surah"
+        if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
+            return "metadata"
+        if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
+            return "metadata"
         if "tafsir" in normalized or intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
             return "tafsir"
         if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
             return "ayat"
         return "tematik"
 
-    async def _retrieve_chunks(self, pertanyaan: str, top_k: int):
+    async def _retrieve_chunks(self, pertanyaan: str, top_k: int, riwayat_percakapan=None):
         """Retrieve, deduplicate, sort. Returns (chunks, skor_tertinggi, intent)."""
         intent = self._get_intent(pertanyaan)
 
@@ -246,13 +519,49 @@ class RAGService:
         # ayat unik yang relevan setelah deduplikasi (terutama jika ada chunking tahlili).
         overfetch_k = max(top_k * 3, 15)
 
-        raw = await self._embedding.retrieve(
-            query=intent.retrieval_query,
-            top_k=overfetch_k,
-            surah_name=intent.explicit_surah,
-            ayat_number=intent.explicit_ayat,
-            auto_detect_surah=False,
+        retrieval_query = self._build_history_aware_retrieval_query(
+            intent,
+            riwayat_percakapan,
         )
+
+        if len(intent.explicit_surahs) > 1 and intent.explicit_ayat is None:
+            raw = []
+            per_surah_k = max(6, overfetch_k // len(intent.explicit_surahs))
+            for surah_name in intent.explicit_surahs:
+                scoped_query = f"{retrieval_query} surah {surah_name}".strip()
+                scoped = await self._embedding.retrieve(
+                    query=scoped_query,
+                    top_k=per_surah_k,
+                    surah_name=surah_name,
+                    ayat_number=None,
+                    auto_detect_surah=False,
+                )
+                raw.extend(scoped)
+        else:
+            raw = await self._embedding.retrieve(
+                query=retrieval_query,
+                top_k=overfetch_k,
+                surah_name=intent.explicit_surah,
+                ayat_number=intent.explicit_ayat,
+                auto_detect_surah=False,
+            )
+
+        if not raw:
+            refined_query = await self._refine_retrieval_query_if_needed(
+                pertanyaan,
+                intent,
+                0.0,
+                self._get_threshold(pertanyaan),
+            )
+            if refined_query and refined_query != retrieval_query:
+                raw = await self._embedding.retrieve(
+                    query=refined_query,
+                    top_k=overfetch_k,
+                    surah_name=intent.explicit_surah,
+                    ayat_number=intent.explicit_ayat,
+                    auto_detect_surah=False,
+                )
+
         if not raw:
             return [], 0.0, intent
 
@@ -267,6 +576,30 @@ class RAGService:
         # Skor RRF Qdrant biasanya dalam rentang 0..1 (fusion).
         # Kita tetap menggunakan skor tertinggi untuk score gate.
         top_score = max(chunk.score for chunk in raw)
+
+        refined_query = await self._refine_retrieval_query_if_needed(
+            pertanyaan,
+            intent,
+            top_score,
+            self._get_threshold(pertanyaan),
+        )
+        if refined_query and refined_query != retrieval_query:
+            refined_raw = await self._embedding.retrieve(
+                query=refined_query,
+                top_k=overfetch_k,
+                surah_name=intent.explicit_surah,
+                ayat_number=intent.explicit_ayat,
+                auto_detect_surah=False,
+            )
+            raw.extend(refined_raw)
+
+            unique_after_refine: dict[str, RetrievedChunk] = {}
+            for chunk in raw:
+                key = f"{chunk.nama_surah}:{chunk.ayat}"
+                if key not in unique_after_refine or chunk.score > unique_after_refine[key].score:
+                    unique_after_refine[key] = chunk
+            raw = list(unique_after_refine.values())
+            top_score = max(chunk.score for chunk in raw)
         
         # Deduplikasi berdasarkan Surah-Ayat
         chunks = self._deduplicate_chunks(raw)
@@ -276,7 +609,8 @@ class RAGService:
         
         # RRF sudah terurut dari Qdrant
         chunks.sort(key=lambda c: c.score, reverse=True)
-        return chunks[:top_k], top_score, intent
+        chunks = self._balance_multi_surah_chunks(chunks, intent, top_k)
+        return chunks, top_score, intent
 
     @staticmethod
     def _build_referensi(chunks: list[RetrievedChunk]) -> list[ReferensiItem]:
@@ -289,7 +623,7 @@ class RAGService:
                 teks_arab=c.teks_arab, terjemahan=c.terjemahan,
                 transliterasi=c.transliterasi,
                 tafsir_wajiz=c.tafsir_wajiz,
-                tafsir_tahlili_ringkas=RAGService._ringkas_tahlili(c.tafsir_tahlili),
+                tafsir_tahlili=c.tafsir_tahlili,
             )
             for c in chunks
         ]
@@ -378,19 +712,25 @@ class RAGService:
         riwayat_percakapan: list | None = None,
     ) -> QueryResponse:
         """Jalankan pipeline rag dan kembalikan QueryResponse."""
-        effective_top_k = self._user_reference_limit
-        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, effective_top_k)
+        pre_intent = self._get_intent(pertanyaan)
+        effective_top_k = self._resolve_top_k(pre_intent, top_k)
+        chunks, skor, intent = await self._retrieve_chunks(
+            pertanyaan,
+            effective_top_k,
+            riwayat_percakapan,
+        )
 
         if not chunks:
             logger.info("0 chunk untuk: '%s'", pertanyaan)
             return QueryResponse(
                 status="success", pertanyaan=pertanyaan,
                 jawaban_llm=NO_DATA_MESSAGE, referensi=[],
-                follow_up=self._build_follow_up(intent),
+                follow_up=self._build_follow_up(intent, [], riwayat_percakapan),
                 skor_tertinggi=0.0,
             )
 
-        referensi = self._build_referensi(chunks)[: self._user_reference_limit]
+        referensi_all = self._build_referensi(chunks)[:effective_top_k]
+        referensi = self._select_user_references(intent, pertanyaan, referensi_all)
         threshold = self._get_threshold(pertanyaan)
         query_kind = self._query_kind_label(pertanyaan)
         answer_mode = self._detect_answer_mode(intent, pertanyaan)
@@ -405,12 +745,12 @@ class RAGService:
             return QueryResponse(
                 status="success", pertanyaan=pertanyaan,
                 jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                referensi=[], follow_up=self._build_follow_up(intent), skor_tertinggi=round(skor, 4),
+                referensi=[], follow_up=self._build_follow_up(intent, [], riwayat_percakapan), skor_tertinggi=round(skor, 4),
             )
 
         konteks = self._build_context(chunks)
         riwayat = self._build_riwayat(riwayat_percakapan)
-        cache_key = self._build_answer_cache_key(pertanyaan, referensi, riwayat)
+        cache_key = self._build_answer_cache_key(pertanyaan, referensi_all, riwayat)
 
         cached_answer = self._answer_cache.get(cache_key)
         if cached_answer:
@@ -418,7 +758,7 @@ class RAGService:
             return QueryResponse(
                 status="success", pertanyaan=pertanyaan,
                 jawaban_llm=cached_answer, referensi=referensi,
-                follow_up=self._build_follow_up(intent),
+                follow_up=self._build_follow_up(intent, referensi, riwayat_percakapan),
                 skor_tertinggi=round(skor, 4),
             )
 
@@ -429,6 +769,10 @@ class RAGService:
             is_first_turn=not bool(riwayat_percakapan),
             answer_mode=answer_mode,
         )
+        jawaban = self._sanitize_llm_output(jawaban)
+        jawaban = self._postprocess_answer_by_mode(jawaban, answer_mode)
+        if not jawaban:
+            jawaban = NO_DATA_MESSAGE
         jawaban = self._align_answer_citations(jawaban, referensi, intent)
         self._answer_cache[cache_key] = jawaban
 
@@ -439,7 +783,7 @@ class RAGService:
         return QueryResponse(
             status="success", pertanyaan=pertanyaan,
             jawaban_llm=jawaban, referensi=referensi,
-            follow_up=self._build_follow_up(intent),
+            follow_up=self._build_follow_up(intent, referensi, riwayat_percakapan),
             skor_tertinggi=round(skor, 4),
         )
 
@@ -452,8 +796,13 @@ class RAGService:
         riwayat_percakapan: list | None = None,
     ):
         """Async generator yielding dicts untuk Server-Sent Events."""
-        effective_top_k = self._user_reference_limit
-        chunks, skor, intent = await self._retrieve_chunks(pertanyaan, effective_top_k)
+        pre_intent = self._get_intent(pertanyaan)
+        effective_top_k = self._resolve_top_k(pre_intent, top_k)
+        chunks, skor, intent = await self._retrieve_chunks(
+            pertanyaan,
+            effective_top_k,
+            riwayat_percakapan,
+        )
 
         if not chunks:
             yield {
@@ -461,13 +810,14 @@ class RAGService:
                 "response": QueryResponse(
                     status="success", pertanyaan=pertanyaan,
                     jawaban_llm=NO_DATA_MESSAGE, referensi=[],
-                    follow_up=self._build_follow_up(intent),
+                    follow_up=self._build_follow_up(intent, [], riwayat_percakapan),
                     skor_tertinggi=0.0,
                 ).model_dump(),
             }
             return
 
-        referensi = self._build_referensi(chunks)[: self._user_reference_limit]
+        referensi_all = self._build_referensi(chunks)[:effective_top_k]
+        referensi = self._select_user_references(intent, pertanyaan, referensi_all)
         threshold = self._get_threshold(pertanyaan)
         query_kind = self._query_kind_label(pertanyaan)
         answer_mode = self._detect_answer_mode(intent, pertanyaan)
@@ -484,7 +834,7 @@ class RAGService:
                 "response": QueryResponse(
                     status="success", pertanyaan=pertanyaan,
                     jawaban_llm=LOW_RELEVANCE_MESSAGE,
-                    referensi=[], follow_up=self._build_follow_up(intent), skor_tertinggi=round(skor, 4),
+                    referensi=[], follow_up=self._build_follow_up(intent, [], riwayat_percakapan), skor_tertinggi=round(skor, 4),
                 ).model_dump(),
             }
             return
@@ -519,6 +869,10 @@ class RAGService:
             yield {"type": "token", "content": token}
 
         final_answer = "".join(answer_buffer)
+        final_answer = self._sanitize_llm_output(final_answer)
+        final_answer = self._postprocess_answer_by_mode(final_answer, answer_mode)
+        if not final_answer:
+            final_answer = NO_DATA_MESSAGE
         final_answer = self._align_answer_citations(final_answer, referensi, intent)
         yield {
             "type": "complete",
@@ -527,7 +881,7 @@ class RAGService:
                 pertanyaan=pertanyaan,
                 jawaban_llm=final_answer,
                 referensi=referensi,
-                follow_up=self._build_follow_up(intent),
+                    follow_up=self._build_follow_up(intent, referensi, riwayat_percakapan),
                 skor_tertinggi=round(skor, 4),
             ).model_dump(),
         }

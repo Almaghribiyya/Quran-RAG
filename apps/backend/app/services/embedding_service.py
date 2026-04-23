@@ -151,6 +151,58 @@ def _normalize_alias(text: str) -> str:
     return lowered
 
 
+def _strip_query_markers(text: str) -> str:
+    """Normalisasi ringan untuk query search agar typo tanda baca tidak dominan."""
+    if not text:
+        return ""
+
+    cleaned = _normalize_alias(text)
+    cleaned = cleaned.replace("'", " ")
+    cleaned = cleaned.replace("-", " ")
+    cleaned = cleaned.replace("_", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+_LATIN_VARIANT_REPLACEMENTS = {
+    "ṡ": "ts",
+    "Ṡ": "ts",
+    "ṣ": "s",
+    "Ṣ": "s",
+    "ḍ": "d",
+    "Ḍ": "d",
+    "ḥ": "h",
+    "Ḥ": "h",
+    "ṭ": "t",
+    "Ṭ": "t",
+    "ẓ": "z",
+    "Ẓ": "z",
+    "ā": "a",
+    "Ā": "a",
+    "ī": "i",
+    "Ī": "i",
+    "ū": "u",
+    "Ū": "u",
+    "‘": "",
+    "’": "",
+    "'": "",
+    "ʻ": "",
+    "-": " ",
+}
+
+
+def _to_common_indonesian_variant(text: str) -> str:
+    if not text:
+        return ""
+
+    variant = text
+    for source, target in _LATIN_VARIANT_REPLACEMENTS.items():
+        variant = variant.replace(source, target)
+    variant = _normalize_alias(variant)
+    variant = re.sub(r"\s+", " ", variant).strip()
+    return variant
+
+
 @lru_cache(maxsize=4096)
 def _normalize_alias_cached(text: str) -> str:
     return _normalize_alias(text)
@@ -160,40 +212,32 @@ def _build_surah_name_map() -> dict[str, str]:
     mapping: dict[str, str] = {}
 
     def register(alias: str, official: str) -> None:
-        norm = _normalize_alias_cached(alias)
+        norm = _strip_query_markers(alias)
         if norm:
             mapping[norm] = official
 
-    for _, official in SURAH_CANONICAL_NAMES.items():
-        normalized = _normalize_alias(official)
-
-        # Alias dasar: nama resmi ter-normalisasi.
+    def register_variants(official: str) -> None:
+        normalized = _strip_query_markers(official)
+        common_variant = _to_common_indonesian_variant(official)
         register(normalized, official)
-
-        # Alias tanpa spasi: contoh "alfatihah".
         register(normalized.replace(" ", ""), official)
+        register(common_variant, official)
+        register(common_variant.replace(" ", ""), official)
 
-        # Alias tanpa artikel awal untuk query ringkas: contoh "fatihah".
         parts = normalized.split()
         if parts and parts[0] in {"al", "an", "ar", "as", "at", "ad", "az", "asy", "aq", "a"}:
-            register(" ".join(parts[1:]), official)
-            register("".join(parts[1:]), official)
+            compact = " ".join(parts[1:])
+            register(compact, official)
+            register(compact.replace(" ", ""), official)
 
-    # Tambahan alias populer Indonesia untuk meningkatkan recall query umum.
-    manual_aliases = {
-        "ali imran": "Āli 'Imrān",
-        "al imran": "Āli 'Imrān",
-        "yasin": "Yāsīn",
-        "ar rahman": "Ar-Raḥmān",
-        "an nas": "An-Nās",
-        "al ikhlas": "Al-Ikhlāṣ",
-        "an naba": "An-Naba'",
-        "annaba": "An-Naba'",
-        "al isra": "Al-Isrā'",
-        "attaubah": "At-Taubah",
-    }
-    for alias, official in manual_aliases.items():
-        register(alias, official)
+        common_parts = common_variant.split()
+        if common_parts and common_parts[0] in {"al", "an", "ar", "as", "at", "ad", "az", "asy", "aq", "a"}:
+            compact_common = " ".join(common_parts[1:])
+            register(compact_common, official)
+            register(compact_common.replace(" ", ""), official)
+
+    for _, official in SURAH_CANONICAL_NAMES.items():
+        register_variants(official)
 
     return mapping
 
@@ -277,7 +321,7 @@ def detect_surah_from_query(query: str) -> Optional[str]:
         if 1 <= number <= 114:
             return SURAH_CANONICAL_NAMES[number]
 
-    normalized_query = _normalize_alias_cached(query)
+    normalized_query = _strip_query_markers(query)
     cleaned_query = _COMMON_QUERY_WORDS_PATTERN.sub(" ", normalized_query)
     cleaned_query = re.sub(r"\s+", " ", cleaned_query).strip()
 
@@ -291,6 +335,77 @@ def detect_surah_from_query(query: str) -> Optional[str]:
             return SURAH_NAME_MAP[alias]
 
     return None
+
+
+@lru_cache(maxsize=2048)
+def detect_surahs_from_query(query: str, max_matches: int = 3) -> list[str]:
+    """Deteksi banyak nama surah dari query pengguna secara stabil.
+
+    Hasil diurutkan mengikuti kemunculan pada query agar intent lebih natural.
+    """
+    if not query:
+        return []
+
+    normalized_query = _strip_query_markers(query)
+    cleaned_query = _COMMON_QUERY_WORDS_PATTERN.sub(" ", normalized_query)
+    cleaned_query = re.sub(r"\s+", " ", cleaned_query).strip()
+
+    ranked_hits: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    scope_texts = [cleaned_query, normalized_query]
+
+    for scope_text in scope_texts:
+        if not scope_text:
+            continue
+        for alias in SURAH_NAME_ALIASES_SORTED:
+            match = re.search(rf"\b{re.escape(alias)}\b", scope_text)
+            if not match:
+                continue
+            canonical = SURAH_NAME_MAP[alias]
+            if canonical in seen:
+                continue
+            ranked_hits.append((match.start(), canonical))
+            seen.add(canonical)
+
+    ranked_hits.sort(key=lambda item: item[0])
+    return [canonical for _, canonical in ranked_hits[: max(1, max_matches)]]
+
+
+def expand_query_variants(query: str, max_variants: int = 5) -> list[str]:
+    """Buat variasi query deterministik sebelum embedding.
+
+    Tujuan:
+    - mengurangi sensitivity terhadap tanda baca/diakritik,
+    - menambah variant canonical name yang cocok dengan indeks,
+    - tetap menghindari hardcoded alias list.
+    """
+    if not query:
+        return []
+
+    variants: list[str] = []
+    seen: set[str] = set()
+
+    def add_variant(text: str) -> None:
+        normalized = re.sub(r"\s+", " ", text).strip()
+        if not normalized or normalized in seen:
+            return
+        seen.add(normalized)
+        variants.append(normalized)
+
+    base = _strip_query_markers(query)
+    add_variant(base)
+
+    compact = _COMMON_QUERY_WORDS_PATTERN.sub(" ", base)
+    compact = re.sub(r"\s+", " ", compact).strip()
+    add_variant(compact)
+    add_variant(compact.replace(" ", ""))
+
+    for surah in detect_surahs_from_query(query, max_matches=max_variants):
+        canonical = _strip_query_markers(surah)
+        add_variant(canonical)
+        add_variant(canonical.replace(" ", ""))
+
+    return variants[:max(1, max_variants)]
 
 
 @dataclass
@@ -350,9 +465,10 @@ class EmbeddingService:
     ) -> list[RetrievedChunk]:
         """Cari ayat paling mirip dengan dense cosine similarity (E5)."""
         intent = classify_query_intent(query)
-
-        # prefix "query: " wajib untuk model e5 agar similarity search optimal
-        prefixed_query = f"query: {query}"
+        query_variants = expand_query_variants(query, max_variants=5)
+        if query not in query_variants:
+            query_variants.insert(0, query)
+        query_variants = query_variants[:5]
 
         detected_surah = surah_name
         if detected_surah is None and auto_detect_surah:
@@ -396,20 +512,21 @@ class EmbeddingService:
                 query[:80],
             )
 
-        response = await self._async_client.query_points(
-            collection_name=self._settings.qdrant_collection,
-            query=self._embeddings.embed_query(prefixed_query),
-            using="",
-            query_filter=search_filter,
-            limit=max(top_k * 3, 15),
-            with_payload=True,
-        )
+        merged: dict[str, RetrievedChunk] = {}
+        for variant in query_variants:
+            prefixed_query = f"query: {variant}"
+            response = await self._async_client.query_points(
+                collection_name=self._settings.qdrant_collection,
+                query=self._embeddings.embed_query(prefixed_query),
+                using="",
+                query_filter=search_filter,
+                limit=max(top_k * 3, 15),
+                with_payload=True,
+            )
 
-        chunks: list[RetrievedChunk] = []
-        for point in response.points:
-            meta = point.payload.get("metadata", {})
-            chunks.append(
-                RetrievedChunk(
+            for point in response.points:
+                meta = point.payload.get("metadata", {})
+                chunk = RetrievedChunk(
                     score=float(point.score),
                     dense_score=float(point.score),
                     surah=int(meta.get("surah", 0)),
@@ -424,7 +541,11 @@ class EmbeddingService:
                     chunk_index=int(meta.get("chunk_index", 0)),
                     total_chunks=int(meta.get("total_chunks", 1)),
                 )
-            )
+                key = f"{chunk.nama_surah}:{chunk.ayat}"
+                if key not in merged or chunk.score > merged[key].score:
+                    merged[key] = chunk
+
+        chunks: list[RetrievedChunk] = list(merged.values())
 
         # Penalti out-of-intent ringan untuk query tematik/cerita:
         # dokumen yang sangat rendah relevansinya diturunkan sedikit agar

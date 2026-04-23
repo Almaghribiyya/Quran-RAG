@@ -60,12 +60,16 @@ void main() {
         'teks_arab': 'وَأَحَلَّ اللَّهُ الْبَيْعَ وَحَرَّمَ الرِّبَا',
         'terjemahan': 'Allah menghalalkan jual beli dan mengharamkan riba.',
         'tafsir_wajiz': 'Riba diharamkan dalam transaksi yang zalim.',
-        'tafsir_tahlili_ringkas': 'Ayat ini menegaskan beda jual beli dan riba...',
+        'tafsir_tahlili':
+            'Ayat ini menegaskan beda jual beli dan riba secara lebih utuh.',
       };
       final ref = VerseReference.fromJson(json);
 
       expect(ref.tafsirWajiz, 'Riba diharamkan dalam transaksi yang zalim.');
-      expect(ref.tafsirTahliliRingkas, 'Ayat ini menegaskan beda jual beli dan riba...');
+      expect(
+        ref.tafsirTahlili,
+        'Ayat ini menegaskan beda jual beli dan riba secara lebih utuh.',
+      );
     });
 
     test('toJson menyertakan field tafsir eksplisit', () {
@@ -75,12 +79,12 @@ void main() {
         arabicText: 'حُرِّمَتْ عَلَيْكُمُ الْمَيْتَةُ',
         translation: 'Diharamkan bagimu bangkai...',
         tafsirWajiz: 'Penjelasan ringkas tafsir wajiz.',
-        tafsirTahliliRingkas: 'Potongan tafsir tahlili awal...',
+        tafsirTahlili: 'Penjelasan lengkap tafsir tahlili.',
       );
 
       final json = ref.toJson();
       expect(json['tafsir_wajiz'], 'Penjelasan ringkas tafsir wajiz.');
-      expect(json['tafsir_tahlili_ringkas'], 'Potongan tafsir tahlili awal...');
+      expect(json['tafsir_tahlili'], 'Penjelasan lengkap tafsir tahlili.');
     });
   });
 
@@ -115,7 +119,7 @@ void main() {
             'ayat': '3',
             'teks_arab': 'الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ',
             'terjemahan': 'Yaitu mereka yang beriman kepada yang gaib',
-          }
+          },
         ],
       };
       final msg = MessageModel.fromJson(json);
@@ -148,8 +152,10 @@ void main() {
       expect(restored.id, original.id);
       expect(restored.text, original.text);
       expect(restored.sender, original.sender);
-      expect(restored.timestamp.millisecondsSinceEpoch,
-          original.timestamp.millisecondsSinceEpoch);
+      expect(
+        restored.timestamp.millisecondsSinceEpoch,
+        original.timestamp.millisecondsSinceEpoch,
+      );
     });
 
     test('toJson round-trip dengan referensi', () {
@@ -268,8 +274,10 @@ void main() {
       expect(restored.title, original.title);
       expect(restored.messages.length, 1);
       expect(restored.messages[0].text, 'Hello');
-      expect(restored.createdAt.millisecondsSinceEpoch,
-          original.createdAt.millisecondsSinceEpoch);
+      expect(
+        restored.createdAt.millisecondsSinceEpoch,
+        original.createdAt.millisecondsSinceEpoch,
+      );
     });
 
     test('title bisa diubah (mutable)', () {
@@ -288,12 +296,14 @@ void main() {
         title: 'Test',
         createdAt: DateTime.now(),
       );
-      session.messages.add(MessageModel(
-        id: 'mx',
-        text: 'Added',
-        sender: MessageSender.user,
-        timestamp: DateTime.now(),
-      ));
+      session.messages.add(
+        MessageModel(
+          id: 'mx',
+          text: 'Added',
+          sender: MessageSender.user,
+          timestamp: DateTime.now(),
+        ),
+      );
       expect(session.messages.length, 1);
     });
   });

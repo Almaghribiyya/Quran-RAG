@@ -1,7 +1,7 @@
 # WHY: Schema layer menjadi kontrak API tunggal untuk validasi boundary
 # dan generasi dokumentasi OpenAPI otomatis.
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 
 # Request models
@@ -9,23 +9,45 @@ from pydantic import BaseModel, Field
 class RiwayatItem(BaseModel):
     """Satu item memori percakapan dari klien."""
 
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
     peran: str = Field(
         ...,
+        validation_alias=AliasChoices("peran", "role"),
         description="Peran pengirim: 'user' atau 'ai'.",
         examples=["user"],
     )
     konten: str = Field(
         ...,
+        validation_alias=AliasChoices("konten", "content"),
         max_length=2000,
         description="Isi pesan.",
     )
+
+    @field_validator("peran", mode="before")
+    @classmethod
+    def _normalize_role(cls, value):
+        role = str(value or "").strip().lower()
+        if role == "assistant":
+            return "ai"
+        if role not in {"user", "ai"}:
+            return "user"
+        return role
+
+    @field_validator("konten", mode="before")
+    @classmethod
+    def _normalize_content(cls, value):
+        return str(value or "").strip()
 
 
 class QueryRequest(BaseModel):
     """Payload endpoint `/api/ask/stream`."""
 
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
     pertanyaan: str = Field(
         ...,
+        validation_alias=AliasChoices("pertanyaan", "question", "query"),
         min_length=3,
         max_length=500,
         examples=["Apa itu hari pembalasan?"],
@@ -33,18 +55,26 @@ class QueryRequest(BaseModel):
     )
     top_k: int = Field(
         3,
+        validation_alias=AliasChoices("top_k", "topK"),
         ge=1,
         le=5,
         description="Jumlah ayat referensi yang dikembalikan (1-5).",
     )
     riwayat_percakapan: list[RiwayatItem] = Field(
         default_factory=list,
+        validation_alias=AliasChoices("riwayat_percakapan", "chat_history", "history"),
         max_length=10,
         description=(
             "Riwayat percakapan sebelumnya untuk konteks memori. "
             "Maksimal 10 pesan terakhir (5 giliran)."
         ),
     )
+
+    @field_validator("pertanyaan", mode="before")
+    @classmethod
+    def _normalize_question(cls, value):
+        question = str(value or "").strip()
+        return question
 
 
 # Response models
@@ -81,9 +111,9 @@ class ReferensiItem(BaseModel):
         default="",
         description="Tafsir Wajiz dari ayat rujukan.",
     )
-    tafsir_tahlili_ringkas: str = Field(
+    tafsir_tahlili: str = Field(
         default="",
-        description="Ringkasan awal Tafsir Tahlili (1-2 kalimat).",
+        description="Tafsir Tahlili lengkap dari ayat rujukan.",
     )
 
 

@@ -50,6 +50,56 @@ class NlpService {
     return await user.getIdToken(true);
   }
 
+  String _messageFrom422(String? responseBody) {
+    if (responseBody == null || responseBody.trim().isEmpty) {
+      return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
+    }
+
+    try {
+      final decoded = json.decode(responseBody);
+      final detail = decoded is Map<String, dynamic> ? decoded['detail'] : null;
+
+      if (detail is List && detail.isNotEmpty) {
+        final first = detail.first;
+        if (first is Map<String, dynamic>) {
+          final loc = (first['loc'] as List?)
+                  ?.map((item) => item.toString())
+                  .join('.')
+                  .toLowerCase() ??
+              '';
+          final msg = (first['msg'] ?? '').toString().toLowerCase();
+
+          if (loc.contains('pertanyaan')) {
+            if (msg.contains('at least 3')) {
+              return 'Pertanyaan terlalu pendek. Minimal 3 karakter.';
+            }
+            if (msg.contains('at most 500')) {
+              return 'Pertanyaan terlalu panjang. Maksimal 500 karakter.';
+            }
+            return 'Format pertanyaan tidak valid. Silakan periksa input Anda.';
+          }
+
+          if (loc.contains('top_k')) {
+            return 'Nilai top_k tidak valid. Gunakan angka antara 1 sampai 5.';
+          }
+
+          if (loc.contains('riwayat_percakapan')) {
+            return 'Format riwayat percakapan tidak valid. Coba mulai sesi baru lalu kirim ulang.';
+          }
+        }
+      }
+
+      final directDetail = (decoded is Map<String, dynamic>)
+          ? (decoded['detail'] ?? '').toString().trim()
+          : '';
+      if (directDetail.isNotEmpty && directDetail.toLowerCase() != 'unprocessable entity') {
+        return directDetail;
+      }
+    } catch (_) {}
+
+    return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
+  }
+
   Never _throwForStatus(int statusCode, {String? responseBody}) {
     if (statusCode == 401) {
       String message = 'Sesi login telah berakhir. Silakan login ulang.';
@@ -73,8 +123,8 @@ class NlpService {
     }
 
     if (statusCode == 422) {
-      throw const NlpException(
-        'Pertanyaan tidak valid. Pastikan pertanyaan minimal 3 karakter.',
+      throw NlpException(
+        _messageFrom422(responseBody),
         statusCode: 422,
       );
     }

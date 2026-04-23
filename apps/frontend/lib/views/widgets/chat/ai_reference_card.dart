@@ -18,6 +18,7 @@ class AiReferenceCard extends StatefulWidget {
 class _AiReferenceCardState extends State<AiReferenceCard>
     with SingleTickerProviderStateMixin {
   bool _expanded = false;
+  bool _tafsirTahliliExpanded = false;
   late final AnimationController _animCtrl;
   late final Animation<double> _expandAnimation;
   late final Animation<double> _rotateAnimation;
@@ -33,9 +34,10 @@ class _AiReferenceCardState extends State<AiReferenceCard>
       parent: _animCtrl,
       curve: Curves.easeInOut,
     );
-    _rotateAnimation = Tween<double>(begin: 0, end: 0.5).animate(
-      CurvedAnimation(parent: _animCtrl, curve: Curves.easeInOut),
-    );
+    _rotateAnimation = Tween<double>(
+      begin: 0,
+      end: 0.5,
+    ).animate(CurvedAnimation(parent: _animCtrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -55,23 +57,34 @@ class _AiReferenceCardState extends State<AiReferenceCard>
     });
   }
 
+  void _toggleTafsirTahlili() {
+    setState(() {
+      _tafsirTahliliExpanded = !_tafsirTahliliExpanded;
+    });
+  }
+
+  String _previewText(String text, {int maxChars = 220}) {
+    final value = text.trim();
+    if (value.length <= maxChars) return value;
+    return '${value.substring(0, maxChars).trimRight()}...';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ref = widget.reference;
+    final tafsirTahliliText = ref.tafsirTahlili;
 
     // buat label tampilan, contoh: "Surah Al-Baqarah:155"
     final String label = ref.surahName.isNotEmpty
-      ? 'Surah ${ref.surahName}:${ref.ayatNumber}'
+        ? 'Surah ${ref.surahName}:${ref.ayatNumber}'
         : 'Ayat ${ref.ayatNumber}';
 
     return Container(
       margin: const EdgeInsets.only(top: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.20),
-        ),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.20)),
         color: isDark ? AppColors.surfaceDark : Colors.white,
       ),
       clipBehavior: Clip.antiAlias,
@@ -126,7 +139,11 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                 ),
                 Padding(
                   padding: const EdgeInsets.only(
-                      left: 16, right: 16, bottom: 16, top: 12),
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    top: 12,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -135,7 +152,9 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
                             color: isDark
                                 ? AppColors.primary.withValues(alpha: 0.08)
@@ -209,31 +228,94 @@ class _AiReferenceCardState extends State<AiReferenceCard>
                           style: GoogleFonts.roboto(
                             fontSize: 13,
                             height: 1.5,
-                            color: isDark ? Colors.white70 : AppColors.textMuted,
+                            color: isDark
+                                ? Colors.white70
+                                : AppColors.textMuted,
                           ),
                         ),
                       ],
-                      if (ref.tafsirTahliliRingkas.isNotEmpty) ...[
+                      if (tafsirTahliliText.isNotEmpty) ...[
                         const SizedBox(height: 10),
-                        Text(
-                          'Tafsir Tahlili (Ringkas)',
-                          style: GoogleFonts.roboto(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
-                            color: isDark
-                                ? AppColors.primary.withValues(alpha: 0.95)
-                                : AppColors.primary,
+                        InkWell(
+                          onTap: _toggleTafsirTahlili,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Tafsir Tahlili',
+                                  style: GoogleFonts.roboto(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                    color: isDark
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.95,
+                                          )
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  _tafsirTahliliExpanded
+                                      ? 'Sembunyikan'
+                                      : 'Lihat lengkap',
+                                  style: GoogleFonts.roboto(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? AppColors.sageLight
+                                        : AppColors.sageMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  _tafsirTahliliExpanded
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 18,
+                                  color: isDark
+                                      ? AppColors.sageLight
+                                      : AppColors.sageMuted,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          ref.tafsirTahliliRingkas,
-                          style: GoogleFonts.roboto(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: isDark ? Colors.white70 : AppColors.textMuted,
+                        AnimatedCrossFade(
+                          firstChild: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              _previewText(tafsirTahliliText),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.roboto(
+                                fontSize: 13,
+                                height: 1.5,
+                                color: isDark
+                                    ? Colors.white70
+                                    : AppColors.textMuted,
+                              ),
+                            ),
                           ),
+                          secondChild: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              tafsirTahliliText,
+                              style: GoogleFonts.roboto(
+                                fontSize: 13,
+                                height: 1.6,
+                                color: isDark
+                                    ? Colors.white70
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                          ),
+                          crossFadeState: _tafsirTahliliExpanded
+                              ? CrossFadeState.showSecond
+                              : CrossFadeState.showFirst,
+                          duration: const Duration(milliseconds: 220),
                         ),
                       ],
                       const SizedBox(height: 8),

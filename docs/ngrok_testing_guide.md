@@ -119,3 +119,11 @@ Jika IP lokal berubah dan Anda tidak ingin build ulang:
 Catatan:
 - Nilai endpoint disimpan lokal di perangkat.
 - Tombol `Reset Default` mengembalikan endpoint ke nilai bawaan saat APK dibuild.
+
+
+
+Cek status tunnel aktif:
+Stop-Process -Name ngrok -Force
+
+Cek status tunnel aktif:
+$t = Invoke-RestMethod -Uri http://127.0.0.1:4040/api/tunnels; $t.tunnels | Select-Object -ExpandProperty public_url

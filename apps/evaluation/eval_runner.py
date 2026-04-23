@@ -6,15 +6,116 @@ import asyncio
 import logging
 import json
 import time
+import os
+import sys
+from pathlib import Path
 from typing import List, Dict, Any
+import urllib.error
+import urllib.request
 import httpx
+import pandas as pd
 
-from apps.evaluation.eval_core.pipeline import RagasEvaluator
-from apps.evaluation.eval_core.constants import eval_settings
+ROOT_DIR = Path(__file__).resolve().parents[2]
+BACKEND_DIR = ROOT_DIR / "apps" / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from eval_core.pipeline import RagasEvaluator
+from eval_core.constants import eval_settings
+
+try:
+    import firebase_admin
+    from firebase_admin import auth, credentials
+except Exception:
+    firebase_admin = None
+    auth = None
+    credentials = None
 
 # Setup Logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("EvalRunner")
+
+BACKEND_FALLBACK_MARKER = "mesin penalaran ai kami sedang mengalami gangguan"
+
+
+def _clip_text(text: str, max_chars: int) -> str:
+    value = (text or "").strip()
+    if len(value) <= max_chars:
+        return value
+    return value[:max_chars].rstrip() + "..."
+
+
+def _get_firebase_api_key() -> str:
+    options_file = ROOT_DIR / "apps" / "frontend" / "lib" / "firebase_options.dart"
+    content = options_file.read_text(encoding="utf-8")
+    import re
+    match = re.search(
+        r"static const FirebaseOptions windows = FirebaseOptions\([\s\S]*?apiKey:\s*'([^']+)'",
+        content,
+    )
+    if not match:
+        raise RuntimeError("Firebase API key tidak ditemukan di firebase_options.dart")
+    return match.group(1)
+
+
+def _build_id_token_from_service_account() -> str:
+    if firebase_admin is None or auth is None or credentials is None:
+        raise RuntimeError("firebase_admin belum terpasang di environment evaluasi")
+
+    cred_file = (
+        ROOT_DIR
+        / "apps"
+        / "backend"
+        / "firebase-credentials.json"
+        / "qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json"
+    )
+    if not cred_file.exists():
+        raise RuntimeError(f"Credential Firebase tidak ditemukan: {cred_file}")
+
+    if not firebase_admin._apps:
+        cred = credentials.Certificate(str(cred_file))
+        firebase_admin.initialize_app(cred, {"projectId": "qur-an-rag"})
+
+    custom_token = auth.create_custom_token("eval-runner-user").decode("utf-8")
+    api_key = _get_firebase_api_key()
+    exchange_url = (
+        f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key={api_key}"
+    )
+    payload = json.dumps({"token": custom_token, "returnSecureToken": True}).encode("utf-8")
+    request = urllib.request.Request(
+        exchange_url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"Gagal exchange Firebase custom token: HTTP {error.code} - {detail}") from error
+
+    token = body.get("idToken")
+    if not token:
+        raise RuntimeError("Firebase exchange berhasil tetapi idToken kosong")
+    return token
+
+
+def _resolve_bearer_token() -> str | None:
+    env_token = (os.getenv("EVAL_BEARER_TOKEN") or "").strip()
+    if env_token:
+        logger.info("Menggunakan bearer token dari env EVAL_BEARER_TOKEN")
+        return env_token
+
+    try:
+        token = _build_id_token_from_service_account()
+        logger.info("Berhasil auto-generate Firebase ID token untuk evaluasi")
+        return token
+    except Exception as error:
+        logger.warning("Tidak bisa auto-generate token Firebase: %s", error)
+        return None
 
 
 def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
@@ -57,40 +158,67 @@ def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
         "skor_tertinggi": top_score,
     }
 
-async def fetch_api_result(client: httpx.AsyncClient, case: Dict[str, Any]) -> Dict[str, Any]:
+async def fetch_api_result(
+    client: httpx.AsyncClient,
+    case: Dict[str, Any],
+    bearer_token: str | None,
+) -> Dict[str, Any]:
     """Panggil API Backend untuk mendapatkan jawaban dan konteks."""
     payload = {
         "pertanyaan": case["pertanyaan"],
-        "top_k": 3
+        "top_k": 1
     }
     
     start_time = time.time()
     try:
+        headers = {}
+        if bearer_token:
+            headers["Authorization"] = f"Bearer {bearer_token}"
+
         response = await client.post(
-            f"{eval_settings.api_url}/api/ask/stream",
+            f"{eval_settings.target_api_url}/api/ask/stream",
             json=payload,
+            headers=headers,
             timeout=60.0
         )
         response.raise_for_status()
         data = parse_sse_payload(response.text)
+        answer_text = (data.get("jawaban_llm", "") or "").strip()
+
+        # Jika backend mengembalikan fallback (LLM gagal), jangan dipakai untuk
+        # scoring Ragas agar metrik tidak bias dan token evaluator tidak terbuang.
+        if BACKEND_FALLBACK_MARKER in answer_text.lower():
+            return {
+                "pertanyaan": case["pertanyaan"],
+                "jawaban_llm": answer_text,
+                "contexts": [],
+                "ground_truth": case.get("jawaban_referensi", ""),
+                "latency": time.time() - start_time,
+                "status": "error",
+                "error_msg": "backend_llm_fallback",
+            }
         
         # Ekstrak konteks dari referensi untuk Ragas
         # Ragas butuh List[str] untuk contexts
         contexts = [
-            f"Surah {ref['surah']} Ayat {ref['ayat']}: {ref['terjemahan']} (Tafsir: {ref.get('tafsir_wajiz', '')})"
+            (
+                f"Surah {ref['surah']} Ayat {ref['ayat']}: "
+                f"{_clip_text(ref.get('terjemahan', ''), 220)} "
+                f"(Tafsir: {_clip_text(ref.get('tafsir_wajiz', ''), 180)})"
+            )
             for ref in data.get("referensi", [])
         ]
         
         return {
             "pertanyaan": case["pertanyaan"],
-            "jawaban_llm": data.get("jawaban_llm", ""),
+            "jawaban_llm": answer_text,
             "contexts": contexts,
             "ground_truth": case.get("jawaban_referensi", ""),
             "latency": time.time() - start_time,
             "status": "success"
         }
     except Exception as e:
-        logger.error(f"Error fetching case {case['id']}: {e}")
+        logger.error("Error fetching case %s: %s", case.get("id", "N/A"), e)
         return {
             "pertanyaan": case["pertanyaan"],
             "jawaban_llm": "ERROR",
@@ -102,16 +230,20 @@ async def fetch_api_result(client: httpx.AsyncClient, case: Dict[str, Any]) -> D
         }
 
 async def main():
-    logger.info(f"Starting Evaluation using API: {eval_settings.api_url}")
+    bearer_token = _resolve_bearer_token()
+
+    logger.info(f"Starting Evaluation using API: {eval_settings.target_api_url}")
     
     # 1. Load Dataset
-    dataset_path = "apps/evaluation/eval_dataset.json"
+    dataset_path = eval_settings.eval_dataset_path
     with open(dataset_path, "r", encoding="utf-8") as f:
         data = json.load(f)
         test_cases = data.get("test_cases", [])
         
     # Filter hanya kasus yang "should_answer" (positif) untuk Ragas
     positive_cases = [c for c in test_cases if c.get("should_answer", True)]
+    if eval_settings.max_positive_cases > 0:
+        positive_cases = positive_cases[: eval_settings.max_positive_cases]
     logger.info(f"Loaded {len(positive_cases)} positive test cases.")
 
     # 2. Get API Results
@@ -120,7 +252,7 @@ async def main():
         # Menjalankan secara sekuensial untuk menghindari rate limit API/LLM berlebihan
         for case in positive_cases:
             logger.info(f"Processing Case ID {case.get('id', 'N/A')}: {case['topik']}")
-            res = await fetch_api_result(client, case)
+            res = await fetch_api_result(client, case, bearer_token)
             results.append(res)
             # Jeda kecil
             await asyncio.sleep(1)
@@ -145,10 +277,19 @@ async def main():
     print("RESUME EVALUASI RAGAS")
     print("="*50)
     # Ragas DataFrame biasanya punya kolom metrik di akhir
-    metric_cols = [col for col in report_df.columns if col not in ["question", "contexts", "answer", "ground_truth"]]
+    metric_cols = [
+        col
+        for col in report_df.columns
+        if col not in ["question", "contexts", "answer", "ground_truth", "user_input", "retrieved_contexts", "response", "reference"]
+    ]
     for col in metric_cols:
-        avg_score = report_df[col].mean()
-        print(f"{col:25}: {avg_score:.4f}")
+        series = pd.to_numeric(report_df[col], errors="coerce")
+        if series.notna().sum() == 0:
+            print(f"{col:25}: N/A")
+            continue
+        avg_score = float(series.mean())
+        coverage = int(series.notna().sum())
+        print(f"{col:25}: {avg_score:.4f} (coverage {coverage}/{len(report_df)})")
     print("="*50)
     print(f"Detail report saved to: {report_path}")
 

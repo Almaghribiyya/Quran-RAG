@@ -4,7 +4,7 @@ from enum import Enum
 from functools import lru_cache
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class QueryIntentKind(str, Enum):
@@ -12,6 +12,9 @@ class QueryIntentKind(str, Enum):
     ASK_AYAT_SPESIFIK = "ask_ayat_spesifik"
     ASK_KISAH = "ask_kisah"
     ASK_TEMA = "ask_tema"
+    ASK_SURAH_METADATA = "ask_surah_metadata"
+    ASK_ENTITY_ALIAS = "ask_entity_alias"
+    ASK_QURAN_METADATA = "ask_quran_metadata"
 
 
 class QueryIntent(BaseModel):
@@ -19,7 +22,10 @@ class QueryIntent(BaseModel):
     normalized_query: str
     retrieval_query: str
     explicit_surah: Optional[str] = None
+    explicit_surahs: list[str] = Field(default_factory=list)
     explicit_ayat: Optional[int] = None
+    requested_metadata_fields: list[str] = Field(default_factory=list)
+    full_scope_requested: bool = False
 
 
 def normalize_query_text(text: str) -> str:
@@ -56,6 +62,47 @@ def _contains_story_signal(normalized: str) -> bool:
     return bool(re.search(r"\b(nabi|rasul|kisah)\b", normalized))
 
 
+def _contains_alias_signal(normalized: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(nama\s+lain|alias|julukan|sebutan\s+lain|disebut\s+juga|gelar)\b",
+            normalized,
+        )
+    )
+
+
+def _contains_full_scope_signal(normalized: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(lengkap|keseluruhan|seluruh|semua\s+ayat|per\s+ayat|full)\b",
+            normalized,
+        )
+    )
+
+
+def _extract_requested_metadata_fields(normalized: str) -> list[str]:
+    metadata_signals: dict[str, tuple[str, ...]] = {
+        "surah": ("nama surah", "surah", "surat"),
+        "ayat": ("ayat", "ayatnya", "nomor ayat"),
+        "juz": ("juz", "juz ke"),
+        "halaman": ("halaman", "page"),
+        "arti_surah": ("arti surah", "makna surah", "arti surat"),
+        "kategori_surah": ("makkiyah", "madaniyah", "kategori surah"),
+        "transliterasi": ("transliterasi", "latin"),
+        "terjemahan": ("terjemahan", "terjemah"),
+        "catatan_kaki": ("catatan kaki", "footnote"),
+        "tafsir_wajiz": ("tafsir wajiz",),
+        "tafsir_tahlili": ("tafsir tahlili",),
+    }
+
+    found_fields: list[str] = []
+    for field_name, signals in metadata_signals.items():
+        if any(re.search(rf"\b{re.escape(signal)}\b", normalized) for signal in signals):
+            found_fields.append(field_name)
+
+    return found_fields
+
+
 def _build_retrieval_query(normalized: str, explicit_surah: Optional[str], explicit_ayat: Optional[int]) -> str:
     base = normalized.strip()
     if explicit_surah and explicit_ayat is not None:
@@ -63,15 +110,33 @@ def _build_retrieval_query(normalized: str, explicit_surah: Optional[str], expli
     return base
 
 
+def detect_surahs_from_query(query: str) -> list[str]:
+    from app.services.embedding_service import detect_surahs_from_query as _detect_many
+
+    return _detect_many(query)
+
+
 @lru_cache(maxsize=2048)
 def classify_query_intent(query: str) -> QueryIntent:
     normalized = normalize_query_text(query)
-    explicit_surah = detect_surah_from_query(query)
+    explicit_surahs = detect_surahs_from_query(query)
+    explicit_surah = explicit_surahs[0] if explicit_surahs else None
     explicit_ayat = extract_ayat_number(query)
+    has_alias_signal = _contains_alias_signal(normalized)
+    has_full_scope_signal = _contains_full_scope_signal(normalized)
+    requested_metadata_fields = _extract_requested_metadata_fields(normalized)
 
     if explicit_surah and explicit_ayat is not None:
         kind = QueryIntentKind.ASK_AYAT_SPESIFIK
+    elif has_alias_signal and explicit_surah:
+        kind = QueryIntentKind.ASK_SURAH_METADATA
+    elif has_alias_signal and _contains_story_signal(normalized):
+        kind = QueryIntentKind.ASK_ENTITY_ALIAS
+    elif requested_metadata_fields and not _contains_tafsir_signal(normalized):
+        kind = QueryIntentKind.ASK_QURAN_METADATA
     elif _contains_tafsir_signal(normalized) and explicit_surah:
+        kind = QueryIntentKind.ASK_TAFSIR_SURAH
+    elif explicit_surah and (len(explicit_surahs) > 1 or has_full_scope_signal):
         kind = QueryIntentKind.ASK_TAFSIR_SURAH
     elif _contains_story_signal(normalized):
         kind = QueryIntentKind.ASK_KISAH
@@ -86,6 +151,7 @@ def classify_query_intent(query: str) -> QueryIntent:
     # ayat lintas-surah yang relevan secara semantik.
     if kind == QueryIntentKind.ASK_KISAH:
         explicit_surah = None
+        explicit_surahs = []
         explicit_ayat = None
 
     return QueryIntent(
@@ -93,7 +159,10 @@ def classify_query_intent(query: str) -> QueryIntent:
         normalized_query=normalized,
         retrieval_query=retrieval_query,
         explicit_surah=explicit_surah,
+        explicit_surahs=explicit_surahs,
         explicit_ayat=explicit_ayat,
+        requested_metadata_fields=requested_metadata_fields,
+        full_scope_requested=has_full_scope_signal,
     )
 
 

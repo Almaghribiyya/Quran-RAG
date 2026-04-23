@@ -9,7 +9,7 @@ class VerseReference {
   final String translation;
   final String transliteration;
   final String tafsirWajiz;
-  final String tafsirTahliliRingkas;
+  final String tafsirTahlili;
 
   VerseReference({
     required this.surahName,
@@ -18,7 +18,7 @@ class VerseReference {
     required this.translation,
     this.transliteration = '',
     this.tafsirWajiz = '',
-    this.tafsirTahliliRingkas = '',
+    this.tafsirTahlili = '',
   });
 
   factory VerseReference.fromJson(Map<String, dynamic> json) {
@@ -29,19 +29,19 @@ class VerseReference {
       translation: json['terjemahan'] ?? '',
       transliteration: json['transliterasi'] ?? '',
       tafsirWajiz: json['tafsir_wajiz'] ?? '',
-      tafsirTahliliRingkas: json['tafsir_tahlili_ringkas'] ?? '',
+      tafsirTahlili: json['tafsir_tahlili'] ?? '',
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'surah': surahName,
-        'ayat': ayatNumber,
-        'teks_arab': arabicText,
-        'terjemahan': translation,
-        'transliterasi': transliteration,
-        'tafsir_wajiz': tafsirWajiz,
-        'tafsir_tahlili_ringkas': tafsirTahliliRingkas,
-      };
+    'surah': surahName,
+    'ayat': ayatNumber,
+    'teks_arab': arabicText,
+    'terjemahan': translation,
+    'transliterasi': transliteration,
+    'tafsir_wajiz': tafsirWajiz,
+    'tafsir_tahlili': tafsirTahlili,
+  };
 }
 
 class MessageModel {
@@ -69,19 +69,19 @@ class MessageModel {
           : DateTime.now(),
       verseReferences: json['verseReferences'] != null
           ? (json['verseReferences'] as List)
-              .map((v) => VerseReference.fromJson(v))
-              .toList()
+                .map((v) => VerseReference.fromJson(v))
+                .toList()
           : null,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'sender': sender == MessageSender.ai ? 'ai' : 'user',
-        'timestamp': timestamp.millisecondsSinceEpoch,
-        'verseReferences': verseReferences?.map((v) => v.toJson()).toList(),
-      };
+    'id': id,
+    'text': text,
+    'sender': sender == MessageSender.ai ? 'ai' : 'user',
+    'timestamp': timestamp.millisecondsSinceEpoch,
+    'verseReferences': verseReferences?.map((v) => v.toJson()).toList(),
+  };
 }
 
 class ChatSession {
@@ -106,16 +106,16 @@ class ChatSession {
           : DateTime.now(),
       messages: json['messages'] != null
           ? (json['messages'] as List)
-              .map((m) => MessageModel.fromJson(m))
-              .toList()
+                .map((m) => MessageModel.fromJson(m))
+                .toList()
           : [],
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-        'messages': messages.map((m) => m.toJson()).toList(),
-      };
+    'id': id,
+    'title': title,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'messages': messages.map((m) => m.toJson()).toList(),
+  };
 }

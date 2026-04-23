@@ -8,11 +8,12 @@ import json
 import logging
 from datasets import Dataset
 from ragas import evaluate
+from ragas.run_config import RunConfig
 import pandas as pd
 from typing import List, Dict, Any
 
-from apps.evaluation.eval_core.metrics import init_metrics
-from apps.evaluation.eval_core.constants import eval_settings
+from eval_core.metrics import init_metrics
+from eval_core.constants import eval_settings
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,12 @@ class RagasEvaluator:
         result = evaluate(
             dataset=dataset,
             metrics=self._metrics,
-            # Ragas 0.1.x using concurrent run by default
+            run_config=RunConfig(
+                max_workers=max(1, int(eval_settings.max_workers)),
+                timeout=int(eval_settings.request_timeout),
+                max_retries=2,
+            ),
+            raise_exceptions=False,
         )
         
         # Simpan ke DataFrame
