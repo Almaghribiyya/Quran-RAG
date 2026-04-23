@@ -55,6 +55,7 @@ async def ask_quran_stream(
         rag_service.ensure_session_budget(
             pertanyaan=payload.pertanyaan,
             riwayat_percakapan=payload.riwayat_percakapan or None,
+            session_total_chars=payload.session_total_chars,
         )
     except SessionBudgetExceededError as exc:
         raise HTTPException(

@@ -13,6 +13,7 @@ class QueryIntentKind(str, Enum):
     ASK_KISAH = "ask_kisah"
     ASK_TEMA = "ask_tema"
     ASK_CONVERSATION_SUMMARY = "ask_conversation_summary"
+    ASK_SYSTEM_IDENTITY = "ask_system_identity"
     ASK_SURAH_METADATA = "ask_surah_metadata"
     ASK_ENTITY_ALIAS = "ask_entity_alias"
     ASK_QURAN_METADATA = "ask_quran_metadata"
@@ -90,6 +91,17 @@ def _contains_summary_signal(normalized: str) -> bool:
     )
 
 
+def _contains_system_identity_signal(normalized: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(siapa\s+kamu|apa\s+itu\s+qur[' ]?an\s+rag|identitas\s+sistem|"
+            r"kamu\s+bisa\s+apa|fitur(?:nya)?\s+apa|fungsi(?:nya)?\s+apa|"
+            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa)\b",
+            normalized,
+        )
+    )
+
+
 def _extract_requested_metadata_fields(normalized: str) -> list[str]:
     metadata_signals: dict[str, tuple[str, ...]] = {
         "surah": ("nama surah", "surah", "surat"),
@@ -135,9 +147,12 @@ def classify_query_intent(query: str) -> QueryIntent:
     has_alias_signal = _contains_alias_signal(normalized)
     has_full_scope_signal = _contains_full_scope_signal(normalized)
     has_summary_signal = _contains_summary_signal(normalized)
+    has_identity_signal = _contains_system_identity_signal(normalized)
     requested_metadata_fields = _extract_requested_metadata_fields(normalized)
 
-    if has_summary_signal and not explicit_surah and explicit_ayat is None:
+    if has_identity_signal and not explicit_surah and explicit_ayat is None:
+        kind = QueryIntentKind.ASK_SYSTEM_IDENTITY
+    elif has_summary_signal and not explicit_surah and explicit_ayat is None:
         kind = QueryIntentKind.ASK_CONVERSATION_SUMMARY
     elif explicit_surah and explicit_ayat is not None:
         kind = QueryIntentKind.ASK_AYAT_SPESIFIK

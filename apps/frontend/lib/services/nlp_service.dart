@@ -160,6 +160,7 @@ class NlpService {
     required http.Client effectiveClient,
     required Map<String, String> headers,
     List<Map<String, String>>? chatHistory,
+    int? sessionTotalChars,
   }) async {
     final resolvedBaseUrl = await _endpointService.getBaseUrl();
     final url = Uri.parse('$resolvedBaseUrl/api/ask/stream');
@@ -174,6 +175,9 @@ class NlpService {
             },
           )
           .toList();
+    }
+    if (sessionTotalChars != null && sessionTotalChars > 0) {
+      bodyMap['session_total_chars'] = sessionTotalChars;
     }
 
     final request = http.Request('POST', url)
@@ -246,6 +250,7 @@ class NlpService {
     int topK = 3,
     http.Client? client,
     List<Map<String, String>>? chatHistory,
+    int? sessionTotalChars,
   }) async {
     final effectiveClient = client ?? http.Client();
     final shouldCloseClient = client == null;
@@ -265,6 +270,7 @@ class NlpService {
           effectiveClient: effectiveClient,
           headers: headers,
           chatHistory: chatHistory,
+          sessionTotalChars: sessionTotalChars,
         );
       } on http.ClientException catch (e) {
         final errorMessage = e.message.toLowerCase();

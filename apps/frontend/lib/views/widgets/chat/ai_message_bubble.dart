@@ -63,13 +63,25 @@ class AiMessageBubble extends StatelessWidget {
     return normalized.trim();
   }
 
+  String _stripInlineReferenceSection(String text) {
+    final referenceBlock = RegExp(
+      r'(?:^|\n)\s*(?:\*\*\s*)?rujukan\s+ayat\s*:?(?:\s*\*\*)?\s*(?:\n|$)[\s\S]*$',
+      caseSensitive: false,
+    );
+    return text.replaceFirst(referenceBlock, '').trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final displayText = _normalizeReferenceSection(message.text);
+    final normalizedText = _normalizeReferenceSection(message.text);
     final hasReferenceCards = message.verseReferences != null &&
         message.verseReferences!.isNotEmpty &&
         !_isRejectionLikeMessage(message.text);
+    final displayText = hasReferenceCards
+        ? _stripInlineReferenceSection(normalizedText)
+        : normalizedText;
+    final followUpText = message.followUp.trim();
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -209,12 +221,61 @@ class AiMessageBubble extends StatelessWidget {
                 ),
                 // kartu referensi
                 if (hasReferenceCards)
-                  ...message.verseReferences!.map(
-                    (ref) => AiReferenceCard(reference: ref),
+                  AiReferencePopupButton(
+                    references: message.verseReferences!,
+                  ),
+                if (followUpText.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.primary.withValues(alpha: 0.12)
+                            : AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.forum_outlined,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              followUpText,
+                              style: GoogleFonts.roboto(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                height: 1.45,
+                                color: isDark
+                                    ? AppColors.textLight
+                                    : AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 // tombol aksi
                 MessageActionChips(
-                  messageText: message.text,
+                  messageText: followUpText.isNotEmpty
+                      ? '${message.text}\n\n$followUpText'
+                      : message.text,
                   messageId: message.id,
                   onRegenerate: isLastAiMessage ? onRegenerate : null,
                   onDelete: onDelete,

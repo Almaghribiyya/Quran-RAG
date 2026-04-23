@@ -47,6 +47,7 @@ class VerseReference {
 class MessageModel {
   final String id;
   final String text;
+  final String followUp;
   final MessageSender sender;
   final DateTime timestamp;
   final List<VerseReference>? verseReferences;
@@ -54,6 +55,7 @@ class MessageModel {
   MessageModel({
     required this.id,
     required this.text,
+    this.followUp = '',
     required this.sender,
     required this.timestamp,
     this.verseReferences,
@@ -63,6 +65,7 @@ class MessageModel {
     return MessageModel(
       id: json['id'] ?? '',
       text: json['text'] ?? '',
+      followUp: json['followUp'] ?? '',
       sender: json['sender'] == 'ai' ? MessageSender.ai : MessageSender.user,
       timestamp: json['timestamp'] != null
           ? DateTime.fromMillisecondsSinceEpoch(json['timestamp'])
@@ -78,6 +81,7 @@ class MessageModel {
   Map<String, dynamic> toJson() => {
     'id': id,
     'text': text,
+    'followUp': followUp,
     'sender': sender == MessageSender.ai ? 'ai' : 'user',
     'timestamp': timestamp.millisecondsSinceEpoch,
     'verseReferences': verseReferences?.map((v) => v.toJson()).toList(),

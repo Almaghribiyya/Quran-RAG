@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     llm_temperature: float = Field(0.1, alias="LLM_TEMPERATURE")
     llm_max_output_tokens: int = Field(900, alias="LLM_MAX_OUTPUT_TOKENS")
 
-    # Hybrid Retrieval (Sparse + Dense RRF).
+    # Dense retrieval (cosine similarity).
     similarity_threshold: float = Field(
         0.78,
         alias="SIMILARITY_THRESHOLD",

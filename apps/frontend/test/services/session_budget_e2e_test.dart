@@ -3,6 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/services/backend_endpoint_service.dart';
 import 'package:frontend/services/nlp_service.dart';
 
+const _smokeBaseUrl = String.fromEnvironment(
+  'SMOKE_BASE_URL',
+  defaultValue: 'http://127.0.0.1:8011',
+);
+const _smokeIdToken = String.fromEnvironment(
+  'SMOKE_ID_TOKEN',
+  defaultValue: '',
+);
+
 class FixedEndpointService extends BackendEndpointService {
   final String url;
   FixedEndpointService(this.url);
@@ -14,8 +23,8 @@ class FixedEndpointService extends BackendEndpointService {
 void main() {
   test('real request >9000 chars returns session budget message', () async {
     final service = NlpService(
-      authTokenProvider: () async => null,
-      endpointService: FixedEndpointService('http://127.0.0.1:8011'),
+      authTokenProvider: () async => _smokeIdToken.isEmpty ? null : _smokeIdToken,
+      endpointService: FixedEndpointService(_smokeBaseUrl),
     );
 
     final longText = 'x' * 950;
@@ -43,4 +52,3 @@ void main() {
     );
   });
 }
-

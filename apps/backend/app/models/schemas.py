@@ -6,6 +6,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 # Request models
 
+
 class RiwayatItem(BaseModel):
     """Satu item memori percakapan dari klien."""
 
@@ -69,6 +70,16 @@ class QueryRequest(BaseModel):
             "Maksimal 10 pesan terakhir (5 giliran)."
         ),
     )
+    session_total_chars: int = Field(
+        0,
+        validation_alias=AliasChoices("session_total_chars", "sessionTotalChars"),
+        ge=0,
+        le=200000,
+        description=(
+            "Perkiraan total karakter dalam sesi obrolan saat ini dari sisi klien. "
+            "Dipakai untuk sinkronisasi guard limit sesi lintas backend/frontend."
+        ),
+    )
 
     @field_validator("pertanyaan", mode="before")
     @classmethod
@@ -79,19 +90,23 @@ class QueryRequest(BaseModel):
 
 # Response models
 
+
 class ReferensiItem(BaseModel):
     """Satu referensi ayat hasil retrieval vektor."""
 
     skor_kemiripan: float = Field(
         ...,
         description=(
-            "Skor relevansi hybrid (RRF fusion) pada tahap retrieval (0–1, "
+            "Skor kemiripan cosine dari retrieval dense (0-1, "
             "semakin tinggi semakin relevan)."
         ),
     )
-    skor_rrf: float = Field(
-        ...,
-        description="Skor hasil Reciprocal Rank Fusion (RRF) yang dipakai untuk ranking akhir.",
+    skor_rrf: float | None = Field(
+        default=None,
+        description=(
+            "DEPRECATED (compatibility alias). "
+            "Untuk klien lama, nilainya disamakan dengan `skor_kemiripan`."
+        ),
     )
     skor_dense_cosine: float | None = Field(
         default=None,

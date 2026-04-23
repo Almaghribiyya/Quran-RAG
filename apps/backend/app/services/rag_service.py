@@ -119,6 +119,8 @@ class RAGService:
         intent = self._get_intent(query)
         if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
             return "query summary percakapan"
+        if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            return "query identitas sistem"
         if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
             return "query ayat spesifik"
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
@@ -136,6 +138,8 @@ class RAGService:
     @staticmethod
     def _resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
         safe_top_k = max(1, min(requested_top_k, 5))
+        if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            return 1
         if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
             return 1
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
@@ -167,6 +171,8 @@ class RAGService:
         token_count = len(normalized.split())
 
         if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            return 0
+        if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
             return 0
 
         metadata_intents = {
@@ -324,6 +330,21 @@ class RAGService:
         for chunk in re.findall(r"\S+\s*", summary_text):
             yield chunk
 
+    @staticmethod
+    def _build_system_identity_answer() -> str:
+        return (
+            "Qur'an RAG adalah asisten tanya jawab khusus domain Al-Qur'an yang "
+            "menggunakan pendekatan Retrieval-Augmented Generation (RAG).\n\n"
+            "Yang bisa saya bantu:\n"
+            "- Menjelaskan ayat, tema, tafsir ringkas, dan keterkaitan antar ayat berdasarkan data yang tersedia.\n"
+            "- Menjawab pertanyaan metadata Al-Qur'an yang memang ada dalam konteks sistem.\n"
+            "- Melanjutkan diskusi secara kontekstual dalam sesi obrolan yang sama.\n\n"
+            "Cakupan dan batasan:\n"
+            "- Jawaban dibatasi pada data yang tersedia di basis data sistem (vektor + metadata).\n"
+            "- Saya tidak menebak dan tidak menambahkan rujukan baru jika tidak didukung konteks.\n"
+            "- Jika data tidak tersedia atau tidak relevan, saya akan menyampaikan keterbatasan secara jujur."
+        )
+
     def _select_user_references(
         self,
         intent: QueryIntent,
@@ -367,8 +388,16 @@ class RAGService:
             total_chars += len(konten)
         return total_chars
 
-    def ensure_session_budget(self, pertanyaan: str, riwayat_percakapan=None) -> None:
-        total_chars = self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
+    def ensure_session_budget(
+        self,
+        pertanyaan: str,
+        riwayat_percakapan=None,
+        session_total_chars: int | None = None,
+    ) -> None:
+        if session_total_chars is not None and session_total_chars > 0:
+            total_chars = session_total_chars
+        else:
+            total_chars = self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
         if total_chars <= self._session_char_budget:
             return
 
@@ -499,6 +528,8 @@ class RAGService:
     def _get_threshold(self, pertanyaan: str) -> float:
         """Threshold adaptif berdasarkan jenis query."""
         intent = self._get_intent(pertanyaan)
+        if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            return 0.0
         if intent.kind in {QueryIntentKind.ASK_TAFSIR_SURAH, QueryIntentKind.ASK_AYAT_SPESIFIK}:
             return self._specific_reference_threshold
         if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
@@ -525,6 +556,34 @@ class RAGService:
             return ""
         if len(text) <= max_chars:
             return text
+        return text[:max_chars].rstrip() + "..."
+
+    @staticmethod
+    def _clip_text_by_sentence(text: str, max_chars: int) -> str:
+        if not text:
+            return ""
+        text = text.strip()
+        if len(text) <= max_chars:
+            return text
+
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        clipped: list[str] = []
+        current_length = 0
+        for sentence in sentences:
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+            projected = current_length + len(sentence) + (1 if clipped else 0)
+            if projected > max_chars:
+                break
+            clipped.append(sentence)
+            current_length = projected
+
+        if clipped:
+            joined = " ".join(clipped).strip()
+            if joined and len(joined) <= max_chars:
+                return joined
+
         return text[:max_chars].rstrip() + "..."
 
     @staticmethod
@@ -659,14 +718,31 @@ class RAGService:
         if not jawaban:
             return ""
 
-        cleaned = jawaban
-        if answer_mode == "metadata":
+        cleaned = jawaban.replace("\r\n", "\n")
+        cleaned = "\n".join(line.rstrip() for line in cleaned.split("\n"))
+        cleaned = re.sub(r"(?m)^\s*[•●◦▪]\s*", "- ", cleaned)
+        cleaned = re.sub(r"(?m)^\s*\*\s+", "- ", cleaned)
+        cleaned = re.sub(r"(?m)^\s*(\d+)\)\s+", r"\1. ", cleaned)
+        cleaned = re.sub(
+            r"(?im)^\s*pesan\s+moral\s*[:\-]?\s*",
+            "Pesan Moral: ",
+            cleaned,
+        )
+
+        if answer_mode in {"metadata", "identity"}:
             cleaned = re.sub(
                 r"\n?\s*pesan\s+moral\s*:\s*.*?(?=\n\n|\Z)",
                 "",
                 cleaned,
                 flags=re.IGNORECASE | re.DOTALL,
             )
+            cleaned = re.sub(
+                r"\n?\s*apakah\s+anda\s+ingin\s+saya\s+lanjutkan.*?(?=\n\n|\Z)",
+                "",
+                cleaned,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+            cleaned = re.sub(r"\n{2,}", "\n", cleaned)
 
         cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
         return cleaned.strip()
@@ -682,6 +758,7 @@ class RAGService:
             return ""
 
         if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
             QueryIntentKind.ASK_SURAH_METADATA,
             QueryIntentKind.ASK_ENTITY_ALIAS,
             QueryIntentKind.ASK_QURAN_METADATA,
@@ -704,6 +781,8 @@ class RAGService:
         normalized = normalize_query_text(pertanyaan)
         if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
             return "conversation_summary"
+        if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            return "identity"
         if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2:
             return "multi_surah"
         if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
@@ -778,8 +857,7 @@ class RAGService:
                 pertanyaan[:80],
             )
 
-        # Skor RRF Qdrant biasanya dalam rentang 0..1 (fusion).
-        # Kita tetap menggunakan skor tertinggi untuk score gate.
+        # Skor cosine similarity dipakai untuk score gate.
         top_score = max(chunk.score for chunk in raw)
 
         refined_query = await self._refine_retrieval_query_if_needed(
@@ -812,7 +890,7 @@ class RAGService:
         if scoped_chunks:
             chunks = scoped_chunks
         
-        # RRF sudah terurut dari Qdrant
+        # Urutkan kandidat berdasar skor kemiripan tertinggi.
         chunks.sort(key=lambda c: c.score, reverse=True)
         chunks = self._balance_multi_surah_chunks(chunks, intent, top_k)
         return chunks, top_score, intent
@@ -822,6 +900,7 @@ class RAGService:
         return [
             ReferensiItem(
                 skor_kemiripan=round(c.score, 4),
+                # kompatibilitas transisional untuk klien lama.
                 skor_rrf=round(c.score, 4),
                 skor_dense_cosine=(round(c.dense_score, 4) if c.dense_score is not None else None),
                 surah=c.nama_surah, ayat=c.ayat,
@@ -878,14 +957,24 @@ class RAGService:
 
         for item in recent_items:
             peran = "Pengguna" if item.peran == "user" else "Asisten"
-            line = f"{peran}: {self._clip_text(item.konten, self._max_history_item_chars)}"
+            clipped_content = self._clip_text_by_sentence(
+                item.konten,
+                self._max_history_item_chars,
+            )
+            line = f"{peran}: {clipped_content}"
             projected = consumed_chars + len(line) + 1
 
             if projected > self._max_history_total_chars:
                 remaining = self._max_history_total_chars - consumed_chars
                 if remaining <= 12:
                     break
-                clipped_line = self._clip_text(line, remaining)
+                prefix = f"{peran}: "
+                budget_for_content = max(0, remaining - len(prefix))
+                clipped_tail = self._clip_text_by_sentence(
+                    item.konten,
+                    budget_for_content,
+                )
+                clipped_line = (prefix + clipped_tail).strip()
                 parts.append(clipped_line)
                 consumed_chars += len(clipped_line) + 1
                 break
@@ -918,6 +1007,20 @@ class RAGService:
     ) -> QueryResponse:
         """Jalankan pipeline rag dan kembalikan QueryResponse."""
         pre_intent = self._get_intent(pertanyaan)
+
+        if pre_intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            identity_answer = self._postprocess_answer_by_mode(
+                self._build_system_identity_answer(),
+                "identity",
+            )
+            return QueryResponse(
+                status="success",
+                pertanyaan=pertanyaan,
+                jawaban_llm=identity_answer,
+                referensi=[],
+                follow_up="",
+                skor_tertinggi=0.0,
+            )
 
         if pre_intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
             summary = self._build_history_only_summary(riwayat_percakapan)
@@ -1018,6 +1121,32 @@ class RAGService:
     ):
         """Async generator yielding dicts untuk Server-Sent Events."""
         pre_intent = self._get_intent(pertanyaan)
+
+        if pre_intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
+            identity_answer = self._postprocess_answer_by_mode(
+                self._build_system_identity_answer(),
+                "identity",
+            )
+            yield {
+                "type": "referensi",
+                "referensi": [],
+                "skor_tertinggi": 0.0,
+                "pertanyaan": pertanyaan,
+            }
+            for token in self._iter_summary_tokens(identity_answer):
+                yield {"type": "token", "content": token}
+            yield {
+                "type": "complete",
+                "response": QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=identity_answer,
+                    referensi=[],
+                    follow_up="",
+                    skor_tertinggi=0.0,
+                ).model_dump(),
+            }
+            return
 
         if pre_intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
             summary = self._build_history_only_summary(riwayat_percakapan)

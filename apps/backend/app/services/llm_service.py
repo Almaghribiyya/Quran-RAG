@@ -101,6 +101,7 @@ answer_mode: {answer_mode}
 - Jika answer_mode=multi_surah, gunakan pemisahan per surah yang sangat jelas dan ringkas, misalnya satu subbagian per surah dengan judul surah, lalu isi utama/tafsirnya di bawahnya.
 - Jika answer_mode=metadata: jawab langsung fakta yang diminta (mis. nama lain/alias) bila ada di context. Jika tidak ada, katakan bahwa data spesifiknya tidak ditemukan di context tanpa menebak.
 - Jika answer_mode=metadata dan user meminta field seperti juz/halaman/catatan kaki, jawab hanya field yang tersedia di context dan jangan menambahkan referensi ayat yang tidak diminta.
+- Jika answer_mode=identity: jelaskan identitas, fungsi, cakupan, dan batasan sistem secara ringkas (maksimal 4 poin), tanpa memaksa rujukan ayat.
 - Jika answer_mode=tematik: rangkum tema utamanya dalam 3-5 poin bullet singkat yang faktual berdasarkan context.
 - Untuk answer_mode=tematik/tafsir/ayat, sertakan satu kalimat penutup dengan label "Pesan Moral:" yang relevan dengan context.
 - Untuk answer_mode=tematik/tafsir/ayat, akhiri dengan satu pertanyaan lanjutan yang kontekstual terhadap pertanyaan user dan riwayat percakapan.
@@ -183,6 +184,7 @@ Pastikan jawaban Anda 100% setia pada context di atas. Jangan berhalusinasi.
 Jika answer_mode=tafsir, wajib tampilkan bagian tafsir terlebih dahulu.
 Jika answer_mode=metadata, jawab ringkas dan langsung ke inti tanpa membuat klaim di luar context.
 Jika answer_mode=metadata dan data tidak eksplisit di context, nyatakan keterbatasan context secara jujur tanpa menebak.
+Jika answer_mode=identity, jelaskan sistem secara faktual dan ringkas tanpa menambahkan rujukan ayat yang tidak relevan.
 Jika Anda memberi saran ayat lain, gunakan hanya ayat yang benar-benar ada di context atau history.
 Untuk answer_mode=tematik/tafsir/ayat, tutup jawaban dengan "Pesan Moral:" dan satu pertanyaan lanjutan yang kontekstual.
 </final_reminder>

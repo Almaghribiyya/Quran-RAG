@@ -145,6 +145,10 @@ class ChatViewModel extends ChangeNotifier {
       final text = message.text.trim();
       if (text.isEmpty) continue;
       total += text.length;
+      final followUp = message.followUp.trim();
+      if (followUp.isNotEmpty) {
+        total += followUp.length;
+      }
     }
     return total;
   }
@@ -356,7 +360,10 @@ class ChatViewModel extends ChangeNotifier {
             .map(
               (m) => {
                 'peran': m.sender == MessageSender.user ? 'user' : 'ai',
-                'konten': m.text,
+                'konten': [
+                  m.text.trim(),
+                  if (m.followUp.trim().isNotEmpty) m.followUp.trim(),
+                ].where((segment) => segment.isNotEmpty).join('\n\n'),
               },
             )
             .toList();
@@ -368,6 +375,7 @@ class ChatViewModel extends ChangeNotifier {
         text,
         client: _activeClient,
         chatHistory: chatHistory,
+        sessionTotalChars: projectedSessionChars,
       );
 
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
@@ -381,15 +389,13 @@ class ChatViewModel extends ChangeNotifier {
       }
 
       final followUp = (response['follow_up'] ?? '').toString().trim();
-      final answerText = [
-        response['answer']?.toString() ?? '',
-        if (followUp.isNotEmpty) followUp,
-      ].where((item) => item.trim().isNotEmpty).join('\n\n');
+      final answerText = (response['answer'] ?? '').toString().trim();
 
       sessions[sessionIndex].messages.add(
         MessageModel(
           id: DateTime.now().toString(),
           text: answerText,
+          followUp: followUp,
           sender: MessageSender.ai,
           timestamp: DateTime.now(),
           verseReferences: refs,
