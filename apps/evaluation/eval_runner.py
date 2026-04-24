@@ -24,6 +24,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from eval_core.pipeline import RagasEvaluator
 from eval_core.constants import eval_settings
+from eval_core.metrics import ACTIVE_RAGAS_METRICS
 
 try:
     import firebase_admin
@@ -38,6 +39,13 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 logger = logging.getLogger("EvalRunner")
 
 BACKEND_FALLBACK_MARKER = "mesin penalaran ai kami sedang mengalami gangguan"
+REQUIRED_CORE_RAGAS_INTENTS = {
+    "ask_tema",
+    "ask_ayat_spesifik",
+    "ask_tafsir_surah",
+    "ask_kisah",
+    "ask_quran_metadata",
+}
 
 
 def _clip_text(text: str, max_chars: int) -> str:
@@ -116,6 +124,27 @@ def _resolve_bearer_token() -> str | None:
     except Exception as error:
         logger.warning("Tidak bisa auto-generate token Firebase: %s", error)
         return None
+
+
+def _validate_core_ragas_coverage(cases: List[Dict[str, Any]]) -> None:
+    covered_intents = {
+        str(case.get("intent_target", "")).strip()
+        for case in cases
+        if str(case.get("intent_target", "")).strip()
+    }
+    missing_intents = sorted(REQUIRED_CORE_RAGAS_INTENTS - covered_intents)
+    if missing_intents:
+        raise RuntimeError(
+            "Dataset RAGAS belum mencakup semua skenario inti. "
+            f"Intent yang belum ada: {', '.join(missing_intents)}"
+        )
+
+    followup_cases = [case for case in cases if bool(case.get("requires_history"))]
+    if len(followup_cases) < 2:
+        raise RuntimeError(
+            "Dataset RAGAS wajib memiliki minimal 2 skenario follow-up ambigu "
+            "dengan requires_history=true."
+        )
 
 
 def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
@@ -258,6 +287,7 @@ async def main():
     ]
     if eval_settings.max_positive_cases > 0:
         positive_cases = positive_cases[: eval_settings.max_positive_cases]
+    _validate_core_ragas_coverage(positive_cases)
     logger.info(f"Loaded {len(positive_cases)} positive test cases.")
 
     # 2. Get API Results
@@ -290,12 +320,8 @@ async def main():
     print("\n" + "="*50)
     print("RESUME EVALUASI RAGAS")
     print("="*50)
-    # Ragas DataFrame biasanya punya kolom metrik di akhir
-    metric_cols = [
-        col
-        for col in report_df.columns
-        if col not in ["question", "contexts", "answer", "ground_truth", "user_input", "retrieved_contexts", "response", "reference"]
-    ]
+    # Cetak hanya metrik aktif agar tidak ikut kolom lain yang bukan metrik.
+    metric_cols = [col for col in ACTIVE_RAGAS_METRICS if col in report_df.columns]
     for col in metric_cols:
         series = pd.to_numeric(report_df[col], errors="coerce")
         if series.notna().sum() == 0:

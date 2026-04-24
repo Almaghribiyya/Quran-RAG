@@ -38,12 +38,11 @@ Sesuai implementasi aktif di `eval_core/metrics.py`, metrik yang dipakai adalah:
 |---|---|---|
 | `faithfulness` | RAGAS | Mengukur kesetiaan jawaban terhadap konteks retrieval |
 | `answer_relevancy` | RAGAS | Mengukur relevansi jawaban terhadap pertanyaan |
-| `answer_similarity` | RAGAS | Mengukur kemiripan semantik jawaban sistem vs referensi |
 | `context_precision` | RAGAS | Mengukur ketepatan konteks yang diambil retrieval |
-| `context_recall` | RAGAS | Mengukur cakupan konteks retrieval terhadap kebutuhan jawaban |
 
 Catatan:
 - Metrik non-RAGAS (mis. DeepEval, BERTScore, BLEU, ROUGE, METEOR) tidak menjadi bagian evaluasi aktif.
+- Pemilihan 3 metrik ini diutamakan untuk domain high-stakes: setia pada bukti, relevan ke pertanyaan, dan presisi retrieval.
 
 ## Prasyarat
 
@@ -85,6 +84,15 @@ Catatan:
 - Runner RAGAS hanya memproses kasus dengan:
 1. `should_answer=true`
 2. `eval_mode=ragas`
+3. `intent_target` terisi (untuk validasi cakupan skenario inti)
+4. Minimal 2 kasus `requires_history=true` (follow-up ambigu)
+
+Cakupan inti yang wajib ada pada kasus `eval_mode=ragas`:
+- `ask_tema`
+- `ask_ayat_spesifik`
+- `ask_tafsir_surah`
+- `ask_kisah`
+- `ask_quran_metadata`
 
 Format kasus:
 
@@ -94,6 +102,8 @@ Format kasus:
   "kategori": "akidah",
   "topik": "Surga dan Neraka",
   "eval_mode": "ragas",
+  "intent_target": "ask_tema",
+  "requires_history": false,
   "pertanyaan": "Bagaimana Al-Qur'an menggambarkan surga?",
   "top_k": 3,
   "riwayat_percakapan": [],

@@ -18,7 +18,7 @@ class EvalSettings(BaseSettings):
     eval_groq_api_key: str = ""
     eval_gemini_api_key: str = ""
     
-    # Embedding untuk metrik berbasis vektor (mis. answer_similarity)
+    # Embedding untuk metrik berbasis vektor (mis. answer_relevancy).
     eval_embedding_model: str = "intfloat/multilingual-e5-base"
     
     # Dataset

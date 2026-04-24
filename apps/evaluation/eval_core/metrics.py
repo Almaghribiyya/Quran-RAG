@@ -2,7 +2,7 @@
 #
 # WHY:
 # - Kita mendefinisikan metrik utama yang diperlukan untuk menjawab 
-#   kebutuhan teologis: Faithfulness, Relevancy, dan Similarity.
+#   kebutuhan high-stakes: Faithfulness, Relevancy, dan Precision konteks.
 # - Ragas membutuhkan LLM (Evaluator) dan Embeddings untuk menghitung ini.
 
 import logging
@@ -10,9 +10,7 @@ import os
 from ragas.metrics import (
     faithfulness,
     answer_relevancy,
-    answer_similarity,
     context_precision,
-    context_recall,
 )
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
@@ -27,6 +25,13 @@ from app.config import get_settings
 from eval_core.constants import eval_settings
 
 logger = logging.getLogger(__name__)
+
+# Source of truth metrik RAGAS aktif untuk sistem high-stakes QA.
+ACTIVE_RAGAS_METRICS = (
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+)
 
 def get_evaluator_llm():
     """Bangun wrapper LLM evaluator berdasarkan provider yang dipilih."""
@@ -98,21 +103,14 @@ def init_metrics():
     # sehingga strictness dipaksa 1 untuk menghindari error "n must be at most 1".
     answer_relevancy.strictness = 1
     
-    # Metrik Similarity: Kemiripan semantik jawaban AI vs Referensi Pakar
-    answer_similarity.llm = llm
-    answer_similarity.embeddings = embeddings
-    
-    # Metrik Context: Kualitas retrieval ayat
+    # Metrik Context Precision: ketepatan konteks retrieval yang dipakai menjawab
     context_precision.llm = llm
     context_precision.strictness = 1
-    context_recall.llm = llm
     
     return [
         faithfulness,
         answer_relevancy,
-        answer_similarity,
         context_precision,
-        context_recall
     ]
 
 # TODO: Tambahkan custom Faithfulness check khusus untuk Quran 
