@@ -41,7 +41,7 @@ Sesuai implementasi aktif di `eval_core/metrics.py`, metrik yang dipakai adalah:
 | `context_precision` | RAGAS | Mengukur ketepatan konteks yang diambil retrieval |
 
 Catatan:
-- Metrik non-RAGAS (mis. DeepEval, BERTScore, BLEU, ROUGE, METEOR) tidak menjadi bagian evaluasi aktif.
+- Metrik di luar RAGAS tidak menjadi bagian evaluasi aktif pada workspace ini.
 - Pemilihan 3 metrik ini diutamakan untuk domain high-stakes: setia pada bukti, relevan ke pertanyaan, dan presisi retrieval.
 
 ## Prasyarat

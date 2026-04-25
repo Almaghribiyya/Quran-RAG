@@ -29,9 +29,17 @@ __pycache__/
 
 # Hasil evaluasi (generated output)
 apps/evaluation/results/
-apps/evaluation/.deepeval/
 apps/evaluation/eval_smoke.json
-.deepeval/
+apps/evaluation/.hf_cache/
+**/.hf_cache/
+*.safetensors
+*.bin
+
+# Smoke test runtime artifacts (generated)
+tools/smoke/.tmp_token.txt
+tools/smoke/*.log
+tools/smoke/*_report.json
+tools/smoke/*_report.md
 
 # Flutter local/generated artifacts
 apps/frontend/.dart_tool/

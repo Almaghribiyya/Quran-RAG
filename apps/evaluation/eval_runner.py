@@ -7,13 +7,13 @@ import logging
 import json
 import time
 import os
+import random
 import sys
 from pathlib import Path
 from typing import List, Dict, Any
 import urllib.error
 import urllib.request
 import httpx
-import pandas as pd
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = ROOT_DIR / "apps" / "backend"
@@ -24,7 +24,6 @@ if str(ROOT_DIR) not in sys.path:
 
 from eval_core.pipeline import RagasEvaluator
 from eval_core.constants import eval_settings
-from eval_core.metrics import ACTIVE_RAGAS_METRICS
 
 try:
     import firebase_admin
@@ -187,6 +186,18 @@ def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
         "skor_tertinggi": top_score,
     }
 
+
+def _is_retryable_status(status_code: int) -> bool:
+    return status_code in {408, 409, 425, 429, 500, 502, 503, 504}
+
+
+def _compute_backoff_delay(attempt_index: int) -> float:
+    base = max(0.1, float(eval_settings.eval_fetch_retry_base_delay_seconds))
+    max_delay = max(base, float(eval_settings.eval_fetch_retry_max_delay_seconds))
+    jitter = max(0.0, float(eval_settings.eval_fetch_retry_jitter_seconds))
+    delay = min(max_delay, base * (2 ** max(0, attempt_index)))
+    return delay + (random.uniform(0.0, jitter) if jitter > 0 else 0.0)
+
 async def fetch_api_result(
     client: httpx.AsyncClient,
     case: Dict[str, Any],
@@ -203,70 +214,95 @@ async def fetch_api_result(
         payload["session_total_chars"] = int(case["session_total_chars"])
     
     start_time = time.time()
-    try:
-        headers = {}
-        if bearer_token:
-            headers["Authorization"] = f"Bearer {bearer_token}"
+    headers = {
+        eval_settings.ragas_profile_header: eval_settings.ragas_profile_value,
+    }
+    if bearer_token:
+        headers["Authorization"] = f"Bearer {bearer_token}"
 
-        response = await client.post(
-            f"{eval_settings.target_api_url}/api/ask/stream",
-            json=payload,
-            headers=headers,
-            timeout=60.0
-        )
-        response.raise_for_status()
-        data = parse_sse_payload(response.text)
-        answer_text = (data.get("jawaban_llm", "") or "").strip()
+    attempts = max(1, int(eval_settings.eval_fetch_retry_attempts))
+    last_error = ""
+    for attempt in range(attempts):
+        try:
+            response = await client.post(
+                f"{eval_settings.target_api_url}/api/ask/stream",
+                json=payload,
+                headers=headers,
+                timeout=60.0,
+            )
+            if _is_retryable_status(response.status_code):
+                raise httpx.HTTPStatusError(
+                    message=f"Retryable status {response.status_code}",
+                    request=response.request,
+                    response=response,
+                )
+            response.raise_for_status()
+            data = parse_sse_payload(response.text)
+            answer_text = (data.get("jawaban_llm", "") or "").strip()
 
-        # Jika backend mengembalikan fallback (LLM gagal), jangan dipakai untuk
-        # scoring Ragas agar metrik tidak bias dan token evaluator tidak terbuang.
-        if BACKEND_FALLBACK_MARKER in answer_text.lower():
+            if BACKEND_FALLBACK_MARKER in answer_text.lower():
+                return {
+                    "pertanyaan": case["pertanyaan"],
+                    "jawaban_llm": answer_text,
+                    "contexts": [],
+                    "ground_truth": case.get("jawaban_referensi", ""),
+                    "latency": time.time() - start_time,
+                    "status": "error",
+                    "error_msg": "backend_llm_fallback",
+                }
+
+            contexts = [
+                (
+                    f"Surah {ref['surah']} Ayat {ref['ayat']}: "
+                    f"{_clip_text(ref.get('terjemahan', ''), int(eval_settings.eval_context_terjemahan_chars))} "
+                    f"(Tafsir Wajiz: {_clip_text(ref.get('tafsir_wajiz', ''), int(eval_settings.eval_context_tafsir_wajiz_chars))}; "
+                    f"Tafsir Tahlili: {_clip_text(ref.get('tafsir_tahlili', ''), int(eval_settings.eval_context_tafsir_tahlili_chars))})"
+                )
+                for ref in data.get("referensi", [])
+            ]
+
             return {
+                "id": case.get("id"),
+                "kategori": case.get("kategori", ""),
+                "topik": case.get("topik", ""),
                 "pertanyaan": case["pertanyaan"],
                 "jawaban_llm": answer_text,
-                "contexts": [],
+                "contexts": contexts,
                 "ground_truth": case.get("jawaban_referensi", ""),
                 "latency": time.time() - start_time,
-                "status": "error",
-                "error_msg": "backend_llm_fallback",
+                "status": "success",
             }
-        
-        # Ekstrak konteks dari referensi untuk Ragas
-        # Ragas butuh List[str] untuk contexts
-        contexts = [
-            (
-                f"Surah {ref['surah']} Ayat {ref['ayat']}: "
-                f"{_clip_text(ref.get('terjemahan', ''), 220)} "
-                f"(Tafsir: {_clip_text(ref.get('tafsir_wajiz', ''), 180)})"
-            )
-            for ref in data.get("referensi", [])
-        ]
-        
-        return {
-            "id": case.get("id"),
-            "kategori": case.get("kategori", ""),
-            "topik": case.get("topik", ""),
-            "pertanyaan": case["pertanyaan"],
-            "jawaban_llm": answer_text,
-            "contexts": contexts,
-            "ground_truth": case.get("jawaban_referensi", ""),
-            "latency": time.time() - start_time,
-            "status": "success"
-        }
-    except Exception as e:
-        logger.error("Error fetching case %s: %s", case.get("id", "N/A"), e)
-        return {
-            "id": case.get("id"),
-            "kategori": case.get("kategori", ""),
-            "topik": case.get("topik", ""),
-            "pertanyaan": case["pertanyaan"],
-            "jawaban_llm": "ERROR",
-            "contexts": [],
-            "ground_truth": case.get("jawaban_referensi", ""),
-            "latency": time.time() - start_time,
-            "status": "error",
-            "error_msg": str(e)
-        }
+        except Exception as error:
+            last_error = str(error)
+            retryable = isinstance(error, (
+                httpx.TimeoutException,
+                httpx.TransportError,
+                httpx.HTTPStatusError,
+            ))
+            if isinstance(error, httpx.HTTPStatusError):
+                retryable = _is_retryable_status(error.response.status_code)
+            is_last = attempt >= attempts - 1
+            if not retryable or is_last:
+                logger.error(
+                    "Error fetching case %s: %s",
+                    case.get("id", "N/A"),
+                    error,
+                )
+                break
+            await asyncio.sleep(_compute_backoff_delay(attempt))
+
+    return {
+        "id": case.get("id"),
+        "kategori": case.get("kategori", ""),
+        "topik": case.get("topik", ""),
+        "pertanyaan": case["pertanyaan"],
+        "jawaban_llm": "ERROR",
+        "contexts": [],
+        "ground_truth": case.get("jawaban_referensi", ""),
+        "latency": time.time() - start_time,
+        "status": "error",
+        "error_msg": last_error or "fetch_failed",
+    }
 
 async def main():
     bearer_token = _resolve_bearer_token()
@@ -290,16 +326,40 @@ async def main():
     _validate_core_ragas_coverage(positive_cases)
     logger.info(f"Loaded {len(positive_cases)} positive test cases.")
 
-    # 2. Get API Results
-    results = []
-    async with httpx.AsyncClient() as client:
-        # Menjalankan secara sekuensial untuk menghindari rate limit API/LLM berlebihan
-        for case in positive_cases:
-            logger.info(f"Processing Case ID {case.get('id', 'N/A')}: {case['topik']}")
-            res = await fetch_api_result(client, case, bearer_token)
-            results.append(res)
-            # Jeda kecil
-            await asyncio.sleep(1)
+    # 2. Get API Results (queue + concurrency limit untuk profil evaluasi).
+    queue_max = max(1, int(eval_settings.eval_api_queue_max_size))
+    concurrency = max(1, int(eval_settings.eval_api_concurrency))
+    case_queue: asyncio.Queue[Dict[str, Any] | None] = asyncio.Queue(maxsize=queue_max)
+    results: list[Dict[str, Any]] = []
+
+    for case in positive_cases:
+        await case_queue.put(case)
+    for _ in range(concurrency):
+        await case_queue.put(None)
+
+    async with httpx.AsyncClient(trust_env=False) as client:
+        async def _worker(worker_idx: int):
+            while True:
+                item = await case_queue.get()
+                try:
+                    if item is None:
+                        return
+                    logger.info(
+                        "Worker-%d processing Case ID %s: %s",
+                        worker_idx,
+                        item.get("id", "N/A"),
+                        item.get("topik", ""),
+                    )
+                    res = await fetch_api_result(client, item, bearer_token)
+                    results.append(res)
+                    await asyncio.sleep(0.3)
+                finally:
+                    case_queue.task_done()
+
+        workers = [asyncio.create_task(_worker(idx + 1)) for idx in range(concurrency)]
+        await case_queue.join()
+        for worker in workers:
+            await worker
 
     # 3. Run Ragas Evaluation
     evaluator = RagasEvaluator()
@@ -313,23 +373,37 @@ async def main():
     logger.info(f"Running Ragas on {len(success_results)} records...")
     report_df = evaluator.run_evaluation(success_results)
     
-    # 4. Save & Show Results
+    # 4. Save hasil dulu (meski guardrail gagal) agar artefak evaluasi tetap tersedia.
     report_path = evaluator.save_report(report_df, f"ragas_full_{int(time.time())}.csv")
+    evaluator.validate_metric_guardrail(report_df)
     
     # Print summary sederhana
     print("\n" + "="*50)
     print("RESUME EVALUASI RAGAS")
     print("="*50)
-    # Cetak hanya metrik aktif agar tidak ikut kolom lain yang bukan metrik.
-    metric_cols = [col for col in ACTIVE_RAGAS_METRICS if col in report_df.columns]
-    for col in metric_cols:
-        series = pd.to_numeric(report_df[col], errors="coerce")
-        if series.notna().sum() == 0:
-            print(f"{col:25}: N/A")
+    summary = evaluator.build_core_metric_summary(report_df)
+    for metric_name, stats in summary.items():
+        avg = stats.get("avg")
+        coverage = int(stats.get("coverage", 0) or 0)
+        total = int(stats.get("total", len(report_df)) or len(report_df))
+        if avg is None:
+            print(f"{metric_name:25}: N/A")
             continue
-        avg_score = float(series.mean())
-        coverage = int(series.notna().sum())
-        print(f"{col:25}: {avg_score:.4f} (coverage {coverage}/{len(report_df)})")
+        print(f"{metric_name:25}: {float(avg):.4f} (coverage {coverage}/{total})")
+
+    print("-"*50)
+    print("OPTIMIZATION BUCKETS (RAGAS-ONLY)")
+    buckets = evaluator.build_ragas_optimization_buckets(report_df)
+    for metric_name, data in buckets.items():
+        threshold = float(data.get("threshold", 0.0) or 0.0)
+        failed_count = int(data.get("failed_count", 0) or 0)
+        failed_rows = data.get("failed_rows", [])
+        recommendation = str(data.get("recommendation", "")).strip()
+        print(
+            f"{metric_name:25}: failed={failed_count} "
+            f"(threshold {threshold:.2f}, rows={failed_rows})"
+        )
+        print(f"  -> {recommendation}")
     print("="*50)
     print(f"Detail report saved to: {report_path}")
 

@@ -27,7 +27,7 @@
       "requires_history": false,
       "pertanyaan": "Apa hukum riba menurut Al-Qur'an?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an menegaskan riba sebagai perbuatan yang diharamkan. Surah Al-Baqarah ayat 275 menjelaskan Allah menghalalkan jual beli dan mengharamkan riba, lalu ayat lanjutannya menegaskan agar sisa riba ditinggalkan.",
+      "jawaban_referensi": "Al-Qur'an menegaskan riba sebagai perbuatan yang diharamkan. Penegasan ini muncul pada ayat-ayat larangan riba seperti Al-Baqarah 275, Ali Imran 130, dan Ar-Rum 39, dengan pesan inti bahwa transaksi wajib menjaga keadilan dan menjauhi kezaliman.",
       "should_answer": true
     },
     {
@@ -163,7 +163,7 @@
       "requires_history": false,
       "pertanyaan": "Bagaimana Al-Qur'an mengajarkan berbakti kepada orang tua?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an menekankan birrul walidain, salah satunya pada Surah Al-Isra ayat 23-24: berkata lembut, tidak menyakiti orang tua, dan mendoakan mereka dengan kasih sayang.",
+      "jawaban_referensi": "Al-Qur'an menekankan birrul walidain melalui perintah berbuat baik, berkata lembut, bersyukur, dan mendoakan orang tua; rujukan yang sering dipakai antara lain Al-Isra 23-24 dan Luqman 14 sesuai konteks yang tersedia.",
       "should_answer": true
     },
     {

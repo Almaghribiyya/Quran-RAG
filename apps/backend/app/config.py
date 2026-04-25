@@ -54,9 +54,98 @@ class Settings(BaseSettings):
             "awal direkomendasikan pada rentang 0.75 - 0.82."
         ),
     )
+    rag_enable_mid_confidence_response: bool = Field(
+        True,
+        alias="RAG_ENABLE_MID_CONFIDENCE_RESPONSE",
+        description=(
+            "Aktifkan mode respons transisi (mid-confidence) untuk query borderline "
+            "agar UX tetap nyaman tanpa mengorbankan groundedness."
+        ),
+    )
+    rag_mid_confidence_margin: float = Field(
+        0.06,
+        alias="RAG_MID_CONFIDENCE_MARGIN",
+        description=(
+            "Jarak skor dari threshold utama yang masih dianggap borderline "
+            "dan layak diberi jawaban transisi berbasis konteks terdekat."
+        ),
+    )
+    rag_mid_confidence_min_score: float = Field(
+        0.64,
+        alias="RAG_MID_CONFIDENCE_MIN_SCORE",
+        description=(
+            "Batas bawah absolut untuk mode mid-confidence agar query dengan skor "
+            "sangat rendah tetap masuk rejection ketat."
+        ),
+    )
 
     # Rate limiting per-IP untuk proteksi abuse dasar.
     rate_limit: str = Field("10/minute", alias="RATE_LIMIT")
+    rate_limit_profile_header: str = Field(
+        "X-Client-Profile",
+        alias="RATE_LIMIT_PROFILE_HEADER",
+        description=(
+            "Nama header untuk membedakan profil traffic (mis. chat vs eval)."
+        ),
+    )
+    rate_limit_chat_per_user: str = Field(
+        "18/minute",
+        alias="RATE_LIMIT_CHAT_PER_USER",
+        description=(
+            "Batas request per pengguna untuk endpoint chat live."
+        ),
+    )
+    rate_limit_eval_per_user: str = Field(
+        "6/minute",
+        alias="RATE_LIMIT_EVAL_PER_USER",
+        description=(
+            "Batas request per pengguna untuk endpoint evaluasi."
+        ),
+    )
+    rate_limit_ip_fallback: str = Field(
+        "24/minute",
+        alias="RATE_LIMIT_IP_FALLBACK",
+        description=(
+            "Batas fallback berbasis IP ketika identitas pengguna tidak tersedia."
+        ),
+    )
+
+    # Provider-side throttle (token-bucket + burst + concurrency).
+    llm_provider_chat_rpm: int = Field(
+        120,
+        alias="LLM_PROVIDER_CHAT_RPM",
+        description="Batas request per menit ke provider LLM untuk profil chat.",
+    )
+    llm_provider_chat_burst: int = Field(
+        3,
+        alias="LLM_PROVIDER_CHAT_BURST",
+        description="Burst kecil untuk menjaga UX chat tetap responsif.",
+    )
+    llm_provider_chat_max_concurrency: int = Field(
+        4,
+        alias="LLM_PROVIDER_CHAT_MAX_CONCURRENCY",
+        description="Batas concurrency outbound ke provider LLM pada profil chat.",
+    )
+    llm_retry_max_attempts: int = Field(
+        3,
+        alias="LLM_RETRY_MAX_ATTEMPTS",
+        description="Jumlah maksimum retry untuk error transient provider LLM.",
+    )
+    llm_retry_base_delay_ms: int = Field(
+        600,
+        alias="LLM_RETRY_BASE_DELAY_MS",
+        description="Base delay retry (ms) dengan pola exponential backoff.",
+    )
+    llm_retry_max_delay_ms: int = Field(
+        7000,
+        alias="LLM_RETRY_MAX_DELAY_MS",
+        description="Batas maksimum delay retry (ms).",
+    )
+    llm_retry_jitter_ms: int = Field(
+        300,
+        alias="LLM_RETRY_JITTER_MS",
+        description="Jitter acak (ms) agar retry tidak serentak (thundering herd).",
+    )
 
     # Auth config.
     firebase_credentials_path: str = Field("", alias="FIREBASE_CREDENTIALS_PATH")
@@ -107,6 +196,98 @@ class Settings(BaseSettings):
     )
     rag_followup_rewrite_max_chars: int = Field(
         2600, alias="RAG_FOLLOWUP_REWRITE_MAX_CHARS"
+    )
+    rag_enable_ambiguous_query_rewrite: bool = Field(
+        True,
+        alias="RAG_ENABLE_AMBIGUOUS_QUERY_REWRITE",
+        description=(
+            "Aktifkan rewrite adaptif untuk query ambigu agar retrieval dense "
+            "lebih relevan tanpa mengubah jalur untuk query yang sudah jelas."
+        ),
+    )
+    rag_enable_retrieval_escalation: bool = Field(
+        True,
+        alias="RAG_ENABLE_RETRIEVAL_ESCALATION",
+        description=(
+            "Aktifkan eskalasi retrieval selektif untuk skor borderline "
+            "(mis. hnsw_ef lebih tinggi atau exact terbatas)."
+        ),
+    )
+    rag_retrieval_borderline_margin: float = Field(
+        0.04,
+        alias="RAG_RETRIEVAL_BORDERLINE_MARGIN",
+        description=(
+            "Margin skor di sekitar threshold yang dianggap borderline "
+            "dan layak dievaluasi ulang dengan retrieval escalation."
+        ),
+    )
+    rag_retrieval_escalation_hnsw_ef: int = Field(
+        256,
+        alias="RAG_RETRIEVAL_ESCALATION_HNSW_EF",
+        description="Nilai hnsw_ef saat eskalasi retrieval dense.",
+    )
+    rag_retrieval_escalation_exact: bool = Field(
+        False,
+        alias="RAG_RETRIEVAL_ESCALATION_EXACT",
+        description=(
+            "Aktifkan exact search terbatas saat eskalasi retrieval "
+            "untuk kasus borderline."
+        ),
+    )
+    rag_retrieval_quality_min_hits: int = Field(
+        2,
+        alias="RAG_RETRIEVAL_QUALITY_MIN_HITS",
+        description=(
+            "Jumlah minimum evidence chunk kuat yang diharapkan dari retrieval."
+        ),
+    )
+    rag_retrieval_quality_floor_score: float = Field(
+        0.62,
+        alias="RAG_RETRIEVAL_QUALITY_FLOOR_SCORE",
+        description=(
+            "Batas skor minimum untuk menganggap chunk sebagai evidence "
+            "yang layak dipakai menjawab."
+        ),
+    )
+    rag_enable_context_extractive_compression: bool = Field(
+        True,
+        alias="RAG_ENABLE_CONTEXT_EXTRACTIVE_COMPRESSION",
+        description=(
+            "Aktifkan kompresi konteks extractive sebelum prompt LLM agar "
+            "konteks padat bukti, bukan narasi panjang."
+        ),
+    )
+    rag_context_evidence_sentences_per_field: int = Field(
+        2,
+        alias="RAG_CONTEXT_EVIDENCE_SENTENCES_PER_FIELD",
+        description=(
+            "Jumlah kalimat evidence yang dipertahankan per field konteks "
+            "saat kompresi extractive."
+        ),
+    )
+    rag_context_reorder_for_lost_middle: bool = Field(
+        True,
+        alias="RAG_CONTEXT_REORDER_FOR_LOST_MIDDLE",
+        description=(
+            "Atur ulang urutan chunk agar evidence terpenting tampil di awal/akhir "
+            "untuk mitigasi lost in the middle."
+        ),
+    )
+    rag_enable_style_rewrite: bool = Field(
+        True,
+        alias="RAG_ENABLE_STYLE_REWRITE",
+        description=(
+            "Aktifkan lapis rewrite gaya bahasa setelah jawaban faktual inti, "
+            "dengan larangan menambah klaim baru."
+        ),
+    )
+    rag_enable_style_rewrite_stream: bool = Field(
+        False,
+        alias="RAG_ENABLE_STYLE_REWRITE_STREAM",
+        description=(
+            "Aktifkan style rewrite untuk respons streaming. Default dimatikan "
+            "agar latensi token stream tetap stabil."
+        ),
     )
 
     model_config = {

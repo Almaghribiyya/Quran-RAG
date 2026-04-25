@@ -39,7 +39,13 @@ async def lifespan(application: FastAPI):
 
     logger.info("Auth enabled: %s", settings.auth_enabled)
     logger.info("Similarity threshold: %.2f", settings.similarity_threshold)
-    logger.info("Rate limit: %s", settings.rate_limit)
+    logger.info(
+        "Rate limit profile header=%s chat=%s eval=%s ip_fallback=%s",
+        settings.rate_limit_profile_header,
+        settings.rate_limit_chat_per_user,
+        settings.rate_limit_eval_per_user,
+        settings.rate_limit_ip_fallback,
+    )
     logger.info("Application ready to serve requests.")
     logger.info("=" * 60)
 

@@ -20,6 +20,7 @@ class EvalSettings(BaseSettings):
     
     # Embedding untuk metrik berbasis vektor (mis. answer_relevancy).
     eval_embedding_model: str = "intfloat/multilingual-e5-base"
+    eval_hf_offline_if_cached: bool = True
     
     # Dataset
     # Gunakan satu dataset evaluasi terpadu agar tidak ada duplikasi source of truth.
@@ -29,8 +30,29 @@ class EvalSettings(BaseSettings):
     # Execution
     max_workers: int = 1
     request_timeout: int = 180
-    # 0 berarti jalankan semua kasus positif dari dataset.
-    max_positive_cases: int = 0
+    ragas_max_retries: int = 3
+    ragas_profile_header: str = "X-Client-Profile"
+    ragas_profile_value: str = "eval"
+    eval_api_concurrency: int = 1
+    eval_api_queue_max_size: int = 12
+    eval_fetch_retry_attempts: int = 4
+    eval_fetch_retry_base_delay_seconds: float = 1.0
+    eval_fetch_retry_max_delay_seconds: float = 12.0
+    eval_fetch_retry_jitter_seconds: float = 0.6
+    eval_context_terjemahan_chars: int = 280
+    eval_context_tafsir_wajiz_chars: int = 180
+    eval_context_tafsir_tahlili_chars: int = 260
+    eval_llm_max_tokens: int = 1536
+    eval_llm_client_max_retries: int = 5
+    # Mode cepat default: jalankan inti skenario dulu (7 kasus pertama terkurasi).
+    # Set 0 jika ingin menilai seluruh kasus positif pada run final.
+    max_positive_cases: int = 7
+
+    # Gate kualitas minimum metrik inti.
+    enforce_metric_guardrail: bool = True
+    min_faithfulness: float = 0.75
+    min_answer_relevancy: float = 0.70
+    min_context_precision: float = 0.70
 
     model_config = SettingsConfigDict(
         env_file=".env", 

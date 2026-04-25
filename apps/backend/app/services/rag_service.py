@@ -46,6 +46,9 @@ class RAGService:
         self._llm = llm_service
         self._threshold = settings.similarity_threshold + 0.005
         self._specific_reference_threshold = max(0.68, self._threshold - 0.10)
+        self._enable_mid_confidence_response = settings.rag_enable_mid_confidence_response
+        self._mid_confidence_margin = settings.rag_mid_confidence_margin
+        self._mid_confidence_min_score = settings.rag_mid_confidence_min_score
         self._history_turn_limit = settings.rag_history_turn_limit
         self._max_history_item_chars = settings.rag_max_history_item_chars
         self._max_history_total_chars = settings.rag_max_history_total_chars
@@ -53,6 +56,21 @@ class RAGService:
         self._followup_history_item_chars = settings.rag_followup_history_item_chars
         self._followup_history_total_chars = settings.rag_followup_history_total_chars
         self._session_char_budget = settings.rag_session_char_budget
+        self._enable_ambiguous_query_rewrite = settings.rag_enable_ambiguous_query_rewrite
+        self._enable_retrieval_escalation = settings.rag_enable_retrieval_escalation
+        self._retrieval_borderline_margin = max(0.0, settings.rag_retrieval_borderline_margin)
+        self._retrieval_escalation_hnsw_ef = max(0, settings.rag_retrieval_escalation_hnsw_ef)
+        self._retrieval_escalation_exact = settings.rag_retrieval_escalation_exact
+        self._retrieval_quality_min_hits = max(1, settings.rag_retrieval_quality_min_hits)
+        self._retrieval_quality_floor_score = max(0.0, settings.rag_retrieval_quality_floor_score)
+        self._enable_context_extractive_compression = settings.rag_enable_context_extractive_compression
+        self._context_evidence_sentences_per_field = max(
+            1,
+            settings.rag_context_evidence_sentences_per_field,
+        )
+        self._context_reorder_for_lost_middle = settings.rag_context_reorder_for_lost_middle
+        self._enable_style_rewrite = settings.rag_enable_style_rewrite
+        self._enable_style_rewrite_stream = settings.rag_enable_style_rewrite_stream
         self._answer_cache: dict[str, str] = {}
         self._context_limits = helpers.ContextLimits(
             max_arabic_chars=settings.rag_max_arabic_chars,
@@ -97,9 +115,181 @@ class RAGService:
             return 0.0
         if intent.kind in {QueryIntentKind.ASK_TAFSIR_SURAH, QueryIntentKind.ASK_AYAT_SPESIFIK}:
             return self._specific_reference_threshold
-        if intent.kind in {QueryIntentKind.ASK_SURAH_METADATA, QueryIntentKind.ASK_ENTITY_ALIAS}:
+        if intent.kind in {
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
             return max(self._threshold + 0.06, 0.76)
         return self._threshold
+
+    def _can_use_mid_confidence_response(self, intent: QueryIntent, skor: float, threshold: float) -> bool:
+        if not self._enable_mid_confidence_response:
+            return False
+        if not helpers.should_offer_mid_confidence_response(intent):
+            return False
+        return helpers.is_mid_confidence_score(
+            score=skor,
+            threshold=threshold,
+            margin=self._mid_confidence_margin,
+            min_score=self._mid_confidence_min_score,
+        )
+
+    @staticmethod
+    def _merge_chunks_by_key(*chunk_lists: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        merged: dict[str, RetrievedChunk] = {}
+        for chunk_list in chunk_lists:
+            for chunk in chunk_list:
+                key = f"{chunk.nama_surah}:{chunk.ayat}"
+                if key not in merged or chunk.score > merged[key].score:
+                    merged[key] = chunk
+        return list(merged.values())
+
+    def _is_ambiguous_query_candidate(self, intent: QueryIntent, riwayat_percakapan) -> bool:
+        if not self._enable_ambiguous_query_rewrite:
+            return False
+        if intent.explicit_surah or intent.explicit_ayat is not None:
+            return False
+        if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
+            QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
+            return False
+        if helpers.should_use_history_for_query(intent.normalized_query):
+            return True
+        # Query non-followup tetap bisa ambigu jika sangat pendek.
+        token_count = len([token for token in intent.normalized_query.split() if token])
+        return token_count <= 4 and bool(riwayat_percakapan)
+
+    async def _collect_candidate_queries(
+        self,
+        pertanyaan: str,
+        intent: QueryIntent,
+        retrieval_query: str,
+        riwayat_percakapan,
+    ) -> list[str]:
+        candidates = [retrieval_query]
+        if not self._is_ambiguous_query_candidate(intent, riwayat_percakapan):
+            return candidates
+
+        context_hint = (
+            f"mode=ambiguity_disambiguation; kind={intent.kind.value}; "
+            f"surah={intent.explicit_surah or '-'}; fields={','.join(intent.requested_metadata_fields) or '-'}"
+        )
+        refined = await self._llm.refine_search_query(pertanyaan, context_hint=context_hint)
+        refined = refined.strip()
+        if refined and refined not in candidates:
+            candidates.append(refined)
+        return candidates
+
+    async def _retrieve_with_query(
+        self,
+        query_text: str,
+        top_k: int,
+        intent: QueryIntent,
+        *,
+        search_hnsw_ef: int | None = None,
+        exact_search: bool = False,
+    ) -> list[RetrievedChunk]:
+        overfetch_k = max(top_k * 3, 15)
+        if len(intent.explicit_surahs) > 1 and intent.explicit_ayat is None:
+            raw: list[RetrievedChunk] = []
+            per_surah_k = max(6, overfetch_k // len(intent.explicit_surahs))
+            for surah_name in intent.explicit_surahs:
+                scoped = await self._embedding.retrieve(
+                    query=f"{query_text} surah {surah_name}".strip(),
+                    top_k=per_surah_k,
+                    surah_name=surah_name,
+                    auto_detect_surah=False,
+                    search_hnsw_ef=search_hnsw_ef,
+                    exact_search=exact_search,
+                    per_query_limit=max(per_surah_k * 3, 12),
+                )
+                raw.extend(scoped)
+            return raw
+
+        return await self._embedding.retrieve(
+            query=query_text,
+            top_k=overfetch_k,
+            surah_name=intent.explicit_surah,
+            ayat_number=intent.explicit_ayat,
+            auto_detect_surah=False,
+            search_hnsw_ef=search_hnsw_ef,
+            exact_search=exact_search,
+            per_query_limit=max(overfetch_k * 2, 18),
+        )
+
+    def _needs_retrieval_escalation(
+        self,
+        intent: QueryIntent,
+        top_score: float,
+        threshold: float,
+    ) -> bool:
+        if not self._enable_retrieval_escalation:
+            return False
+        if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
+            QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_QURAN_METADATA,
+            QueryIntentKind.ASK_AYAT_SPESIFIK,
+        }:
+            return False
+        low = max(0.0, threshold - self._retrieval_borderline_margin)
+        high = threshold + self._retrieval_borderline_margin
+        return low <= top_score <= high
+
+    def _is_poor_retrieval_quality(self, chunks: list[RetrievedChunk], top_score: float, threshold: float) -> bool:
+        if not chunks:
+            return True
+        quality_floor = max(self._retrieval_quality_floor_score, threshold - self._retrieval_borderline_margin)
+        strong_hits = sum(1 for chunk in chunks if chunk.score >= quality_floor)
+        if strong_hits >= self._retrieval_quality_min_hits:
+            return False
+        return top_score < threshold
+
+    async def _apply_style_rewrite_if_enabled(
+        self,
+        pertanyaan: str,
+        answer_mode: str,
+        jawaban: str,
+        referensi: list[ReferensiItem],
+        *,
+        stream_mode: bool = False,
+    ) -> str:
+        if not jawaban.strip():
+            return jawaban
+        if stream_mode and not self._enable_style_rewrite_stream:
+            return jawaban
+        if not stream_mode and not self._enable_style_rewrite:
+            return jawaban
+        if helpers.is_refusal_answer(jawaban):
+            return jawaban
+
+        allowed = ", ".join(f"{ref.surah}:{ref.ayat}" for ref in referensi) if referensi else "-"
+        rewritten = await self._llm.rewrite_answer_style(
+            pertanyaan=pertanyaan,
+            answer_mode=answer_mode,
+            core_answer=jawaban,
+            allowed_references=allowed,
+        )
+        rewritten = helpers.postprocess_answer_by_mode(
+            helpers.sanitize_llm_output(rewritten),
+            answer_mode,
+        )
+        if not rewritten:
+            return jawaban
+
+        mentioned = helpers.extract_reference_keys_from_text(rewritten)
+        allowed_keys = {
+            f"{helpers.normalize_reference_surah_key(ref.surah)}:{ref.ayat}" for ref in referensi
+        }
+        unsupported = {key for key in mentioned if key not in allowed_keys}
+        if unsupported:
+            rewritten = helpers.remove_unsupported_reference_mentions(rewritten, unsupported)
+        return rewritten or jawaban
 
     async def _build_history_aware_retrieval_query(self, intent: QueryIntent, riwayat_percakapan) -> str:
         base_query = intent.retrieval_query.strip()
@@ -147,57 +337,64 @@ class RAGService:
 
     async def _retrieve_chunks(self, pertanyaan: str, top_k: int, riwayat_percakapan=None):
         intent = self._get_intent(pertanyaan)
-        overfetch_k = max(top_k * 3, 15)
         retrieval_query = await self._build_history_aware_retrieval_query(intent, riwayat_percakapan)
-        if len(intent.explicit_surahs) > 1 and intent.explicit_ayat is None:
-            raw = []
-            per_surah_k = max(6, overfetch_k // len(intent.explicit_surahs))
-            for surah_name in intent.explicit_surahs:
-                scoped = await self._embedding.retrieve(
-                    query=f"{retrieval_query} surah {surah_name}".strip(),
-                    top_k=per_surah_k,
-                    surah_name=surah_name,
-                    auto_detect_surah=False,
-                )
-                raw.extend(scoped)
-        else:
-            raw = await self._embedding.retrieve(
-                query=retrieval_query,
-                top_k=overfetch_k,
-                surah_name=intent.explicit_surah,
-                ayat_number=intent.explicit_ayat,
-                auto_detect_surah=False,
-            )
+        threshold = self._get_threshold(pertanyaan)
+        candidate_queries = await self._collect_candidate_queries(
+            pertanyaan,
+            intent,
+            retrieval_query,
+            riwayat_percakapan,
+        )
+        raw: list[RetrievedChunk] = []
+        for query_text in candidate_queries:
+            retrieved = await self._retrieve_with_query(query_text, top_k, intent)
+            raw = self._merge_chunks_by_key(raw, retrieved)
+
         if not raw:
-            refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, 0.0, self._get_threshold(pertanyaan))
+            refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, 0.0, threshold)
             if refined_query and refined_query != retrieval_query:
-                raw = await self._embedding.retrieve(
-                    query=refined_query,
-                    top_k=overfetch_k,
-                    surah_name=intent.explicit_surah,
-                    ayat_number=intent.explicit_ayat,
-                    auto_detect_surah=False,
-                )
+                refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+                raw = self._merge_chunks_by_key(raw, refined_raw)
         if not raw:
             return [], 0.0, intent
 
         top_score = max(chunk.score for chunk in raw)
-        refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, top_score, self._get_threshold(pertanyaan))
+        refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, top_score, threshold)
         if refined_query and refined_query != retrieval_query:
-            refined_raw = await self._embedding.retrieve(
-                query=refined_query,
-                top_k=overfetch_k,
-                surah_name=intent.explicit_surah,
-                ayat_number=intent.explicit_ayat,
-                auto_detect_surah=False,
-            )
-            by_key = {f"{chunk.nama_surah}:{chunk.ayat}": chunk for chunk in raw}
-            for chunk in refined_raw:
-                key = f"{chunk.nama_surah}:{chunk.ayat}"
-                if key not in by_key or chunk.score > by_key[key].score:
-                    by_key[key] = chunk
-            raw = list(by_key.values())
+            refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+            raw = self._merge_chunks_by_key(raw, refined_raw)
             top_score = max(chunk.score for chunk in raw)
+
+        if self._needs_retrieval_escalation(intent, top_score, threshold):
+            escalated = await self._retrieve_with_query(
+                candidate_queries[0],
+                top_k,
+                intent,
+                search_hnsw_ef=self._retrieval_escalation_hnsw_ef or None,
+                exact_search=self._retrieval_escalation_exact,
+            )
+            raw = self._merge_chunks_by_key(raw, escalated)
+            top_score = max(chunk.score for chunk in raw)
+
+        if self._is_poor_retrieval_quality(raw, top_score, threshold):
+            quality_hint = (
+                f"mode=quality_gate_retry; kind={intent.kind.value}; "
+                f"top_score={top_score:.4f}; threshold={threshold:.4f}; "
+                f"surah={intent.explicit_surah or '-'}; "
+                f"fields={','.join(intent.requested_metadata_fields) or '-'}"
+            )
+            retry_query = await self._llm.refine_search_query(pertanyaan, context_hint=quality_hint)
+            retry_query = retry_query.strip()
+            if retry_query and retry_query not in candidate_queries:
+                retry_chunks = await self._retrieve_with_query(
+                    retry_query,
+                    top_k,
+                    intent,
+                    search_hnsw_ef=self._retrieval_escalation_hnsw_ef or None,
+                    exact_search=False,
+                )
+                raw = self._merge_chunks_by_key(raw, retry_chunks)
+                top_score = max(chunk.score for chunk in raw) if raw else 0.0
 
         chunks = helpers.deduplicate_chunks(raw)
         scoped_chunks = helpers.filter_chunks_by_intent(chunks, intent)
@@ -216,7 +413,16 @@ class RAGService:
             answer = helpers.postprocess_answer_by_mode(helpers.build_surah_alias_metadata_answer(intent, pertanyaan), "metadata")
         else:
             return None
-        return QueryResponse(status="success", pertanyaan=pertanyaan, jawaban_llm=answer, referensi=[], follow_up="", skor_tertinggi=0.0)
+        return QueryResponse(
+            status="success",
+            pertanyaan=pertanyaan,
+            jawaban_llm=answer,
+            referensi=[],
+            follow_up="",
+            clarification_options=[],
+            pesan_moral_grounded="",
+            skor_tertinggi=0.0,
+        )
 
     async def _prepare_generation(self, pertanyaan: str, top_k: int, riwayat_percakapan):
         pre_intent = self._get_intent(pertanyaan)
@@ -232,19 +438,53 @@ class RAGService:
                 jawaban_llm=helpers.NO_DATA_MESSAGE,
                 referensi=[],
                 follow_up=helpers.build_follow_up(intent, []),
+                clarification_options=helpers.build_clarification_options(intent, []),
+                pesan_moral_grounded="",
                 skor_tertinggi=0.0,
             )
         referensi_all = helpers.build_referensi(chunks)[:effective_top_k]
         referensi_user = helpers.select_user_references(intent, pertanyaan, referensi_all)
         threshold = self._get_threshold(pertanyaan)
         if skor < threshold:
+            if self._can_use_mid_confidence_response(intent, skor, threshold):
+                mid_refs = referensi_user or referensi_all[:1]
+                logger.info(
+                    "Skor %.4f < threshold %.4f (%s) -> mid-confidence",
+                    skor,
+                    threshold,
+                    self._query_kind_label(pertanyaan),
+                )
+                return QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=helpers.build_mid_confidence_message(
+                        pertanyaan=pertanyaan,
+                        referensi=mid_refs,
+                        score=skor,
+                        threshold=threshold,
+                    ),
+                    referensi=mid_refs,
+                    follow_up=helpers.build_mid_confidence_follow_up(mid_refs),
+                    clarification_options=helpers.build_clarification_options(intent, mid_refs),
+                    pesan_moral_grounded=helpers.build_pesan_moral_grounded(intent, mid_refs),
+                    skor_tertinggi=round(skor, 4),
+                )
             logger.info("Skor %.4f < threshold %.4f (%s) -> rejection", skor, threshold, self._query_kind_label(pertanyaan))
+            low_refs = referensi_user or referensi_all[:1]
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
-                jawaban_llm=helpers.LOW_RELEVANCE_MESSAGE,
+                jawaban_llm=helpers.build_low_confidence_message(
+                    intent=intent,
+                    pertanyaan=pertanyaan,
+                    referensi=low_refs,
+                    score=skor,
+                    threshold=threshold,
+                ),
                 referensi=[],
                 follow_up=helpers.build_follow_up(intent, []),
+                clarification_options=helpers.build_clarification_options(intent, []),
+                pesan_moral_grounded="",
                 skor_tertinggi=round(skor, 4),
             )
         return _PreparedResponse(
@@ -262,17 +502,27 @@ class RAGService:
         if isinstance(prepared, QueryResponse):
             return prepared
 
-        konteks = helpers.build_context(prepared.chunks, self._context_limits)
+        konteks = helpers.build_context(
+            prepared.chunks,
+            self._context_limits,
+            query_text=pertanyaan,
+            enable_extractive_compression=self._enable_context_extractive_compression,
+            evidence_sentences_per_field=self._context_evidence_sentences_per_field,
+            reorder_for_lost_middle=self._context_reorder_for_lost_middle,
+        )
         riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
         cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
         cached_answer = self._answer_cache.get(cache_key)
         if cached_answer:
+            cached_refs = prepared.referensi_user
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
                 jawaban_llm=cached_answer,
-                referensi=prepared.referensi_user,
-                follow_up=helpers.build_follow_up(prepared.intent, prepared.referensi_user),
+                referensi=cached_refs,
+                follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
+                clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
+                pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
                 skor_tertinggi=round(prepared.skor, 4),
             )
 
@@ -283,7 +533,17 @@ class RAGService:
             is_first_turn=not bool(riwayat_percakapan),
             answer_mode=prepared.answer_mode,
         )
-        jawaban = helpers.postprocess_answer_by_mode(helpers.sanitize_llm_output(jawaban), prepared.answer_mode) or helpers.NO_DATA_MESSAGE
+        jawaban = helpers.postprocess_answer_by_mode(
+            helpers.sanitize_llm_output(jawaban),
+            prepared.answer_mode,
+        ) or helpers.NO_DATA_MESSAGE
+        jawaban = await self._apply_style_rewrite_if_enabled(
+            pertanyaan=pertanyaan,
+            answer_mode=prepared.answer_mode,
+            jawaban=jawaban,
+            referensi=prepared.referensi_user,
+            stream_mode=False,
+        )
         referensi = [] if helpers.is_refusal_answer(jawaban) else prepared.referensi_user
         referensi = helpers.select_answer_aligned_references(jawaban, referensi, prepared.intent)
         jawaban = helpers.align_answer_citations(jawaban, referensi, prepared.intent)
@@ -295,6 +555,8 @@ class RAGService:
             jawaban_llm=jawaban,
             referensi=referensi,
             follow_up=helpers.build_follow_up(prepared.intent, referensi),
+            clarification_options=helpers.build_clarification_options(prepared.intent, referensi),
+            pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, referensi),
             skor_tertinggi=round(prepared.skor, 4),
         )
 
@@ -314,7 +576,14 @@ class RAGService:
             "pertanyaan": pertanyaan,
         }
 
-        konteks = helpers.build_context(prepared.chunks, self._context_limits)
+        konteks = helpers.build_context(
+            prepared.chunks,
+            self._context_limits,
+            query_text=pertanyaan,
+            enable_extractive_compression=self._enable_context_extractive_compression,
+            evidence_sentences_per_field=self._context_evidence_sentences_per_field,
+            reorder_for_lost_middle=self._context_reorder_for_lost_middle,
+        )
         riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
         answer_buffer = []
         async for token in self._llm.stream(
@@ -327,7 +596,17 @@ class RAGService:
             answer_buffer.append(token)
             yield {"type": "token", "content": token}
 
-        final_answer = helpers.postprocess_answer_by_mode(helpers.sanitize_llm_output("".join(answer_buffer)), prepared.answer_mode) or helpers.NO_DATA_MESSAGE
+        final_answer = helpers.postprocess_answer_by_mode(
+            helpers.sanitize_llm_output("".join(answer_buffer)),
+            prepared.answer_mode,
+        ) or helpers.NO_DATA_MESSAGE
+        final_answer = await self._apply_style_rewrite_if_enabled(
+            pertanyaan=pertanyaan,
+            answer_mode=prepared.answer_mode,
+            jawaban=final_answer,
+            referensi=prepared.referensi_user,
+            stream_mode=True,
+        )
         referensi = [] if helpers.is_refusal_answer(final_answer) else prepared.referensi_user
         referensi = helpers.select_answer_aligned_references(final_answer, referensi, prepared.intent)
         final_answer = helpers.align_answer_citations(final_answer, referensi, prepared.intent)
@@ -339,6 +618,8 @@ class RAGService:
                 jawaban_llm=final_answer,
                 referensi=referensi,
                 follow_up=helpers.build_follow_up(prepared.intent, referensi),
+                clarification_options=helpers.build_clarification_options(prepared.intent, referensi),
+                pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, referensi),
                 skor_tertinggi=round(prepared.skor, 4),
             ).model_dump(),
         }

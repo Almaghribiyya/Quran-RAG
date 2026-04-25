@@ -134,6 +134,20 @@ class QueryResponse(BaseModel):
         default="",
         description="Pertanyaan lanjutan singkat bila relevan untuk percakapan adaptif.",
     )
+    clarification_options: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Daftar opsi klarifikasi terstruktur untuk membantu pengguna "
+            "memilih arah lanjutan (mis. hukum, hikmah, atau penerapan)."
+        ),
+    )
+    pesan_moral_grounded: str = Field(
+        default="",
+        description=(
+            "Pesan moral opsional yang diturunkan langsung dari referensi aktif, "
+            "bukan dari pengetahuan di luar konteks retrieval."
+        ),
+    )
     skor_tertinggi: float = Field(
         0.0,
         description=(

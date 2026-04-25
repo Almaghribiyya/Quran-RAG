@@ -1,6 +1,7 @@
 # WHY: Router ini menjadi transport layer endpoint Q&A (JSON + SSE),
 # sementara retrieval/generation tetap dipusatkan di `RAGService`.
 
+import base64
 import json
 import logging
 
@@ -9,21 +10,67 @@ from fastapi.responses import StreamingResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
+from app.config import get_settings
 from app.dependencies import get_rag_service
 from app.middleware.firebase_auth import verify_firebase_token
-from app.models.schemas import QueryRequest, ErrorResponse
-from app.services.rag_service import (
-    RAGService,
-    SessionBudgetExceededError,
-)
+from app.models.schemas import ErrorResponse, QueryRequest
+from app.services.rag_service import RAGService, SessionBudgetExceededError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["Q&A Al-Qur'an"])
+settings = get_settings()
 
-# WARNING: Limiter wajib singleton dan dibagi dengan `main.py` agar quota IP
+
+def _decode_token_payload_segment(segment: str) -> dict:
+    if not segment:
+        return {}
+    try:
+        padded = segment + "=" * (-len(segment) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8")
+        payload = json.loads(decoded)
+        return payload if isinstance(payload, dict) else {}
+    except Exception:
+        return {}
+
+
+def _extract_uid_from_auth_header(auth_header: str) -> str:
+    value = (auth_header or "").strip()
+    if not value.lower().startswith("bearer "):
+        return ""
+    token = value[7:].strip()
+    if not token:
+        return ""
+    parts = token.split(".")
+    if len(parts) < 2:
+        return ""
+    payload = _decode_token_payload_segment(parts[1])
+    uid = (
+        str(payload.get("sub") or "").strip()
+        or str(payload.get("user_id") or "").strip()
+        or str(payload.get("uid") or "").strip()
+    )
+    return uid
+
+
+def _user_or_ip_rate_key(request: Request) -> str:
+    uid = _extract_uid_from_auth_header(request.headers.get("Authorization", ""))
+    if uid:
+        return f"user:{uid}"
+    return f"ip:{get_remote_address(request)}"
+
+
+def _resolve_profile_limit(request: Request) -> str:
+    profile_header = settings.rate_limit_profile_header
+    profile = (request.headers.get(profile_header, "") or "").strip().lower()
+    if profile == "eval":
+        return settings.rate_limit_eval_per_user
+    return settings.rate_limit_chat_per_user
+
+
+# WARNING: Limiter wajib singleton dan dibagi dengan `main.py` agar quota
 # tidak terpecah antar instance.
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=_user_or_ip_rate_key)
 
 
 @router.post(
@@ -38,7 +85,8 @@ limiter = Limiter(key_func=get_remote_address)
         429: {"description": "Rate limit exceeded."},
     },
 )
-@limiter.limit("10/minute")
+@limiter.limit(_resolve_profile_limit, key_func=_user_or_ip_rate_key)
+@limiter.limit(settings.rate_limit_ip_fallback, key_func=get_remote_address)
 async def ask_quran_stream(
     request: Request,
     payload: QueryRequest,

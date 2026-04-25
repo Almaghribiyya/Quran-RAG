@@ -1,0 +1,113 @@
+import re
+
+from app.models.schemas import ReferensiItem
+from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_query_text
+from app.services.surah_utils import detect_surah_from_query
+
+
+def normalize_reference_surah_key(surah_name: str) -> str:
+    return normalize_query_text(surah_name).replace("'", "").strip()
+
+
+def extract_reference_keys_from_text(text: str) -> set[str]:
+    if not text:
+        return set()
+    normalized_text = normalize_query_text(text)
+    keys: set[str] = set()
+    patterns = (
+        r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+ayat\s+(\d{1,3})\b",
+        r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+(\d{1,3})\b",
+        r"\bsurah\s+([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+\d{1,3}\s*:\s*(\d{1,3})\b",
+        r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+ayat\s+(\d{1,3})\b",
+        r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,4})\s+\d{1,3}\s*:\s*(\d{1,3})\b",
+        r"\b([a-z][a-z']*(?:[\-\s][a-z][a-z']*){0,3})\s*:\s*(\d{1,3})\b",
+    )
+    for pattern in patterns:
+        for surah_name, ayat in re.findall(pattern, normalized_text):
+            canonical_surah = detect_surah_from_query(surah_name)
+            if canonical_surah:
+                keys.add(f"{normalize_reference_surah_key(canonical_surah)}:{ayat}")
+    return keys
+
+
+def answer_mentions_reference(answer_text: str, ref: ReferensiItem) -> bool:
+    mentioned = extract_reference_keys_from_text(answer_text or "")
+    ref_key = f"{normalize_reference_surah_key(ref.surah)}:{ref.ayat}"
+    return ref_key in mentioned
+
+
+def extract_allowed_history_reference_keys(riwayat_percakapan) -> set[str]:
+    allowed: set[str] = set()
+    for item in riwayat_percakapan or []:
+        konten = (getattr(item, "konten", "") or "").strip()
+        if konten:
+            allowed.update(extract_reference_keys_from_text(konten))
+    return allowed
+
+
+def remove_unsupported_reference_mentions(text: str, unsupported: set[str]) -> str:
+    if not text or not unsupported:
+        return text
+
+    cleaned = text
+    for key in unsupported:
+        surah_key, ayat = key.split(":", 1)
+        surah_pattern = re.escape(surah_key).replace(r"\ ", r"\\s+")
+        patterns = (
+            rf"\b{surah_pattern}\s*:\s*{re.escape(ayat)}\b",
+            rf"\bsurah\s+{surah_pattern}\s+ayat\s+{re.escape(ayat)}\b",
+            rf"\b(?:surah\s+)?{surah_pattern}\s*\(\s*\d{{1,3}}\s*:\s*{re.escape(ayat)}\s*\)\b",
+            rf"\b(?:surah\s+)?{surah_pattern}\s+\d{{1,3}}\s*:\s*{re.escape(ayat)}\b",
+            rf"\b(?:surah\s+)?{surah_pattern}\s+{re.escape(ayat)}\b",
+        )
+        for pattern in patterns:
+            cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE)
+
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def validate_summary_claims_against_history(summary_text: str, riwayat_percakapan) -> str:
+    mentioned = extract_reference_keys_from_text(summary_text)
+    if not mentioned:
+        return summary_text
+    allowed = extract_allowed_history_reference_keys(riwayat_percakapan)
+    unsupported = {key for key in mentioned if key not in allowed}
+    return remove_unsupported_reference_mentions(summary_text, unsupported)
+
+
+def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent: QueryIntent) -> str:
+    if not referensi:
+        return jawaban
+    allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi if answer_mentions_reference(jawaban, ref)]
+    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and allowed:
+        allowed = allowed[:1]
+    elif not allowed:
+        allowed = [f"{referensi[0].surah}:{referensi[0].ayat}"]
+
+    footer = "\n\n**Rujukan ayat:**\n" + "\n".join(f"- {ref}" for ref in allowed)
+    if "rujukan ayat" not in jawaban.lower():
+        return jawaban.rstrip() + footer
+
+    marker = re.search(
+        r"(?:^|\n)\s*(?:\*\*\s*)?rujukan\s+ayat\s*:\s*(?:\*\*)?\s*(?:\n|$)",
+        jawaban,
+        flags=re.IGNORECASE,
+    )
+    if marker:
+        return jawaban[: marker.start()].rstrip() + footer
+    return jawaban.rstrip() + footer
+
+
+def select_answer_aligned_references(
+    jawaban: str,
+    referensi: list[ReferensiItem],
+    intent: QueryIntent,
+) -> list[ReferensiItem]:
+    if not referensi:
+        return []
+    matched = [ref for ref in referensi if answer_mentions_reference(jawaban, ref)]
+    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+        return (matched or referensi)[:1]
+    return matched or referensi[:1]

@@ -49,6 +49,48 @@ Aturan:
 Keluaran:""",
 )
 
+STYLE_REWRITE_PROMPT = PromptTemplate(
+    input_variables=[
+        "pertanyaan",
+        "answer_mode",
+        "core_answer",
+        "allowed_references",
+    ],
+    template="""<system>
+Anda adalah modul style-rewrite untuk jawaban RAG Al-Qur'an.
+
+Tujuan:
+- Perbaiki keterbacaan dan kenyamanan bahasa Indonesia.
+- Pertahankan SEMUA fakta dari jawaban inti.
+- DILARANG menambah klaim baru, termasuk surah/ayat baru.
+
+Aturan keras:
+1. Jangan ubah makna faktual jawaban inti.
+2. Jangan menambah referensi surah/ayat di luar daftar allowed_references.
+3. Jika ada bagian yang tidak yakin aman untuk diubah, pertahankan apa adanya.
+4. Jangan menambahkan bagian template seperti "Pesan Moral" atau footer buatan.
+5. Output hanya jawaban akhir, tanpa penjelasan meta.
+</system>
+
+<question>
+{pertanyaan}
+</question>
+
+<answer_mode>
+{answer_mode}
+</answer_mode>
+
+<allowed_references>
+{allowed_references}
+</allowed_references>
+
+<core_answer>
+{core_answer}
+</core_answer>
+
+Jawaban akhir:""",
+)
+
 
 QURAN_QA_PROMPT = PromptTemplate(
     input_variables=["konteks", "pertanyaan", "is_first_turn", "answer_mode"],
@@ -90,8 +132,7 @@ answer_mode: {answer_mode}
 - Jika answer_mode=identity: jelaskan identitas, fungsi, cakupan, dan batasan sistem secara ringkas (maksimal 4 poin), tanpa memaksa rujukan ayat.
 - Jika answer_mode=tematik: rangkum tema utamanya dalam 3-5 poin bullet singkat yang faktual berdasarkan context.
 - Jika context memuat beberapa ayat relevan untuk jawaban tematik/tafsir, jelaskan dengan merujuk hanya pada ayat-ayat yang benar-benar Anda pakai dalam penjelasan inti.
-- Untuk answer_mode=tematik/tafsir/ayat, sertakan satu kalimat penutup dengan label "Pesan Moral:" yang relevan dengan context.
-- Untuk answer_mode=tematik/tafsir/ayat, akhiri dengan satu pertanyaan lanjutan yang kontekstual terhadap pertanyaan user dan riwayat percakapan.
+- Jangan menambahkan bagian "Pesan Moral" atau pertanyaan lanjutan jika user tidak memintanya secara eksplisit.
 - Hindari subjudul yang berulang, daftar yang panjang, atau nada seperti formulir.
 - Jangan membuat footer rujukan manual; backend mengatur referensi final.
 </output_format>
@@ -112,7 +153,7 @@ Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang 
 <final_reminder>
 URGENT: Anda dilarang menjawab "Menurut Al-Qur'an..." jika ayatnya atau metadatanya tidak ada di <user_context>.
 Gunakan kata-kata yang natural seperti "Berdasarkan rujukan yang tersedia..." hanya bila memang diperlukan.
-Untuk answer_mode=tematik/tafsir/ayat, pastikan ada bagian "Pesan Moral:" dan satu pertanyaan lanjutan kontekstual di akhir.
+Utamakan jawaban inti yang faktual dan ringkas; hindari tambahan narasi yang tidak ditopang data context.
 </final_reminder>
 
 Jawaban:""",
@@ -169,13 +210,13 @@ Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang 
 
 <final_reminder>
 Pastikan jawaban Anda 100% setia pada context di atas. Jangan berhalusinasi.
-Jika answer_mode=tafsir, wajib tampilkan bagian tafsir terlebih dahulu.
+Jika answer_mode=tafsir, tampilkan bagian tafsir terlebih dahulu.
 Jika answer_mode=metadata, jawab ringkas dan langsung ke inti tanpa membuat klaim di luar context.
 Jika answer_mode=metadata dan data tidak eksplisit di context, nyatakan keterbatasan context secara jujur tanpa menebak.
 Jika answer_mode=metadata, jangan menyebutkan nama blok internal prompt atau sumber internal seperti <conversation_history>.
 Jika answer_mode=identity, jelaskan sistem secara faktual dan ringkas tanpa menambahkan rujukan ayat yang tidak relevan.
 Jika Anda memberi saran ayat lain, gunakan hanya ayat yang benar-benar ada di context atau history.
-Untuk answer_mode=tematik/tafsir/ayat, tutup jawaban dengan "Pesan Moral:" dan satu pertanyaan lanjutan yang kontekstual.
+Untuk answer_mode=tematik/tafsir/ayat, utamakan jawaban inti; jangan memaksa "Pesan Moral" atau pertanyaan lanjutan bila user tidak meminta.
 </final_reminder>
 
 Jawaban:""",
@@ -187,4 +228,3 @@ FALLBACK_MESSAGE = (
     "Namun, berikut adalah ayat-ayat yang paling relevan dengan "
     "pertanyaan Anda yang berhasil kami temukan:"
 )
-

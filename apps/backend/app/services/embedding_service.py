@@ -84,6 +84,9 @@ class EmbeddingService:
         surah_name: Optional[str] = None,
         ayat_number: Optional[int] = None,
         auto_detect_surah: bool = True,
+        search_hnsw_ef: Optional[int] = None,
+        exact_search: bool = False,
+        per_query_limit: Optional[int] = None,
     ) -> list[RetrievedChunk]:
         intent = classify_query_intent(query)
         variants = expand_query_variants(query, max_variants=5)
@@ -122,14 +125,23 @@ class EmbeddingService:
         search_filter = models.Filter(must=filter_conditions) if filter_conditions else None
 
         merged: dict[str, RetrievedChunk] = {}
+        limit = per_query_limit if per_query_limit and per_query_limit > 0 else max(top_k * 3, 15)
+        search_params = None
+        if exact_search or (search_hnsw_ef is not None and search_hnsw_ef > 0):
+            search_params = models.SearchParams(
+                hnsw_ef=search_hnsw_ef if search_hnsw_ef and search_hnsw_ef > 0 else None,
+                exact=bool(exact_search),
+            )
+
         for variant in variants:
             response = await self._async_client.query_points(
                 collection_name=self._settings.qdrant_collection,
                 query=self._embeddings.embed_query(f"query: {variant}"),
                 using="",
                 query_filter=search_filter,
-                limit=max(top_k * 3, 15),
+                limit=limit,
                 with_payload=True,
+                search_params=search_params,
             )
             for point in response.points:
                 meta = point.payload.get("metadata", {})
@@ -191,4 +203,3 @@ __all__ = [
     "resolve_surah_number",
     "sanitize_runtime_text",
 ]
-

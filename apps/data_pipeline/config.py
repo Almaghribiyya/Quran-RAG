@@ -34,3 +34,5 @@ class DataPipelineSettings(BaseSettings):
     )
 
 settings = DataPipelineSettings()
+
+

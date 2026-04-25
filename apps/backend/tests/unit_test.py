@@ -1,4 +1,6 @@
 import sys
+import json
+import base64
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -18,6 +20,7 @@ from app.services.query_intent import (
     classify_query_intent,
 )
 from app.services.rag_service import RAGService, SessionBudgetExceededError
+from app.routers import ask as ask_router
 
 
 class _DummyEmbedding:
@@ -34,6 +37,9 @@ class _DummyLLM:
 
     async def generate(self, *args, **kwargs):
         return "dummy"
+
+    async def rewrite_answer_style(self, *args, **kwargs):
+        return kwargs.get("core_answer", "dummy")
 
     async def stream(self, *args, **kwargs):
         if False:
@@ -138,6 +144,7 @@ def test_followup_detection_and_history_usage():
     assert not RAGService._looks_like_followup_query("apa itu riba")
     assert RAGService._should_use_history_for_query("bagaimana penerapannya di kehidupan sekarang")
     assert not RAGService._should_use_history_for_query("hukum riba menurut al quran")
+    assert not RAGService._should_use_history_for_query("hukum rokok")
 
 
 def test_build_recent_history_window_keeps_relevant_turns():
@@ -183,6 +190,38 @@ async def test_history_aware_retrieval_query_uses_followup_history():
 
     assert rewritten == "penerapan larangan riba pada praktik modern"
     rag._llm.rewrite_followup_query.assert_awaited_once()
+    kwargs = rag._llm.rewrite_followup_query.await_args.kwargs
+    assert kwargs["query"] == "bagaimana penerapannya di kehidupan sekarang"
+    assert kwargs["max_history_chars"] == 2800
+    assert "Pengguna:" in kwargs["conversation_history"]
+    assert "Asisten:" in kwargs["conversation_history"]
+
+
+@pytest.mark.asyncio
+async def test_history_aware_retrieval_query_passes_followup_budget_to_rewrite():
+    rag = RAGService.__new__(RAGService)
+    rag._followup_history_turn_limit = 8
+    rag._followup_history_item_chars = 320
+    rag._followup_history_total_chars = 2800
+    rag._llm = type("LLMStub", (), {})()
+    rag._llm.rewrite_followup_query = AsyncMock(return_value="penerapan riba modern")
+
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="bagaimana penerapannya sekarang",
+        retrieval_query="bagaimana penerapannya sekarang",
+    )
+    history = [
+        type("Item", (), {"peran": "user", "konten": "Apa hukum riba menurut Al-Qur'an?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Riba dilarang, rujukan utama Al-Baqarah:275."})(),
+    ]
+
+    await rag._build_history_aware_retrieval_query(intent, history)
+    kwargs = rag._llm.rewrite_followup_query.await_args.kwargs
+
+    assert kwargs["max_history_chars"] == 2800
+    assert "Pengguna:" in kwargs["conversation_history"]
+    assert "Asisten:" in kwargs["conversation_history"]
 
 
 @pytest.mark.asyncio
@@ -346,6 +385,8 @@ def test_build_special_response_identity_returns_query_response():
     assert isinstance(response, QueryResponse)
     assert response.referensi == []
     assert response.skor_tertinggi == 0.0
+    assert response.clarification_options == []
+    assert response.pesan_moral_grounded == ""
     assert "Qur'an RAG" in response.jawaban_llm
 
 
@@ -388,8 +429,135 @@ async def test_prepare_generation_returns_low_relevance_response(monkeypatch):
     prepared = await service._prepare_generation("Apa hukum riba?", 3, [])
 
     assert isinstance(prepared, QueryResponse)
-    assert prepared.jawaban_llm == helpers.LOW_RELEVANCE_MESSAGE
+    assert "belum cukup kuat" in prepared.jawaban_llm
+    assert "skor retrieval" in prepared.jawaban_llm
     assert prepared.referensi == []
+    assert prepared.clarification_options
+    assert prepared.pesan_moral_grounded == ""
+
+
+@pytest.mark.asyncio
+async def test_prepare_generation_returns_mid_confidence_response_for_borderline_score(monkeypatch):
+    service = _build_service()
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="apa hukum riba",
+        retrieval_query="apa hukum riba",
+    )
+    chunks = [_Chunk(score=0.76)]
+
+    async def _fake_retrieve_chunks(*args, **kwargs):
+        return chunks, 0.76, intent
+
+    monkeypatch.setattr(service, "_retrieve_chunks", _fake_retrieve_chunks)
+
+    prepared = await service._prepare_generation("Apa hukum riba?", 3, [])
+
+    assert isinstance(prepared, QueryResponse)
+    assert "tingkat relevansinya belum cukup kuat" in prepared.jawaban_llm
+    assert prepared.referensi
+    assert prepared.follow_up
+    assert prepared.clarification_options
+    assert prepared.pesan_moral_grounded
+
+
+@pytest.mark.asyncio
+async def test_prepare_generation_keeps_rejection_for_non_mid_confidence_intent(monkeypatch):
+    service = _build_service()
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_QURAN_METADATA,
+        normalized_query="sebutkan juz ayat tentang riba",
+        retrieval_query="sebutkan juz ayat tentang riba",
+        requested_metadata_fields=["juz"],
+    )
+    chunks = [_Chunk(score=0.82)]
+
+    async def _fake_retrieve_chunks(*args, **kwargs):
+        return chunks, 0.82, intent
+
+    monkeypatch.setattr(service, "_retrieve_chunks", _fake_retrieve_chunks)
+
+    prepared = await service._prepare_generation(
+        "sebutkan juz ayat tentang riba",
+        3,
+        [],
+    )
+
+    assert isinstance(prepared, QueryResponse)
+    assert "belum cukup kuat" in prepared.jawaban_llm
+    assert prepared.referensi == []
+
+
+def test_needs_retrieval_escalation_for_borderline_score():
+    service = _build_service()
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="hukum riba",
+        retrieval_query="hukum riba",
+    )
+    threshold = service._get_threshold("apa hukum riba")
+
+    assert service._needs_retrieval_escalation(
+        intent=intent,
+        top_score=threshold - 0.01,
+        threshold=threshold,
+    )
+
+
+def test_build_context_reorders_chunks_for_lost_middle():
+    limits = helpers.ContextLimits(
+        max_arabic_chars=100,
+        max_transliteration_chars=100,
+        max_terjemahan_chars=200,
+        max_tafsir_wajiz_chars=200,
+        max_tafsir_tahlili_chars=200,
+        max_tafsir_tahlili_compact_chars=120,
+        max_context_total_chars=5000,
+    )
+    chunks = [
+        type("Chunk", (), {
+            "nama_surah": "Al-Baqarah",
+            "ayat": 275,
+            "teks_arab": "...",
+            "transliterasi": "...",
+            "terjemahan": "Larangan riba disebut tegas.",
+            "tafsir_wajiz": "Riba diharamkan.",
+            "tafsir_tahlili": "Penjelasan tentang larangan riba.",
+        })(),
+        type("Chunk", (), {
+            "nama_surah": "Ar-Rum",
+            "ayat": 39,
+            "teks_arab": "...",
+            "transliterasi": "...",
+            "terjemahan": "Tambahan riba tidak menambah nilai di sisi Allah.",
+            "tafsir_wajiz": "Peringatan terhadap praktik riba.",
+            "tafsir_tahlili": "Penekanan etika muamalah.",
+        })(),
+        type("Chunk", (), {
+            "nama_surah": "Ali Imran",
+            "ayat": 130,
+            "teks_arab": "...",
+            "transliterasi": "...",
+            "terjemahan": "Larangan memakan riba berlipat ganda.",
+            "tafsir_wajiz": "Larangan riba berat.",
+            "tafsir_tahlili": "Ajakan bertakwa dalam transaksi.",
+        })(),
+    ]
+
+    context = helpers.build_context(
+        chunks,
+        limits,
+        query_text="hukum riba",
+        enable_extractive_compression=True,
+        evidence_sentences_per_field=1,
+        reorder_for_lost_middle=True,
+    )
+
+    first = context.find("Surah Al-Baqarah:275")
+    middle = context.find("Surah Ali Imran:130")
+    last = context.find("Surah Ar-Rum:39")
+    assert first != -1 and middle != -1 and last != -1
+    assert first < middle < last
 
 
 @pytest.mark.asyncio
@@ -412,3 +580,24 @@ async def test_stream_answer_special_response_keeps_sse_contract():
     assert [event["type"] for event in events] == ["referensi", "token", "token", "token", "token", "complete"]
     assert events[0]["referensi"] == []
     assert events[-1]["response"]["jawaban_llm"] == "Qur'an RAG adalah asisten."
+
+
+def _build_fake_bearer(sub: str) -> str:
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
+    payload = base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=")
+    return f"Bearer {header}.{payload}.signature"
+
+
+def test_extract_uid_from_auth_header_reads_sub_claim():
+    token = _build_fake_bearer("user-123")
+    uid = ask_router._extract_uid_from_auth_header(token)
+
+    assert uid == "user-123"
+
+
+def test_resolve_profile_limit_distinguishes_eval_and_chat():
+    req_eval = type("Req", (), {"headers": {ask_router.settings.rate_limit_profile_header: "eval"}})()
+    req_chat = type("Req", (), {"headers": {ask_router.settings.rate_limit_profile_header: "chat"}})()
+
+    assert ask_router._resolve_profile_limit(req_eval) == ask_router.settings.rate_limit_eval_per_user
+    assert ask_router._resolve_profile_limit(req_chat) == ask_router.settings.rate_limit_chat_per_user

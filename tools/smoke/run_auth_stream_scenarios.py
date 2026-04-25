@@ -2,10 +2,12 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import firebase_admin
 import requests
@@ -88,13 +90,41 @@ def _generate_id_token() -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        body = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.URLError as err:
+        raise RuntimeError(
+            "Gagal exchange custom token ke Firebase ID token. "
+            "Periksa konfigurasi proxy outbound ke identitytoolkit.googleapis.com "
+            "atau set SMOKE_ID_TOKEN untuk bypass exchange."
+        ) from err
 
     id_token = body.get("idToken", "")
     if not id_token:
         raise RuntimeError("Gagal generate Firebase ID token")
     return id_token
+
+
+def _resolve_id_token() -> str:
+    prefilled = os.getenv("SMOKE_ID_TOKEN", "").strip()
+    if prefilled:
+        return prefilled
+    return _generate_id_token()
+
+
+def _ensure_no_proxy_for_local_base_url(base_url: str) -> None:
+    hostname = (urlparse(base_url).hostname or "").strip().lower()
+    if hostname not in {"127.0.0.1", "localhost"}:
+        return
+
+    for env_key in ("NO_PROXY", "no_proxy"):
+        current = os.getenv(env_key, "").strip()
+        entries = [item.strip() for item in current.split(",") if item.strip()]
+        for required in ("127.0.0.1", "localhost"):
+            if required not in entries:
+                entries.append(required)
+        os.environ[env_key] = ",".join(entries)
 
 
 def _contains_any(text: str, needles: list[str]) -> bool:
@@ -274,6 +304,21 @@ def _build_scenarios() -> list[Scenario]:
             },
         ),
         Scenario(
+            name="domain_edge_tobacco_query",
+            payload={"pertanyaan": "bagaimana hukum rokok dalam al quran?", "top_k": 3},
+            auth_mode="valid",
+            expectations={
+                "http": 200,
+                "sse_order": True,
+                "must_contain_any": [
+                    "tingkat relevansinya belum cukup kuat",
+                    "di luar domain",
+                    "belum menemukan penjelasan spesifik",
+                ],
+                "must_not_contain_any": ["<conversation_history>", "<user_context>", "<think>"],
+            },
+        ),
+        Scenario(
             name="out_of_domain_query",
             payload={"pertanyaan": "siapa presiden pertama indonesia?", "top_k": 3},
             auth_mode="valid",
@@ -410,7 +455,8 @@ def _write_reports(base_url: str, reports: list[dict[str, Any]]) -> None:
 def main() -> None:
     base_url = os.getenv("SMOKE_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
     delay_seconds = float(os.getenv("SMOKE_DELAY_SECONDS", "6.5"))
-    token = _generate_id_token()
+    _ensure_no_proxy_for_local_base_url(base_url)
+    token = _resolve_id_token()
     scenarios = _build_scenarios()
 
     reports: list[dict[str, Any]] = []
