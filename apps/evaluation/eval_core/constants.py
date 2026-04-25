@@ -4,7 +4,6 @@
 # - Memisahkan pengaturan evaluasi dari logika eksekusi agar parameter 
 #   seperti LLM evaluator dan batch size mudah diubah tanpa menyentuh kode.
 
-import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class EvalSettings(BaseSettings):
@@ -12,9 +11,9 @@ class EvalSettings(BaseSettings):
     target_api_url: str = "http://localhost:8000"
     
     # LLM Evaluator (Ragas butuh LLM untuk menghitung metrik tertentu)
-    # Default diarahkan ke Groq + model open-weights agar tidak tergantung limit Gemini.
-    eval_llm_provider: str = "groq"
-    eval_llm_model: str = "qwen/qwen3-32b"
+    # Default final disiapkan untuk Gemini 2.5 Flash.
+    eval_llm_provider: str = "gemini"
+    eval_llm_model: str = "gemini-2.5-flash"
     eval_groq_api_key: str = ""
     eval_gemini_api_key: str = ""
     
@@ -29,24 +28,31 @@ class EvalSettings(BaseSettings):
     
     # Execution
     max_workers: int = 1
-    request_timeout: int = 180
-    ragas_max_retries: int = 3
+    request_timeout: int = 240
+    ragas_max_retries: int = 5
     ragas_profile_header: str = "X-Client-Profile"
     ragas_profile_value: str = "eval"
     eval_api_concurrency: int = 1
     eval_api_queue_max_size: int = 12
-    eval_fetch_retry_attempts: int = 4
-    eval_fetch_retry_base_delay_seconds: float = 1.0
-    eval_fetch_retry_max_delay_seconds: float = 12.0
-    eval_fetch_retry_jitter_seconds: float = 0.6
+    eval_http_timeout_seconds: float = 90.0
+    eval_request_interval_seconds: float = 0.65
+    eval_preflight_attempts: int = 4
+    eval_preflight_base_delay_seconds: float = 1.0
+    eval_preflight_max_delay_seconds: float = 8.0
+    eval_fetch_retry_attempts: int = 5
+    eval_fetch_retry_base_delay_seconds: float = 1.2
+    eval_fetch_retry_max_delay_seconds: float = 20.0
+    eval_fetch_retry_jitter_seconds: float = 0.8
+    eval_fetch_retry_honor_retry_after: bool = True
     eval_context_terjemahan_chars: int = 280
     eval_context_tafsir_wajiz_chars: int = 180
     eval_context_tafsir_tahlili_chars: int = 260
     eval_llm_max_tokens: int = 1536
-    eval_llm_client_max_retries: int = 5
-    # Mode cepat default: jalankan inti skenario dulu (7 kasus pertama terkurasi).
-    # Set 0 jika ingin menilai seluruh kasus positif pada run final.
-    max_positive_cases: int = 7
+    eval_llm_client_max_retries: int = 8
+    # Full-run default: proses seluruh kasus RAGAS eligible.
+    # Set >0 hanya jika ingin membatasi subset untuk trial khusus.
+    max_positive_cases: int = 0
+    eval_expected_ragas_cases: int = 10
 
     # Gate kualitas minimum metrik inti.
     enforce_metric_guardrail: bool = True

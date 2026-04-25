@@ -1,0 +1,288 @@
+import logging
+from dataclasses import dataclass
+
+from app.services import rag_helpers as helpers
+from app.services.embedding_service import EmbeddingService, RetrievedChunk
+from app.services.llm_service import LLMService
+from app.services.query_intent import QueryIntent, QueryIntentKind
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    enable_ambiguous_query_rewrite: bool
+    enable_retrieval_escalation: bool
+    retrieval_borderline_margin: float
+    retrieval_escalation_hnsw_ef: int
+    retrieval_escalation_exact: bool
+    retrieval_quality_min_hits: int
+    retrieval_quality_floor_score: float
+    followup_history_turn_limit: int
+    followup_history_item_chars: int
+    followup_history_total_chars: int
+    followup_rewrite_max_chars: int
+
+
+class RetrievalCoordinator:
+    """Mengelola seluruh alur retrieval agar RAGService tetap ringkas."""
+
+    def __init__(
+        self,
+        *,
+        embedding_service: EmbeddingService,
+        llm_service: LLMService,
+        config: RetrievalConfig,
+    ) -> None:
+        self._embedding = embedding_service
+        self._llm = llm_service
+        self._cfg = config
+
+    @staticmethod
+    def _merge_chunks_by_key(*chunk_lists: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        merged: dict[str, RetrievedChunk] = {}
+        for chunk_list in chunk_lists:
+            for chunk in chunk_list:
+                key = f"{chunk.nama_surah}:{chunk.ayat}"
+                if key not in merged or chunk.score > merged[key].score:
+                    merged[key] = chunk
+        return list(merged.values())
+
+    def _is_ambiguous_query_candidate(self, intent: QueryIntent, riwayat_percakapan) -> bool:
+        if not self._cfg.enable_ambiguous_query_rewrite:
+            return False
+        if intent.explicit_surah or intent.explicit_ayat is not None:
+            return False
+        if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
+            QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
+            return False
+        if helpers.should_use_history_for_query(intent.normalized_query):
+            return True
+        token_count = len([token for token in intent.normalized_query.split() if token])
+        return token_count <= 4 and bool(riwayat_percakapan)
+
+    async def _collect_candidate_queries(
+        self,
+        pertanyaan: str,
+        intent: QueryIntent,
+        retrieval_query: str,
+        riwayat_percakapan,
+    ) -> list[str]:
+        candidates = [retrieval_query]
+        if not self._is_ambiguous_query_candidate(intent, riwayat_percakapan):
+            return candidates
+
+        context_hint = (
+            f"mode=ambiguity_disambiguation; kind={intent.kind.value}; "
+            f"surah={intent.explicit_surah or '-'}; fields={','.join(intent.requested_metadata_fields) or '-'}"
+        )
+        refined = await self._llm.refine_search_query(pertanyaan, context_hint=context_hint)
+        refined = refined.strip()
+        if refined and refined not in candidates:
+            candidates.append(refined)
+        return candidates
+
+    async def _retrieve_with_query(
+        self,
+        query_text: str,
+        top_k: int,
+        intent: QueryIntent,
+        *,
+        search_hnsw_ef: int | None = None,
+        exact_search: bool = False,
+    ) -> list[RetrievedChunk]:
+        overfetch_k = max(top_k * 3, 15)
+        if len(intent.explicit_surahs) > 1 and intent.explicit_ayat is None:
+            raw: list[RetrievedChunk] = []
+            per_surah_k = max(6, overfetch_k // len(intent.explicit_surahs))
+            for surah_name in intent.explicit_surahs:
+                scoped = await self._embedding.retrieve(
+                    query=f"{query_text} surah {surah_name}".strip(),
+                    top_k=per_surah_k,
+                    surah_name=surah_name,
+                    auto_detect_surah=False,
+                    search_hnsw_ef=search_hnsw_ef,
+                    exact_search=exact_search,
+                    per_query_limit=max(per_surah_k * 3, 12),
+                )
+                raw.extend(scoped)
+            return raw
+
+        return await self._embedding.retrieve(
+            query=query_text,
+            top_k=overfetch_k,
+            surah_name=intent.explicit_surah,
+            ayat_number=intent.explicit_ayat,
+            auto_detect_surah=False,
+            search_hnsw_ef=search_hnsw_ef,
+            exact_search=exact_search,
+            per_query_limit=max(overfetch_k * 2, 18),
+        )
+
+    def _needs_retrieval_escalation(
+        self,
+        intent: QueryIntent,
+        top_score: float,
+        threshold: float,
+    ) -> bool:
+        if not self._cfg.enable_retrieval_escalation:
+            return False
+        if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
+            QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_QURAN_METADATA,
+            QueryIntentKind.ASK_AYAT_SPESIFIK,
+        }:
+            return False
+        low = max(0.0, threshold - self._cfg.retrieval_borderline_margin)
+        high = threshold + self._cfg.retrieval_borderline_margin
+        return low <= top_score <= high
+
+    def _is_poor_retrieval_quality(
+        self,
+        chunks: list[RetrievedChunk],
+        top_score: float,
+        threshold: float,
+    ) -> bool:
+        if not chunks:
+            return True
+        quality_floor = max(
+            self._cfg.retrieval_quality_floor_score,
+            threshold - self._cfg.retrieval_borderline_margin,
+        )
+        strong_hits = sum(1 for chunk in chunks if chunk.score >= quality_floor)
+        if strong_hits >= self._cfg.retrieval_quality_min_hits:
+            return False
+        return top_score < threshold
+
+    async def _build_history_aware_retrieval_query(
+        self,
+        intent: QueryIntent,
+        riwayat_percakapan,
+    ) -> str:
+        base_query = intent.retrieval_query.strip()
+        if not riwayat_percakapan or intent.explicit_surah or intent.explicit_ayat is not None:
+            return base_query
+        if not helpers.should_use_history_for_query(intent.normalized_query):
+            return base_query
+
+        anchor = helpers.build_history_anchor(
+            riwayat_percakapan,
+            max_items=self._cfg.followup_history_turn_limit,
+            max_item_chars=self._cfg.followup_history_item_chars,
+        )
+        if not anchor:
+            return base_query
+
+        history_window = helpers.build_recent_history_window(
+            riwayat_percakapan,
+            max_items=self._cfg.followup_history_turn_limit,
+            max_item_chars=self._cfg.followup_history_item_chars,
+            max_total_chars=self._cfg.followup_history_total_chars,
+        )
+        rewritten = await self._llm.rewrite_followup_query(
+            query=base_query,
+            conversation_history=history_window,
+            max_history_chars=self._cfg.followup_rewrite_max_chars,
+        )
+        rewritten = rewritten.strip()
+        if rewritten and rewritten != base_query:
+            return rewritten
+        return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+
+    async def _refine_retrieval_query_if_needed(
+        self,
+        pertanyaan: str,
+        intent: QueryIntent,
+        top_score: float,
+        threshold: float,
+    ) -> str:
+        if top_score >= threshold or intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+            return intent.retrieval_query
+        context_hint = (
+            f"kind={intent.kind.value}; "
+            f"fields={','.join(intent.requested_metadata_fields) or '-'}; "
+            f"surah={','.join(intent.explicit_surahs) or intent.explicit_surah or '-'}"
+        )
+        refined = await self._llm.refine_search_query(pertanyaan, context_hint=context_hint)
+        return refined or intent.retrieval_query
+
+    async def retrieve_chunks(
+        self,
+        *,
+        pertanyaan: str,
+        top_k: int,
+        riwayat_percakapan,
+        intent: QueryIntent,
+        threshold: float,
+    ) -> tuple[list[RetrievedChunk], float]:
+        retrieval_query = await self._build_history_aware_retrieval_query(intent, riwayat_percakapan)
+        candidate_queries = await self._collect_candidate_queries(
+            pertanyaan,
+            intent,
+            retrieval_query,
+            riwayat_percakapan,
+        )
+        raw: list[RetrievedChunk] = []
+        for query_text in candidate_queries:
+            retrieved = await self._retrieve_with_query(query_text, top_k, intent)
+            raw = self._merge_chunks_by_key(raw, retrieved)
+
+        if not raw:
+            refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, 0.0, threshold)
+            if refined_query and refined_query != retrieval_query:
+                refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+                raw = self._merge_chunks_by_key(raw, refined_raw)
+        if not raw:
+            return [], 0.0
+
+        top_score = max(chunk.score for chunk in raw)
+        refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, top_score, threshold)
+        if refined_query and refined_query != retrieval_query:
+            refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+            raw = self._merge_chunks_by_key(raw, refined_raw)
+            top_score = max(chunk.score for chunk in raw)
+
+        if self._needs_retrieval_escalation(intent, top_score, threshold):
+            escalated = await self._retrieve_with_query(
+                candidate_queries[0],
+                top_k,
+                intent,
+                search_hnsw_ef=self._cfg.retrieval_escalation_hnsw_ef or None,
+                exact_search=self._cfg.retrieval_escalation_exact,
+            )
+            raw = self._merge_chunks_by_key(raw, escalated)
+            top_score = max(chunk.score for chunk in raw)
+
+        if self._is_poor_retrieval_quality(raw, top_score, threshold):
+            quality_hint = (
+                f"mode=quality_gate_retry; kind={intent.kind.value}; "
+                f"top_score={top_score:.4f}; threshold={threshold:.4f}; "
+                f"surah={intent.explicit_surah or '-'}; "
+                f"fields={','.join(intent.requested_metadata_fields) or '-'}"
+            )
+            retry_query = await self._llm.refine_search_query(pertanyaan, context_hint=quality_hint)
+            retry_query = retry_query.strip()
+            if retry_query and retry_query not in candidate_queries:
+                retry_chunks = await self._retrieve_with_query(
+                    retry_query,
+                    top_k,
+                    intent,
+                    search_hnsw_ef=self._cfg.retrieval_escalation_hnsw_ef or None,
+                    exact_search=False,
+                )
+                raw = self._merge_chunks_by_key(raw, retry_chunks)
+                top_score = max(chunk.score for chunk in raw) if raw else 0.0
+
+        chunks = helpers.deduplicate_chunks(raw)
+        scoped_chunks = helpers.filter_chunks_by_intent(chunks, intent)
+        if scoped_chunks:
+            chunks = scoped_chunks
+        chunks = helpers.prioritize_history_references_for_followup(chunks, intent, riwayat_percakapan)
+        chunks.sort(key=lambda item: item.score, reverse=True)
+        return helpers.balance_multi_surah_chunks(chunks, intent, top_k), top_score

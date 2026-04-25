@@ -7,7 +7,6 @@ import logging
 import json
 import time
 import os
-import random
 import sys
 from pathlib import Path
 from typing import List, Dict, Any
@@ -24,6 +23,14 @@ if str(ROOT_DIR) not in sys.path:
 
 from eval_core.pipeline import RagasEvaluator
 from eval_core.constants import eval_settings
+from eval_core.live_eval_utils import (
+    build_contexts_from_references,
+    compute_backoff_delay,
+    is_retryable_fetch_error,
+    is_retryable_status,
+    parse_retry_after_seconds,
+    parse_sse_payload,
+)
 
 try:
     import firebase_admin
@@ -45,13 +52,6 @@ REQUIRED_CORE_RAGAS_INTENTS = {
     "ask_kisah",
     "ask_quran_metadata",
 }
-
-
-def _clip_text(text: str, max_chars: int) -> str:
-    value = (text or "").strip()
-    if len(value) <= max_chars:
-        return value
-    return value[:max_chars].rstrip() + "..."
 
 
 def _get_firebase_api_key() -> str:
@@ -146,57 +146,42 @@ def _validate_core_ragas_coverage(cases: List[Dict[str, Any]]) -> None:
         )
 
 
-def parse_sse_payload(raw_text: str) -> Dict[str, Any]:
-    """Parse SSE text payload endpoint /api/ask/stream menjadi bentuk respons final."""
-    answer_buffer = ""
-    references: List[Dict[str, Any]] = []
-    top_score = 0.0
+async def _wait_for_backend_ready(client: httpx.AsyncClient, bearer_token: str | None) -> None:
+    attempts = max(1, int(eval_settings.eval_preflight_attempts))
+    base = max(0.2, float(eval_settings.eval_preflight_base_delay_seconds))
+    max_delay = max(base, float(eval_settings.eval_preflight_max_delay_seconds))
+    headers: dict[str, str] = {}
+    if bearer_token:
+        headers["Authorization"] = f"Bearer {bearer_token}"
 
-    for line in raw_text.splitlines():
-        if not line.startswith("data:"):
-            continue
-
-        event_raw = line[5:].strip()
-        if not event_raw:
-            continue
-
+    last_error = ""
+    for attempt in range(attempts):
         try:
-            event = json.loads(event_raw)
-        except json.JSONDecodeError:
-            continue
+            response = await client.get(
+                f"{eval_settings.target_api_url}/health",
+                headers=headers,
+            )
+            if response.status_code < 500:
+                logger.info("Preflight backend check OK: status=%s", response.status_code)
+                return
+            last_error = f"status={response.status_code}"
+        except Exception as error:
+            last_error = str(error)
 
-        event_type = str(event.get("type", ""))
+        is_last = attempt >= attempts - 1
+        if is_last:
+            break
+        delay = min(max_delay, base * (2 ** attempt))
+        logger.warning(
+            "Preflight check belum siap (attempt=%d/%d, detail=%s). Retry dalam %.2fs",
+            attempt + 1,
+            attempts,
+            last_error,
+            delay,
+        )
+        await asyncio.sleep(delay)
 
-        if event_type == "referensi":
-            references = event.get("referensi", []) or []
-            top_score = float(event.get("skor_tertinggi", 0.0) or 0.0)
-        elif event_type == "token":
-            answer_buffer += str(event.get("content", ""))
-        elif event_type == "complete":
-            response = event.get("response", {}) or {}
-            return {
-                "jawaban_llm": response.get("jawaban_llm", answer_buffer),
-                "referensi": response.get("referensi", references),
-                "skor_tertinggi": response.get("skor_tertinggi", top_score),
-            }
-
-    return {
-        "jawaban_llm": answer_buffer,
-        "referensi": references,
-        "skor_tertinggi": top_score,
-    }
-
-
-def _is_retryable_status(status_code: int) -> bool:
-    return status_code in {408, 409, 425, 429, 500, 502, 503, 504}
-
-
-def _compute_backoff_delay(attempt_index: int) -> float:
-    base = max(0.1, float(eval_settings.eval_fetch_retry_base_delay_seconds))
-    max_delay = max(base, float(eval_settings.eval_fetch_retry_max_delay_seconds))
-    jitter = max(0.0, float(eval_settings.eval_fetch_retry_jitter_seconds))
-    delay = min(max_delay, base * (2 ** max(0, attempt_index)))
-    return delay + (random.uniform(0.0, jitter) if jitter > 0 else 0.0)
+    raise RuntimeError(f"Backend preflight check gagal: {last_error or 'unknown_error'}")
 
 async def fetch_api_result(
     client: httpx.AsyncClient,
@@ -228,9 +213,8 @@ async def fetch_api_result(
                 f"{eval_settings.target_api_url}/api/ask/stream",
                 json=payload,
                 headers=headers,
-                timeout=60.0,
             )
-            if _is_retryable_status(response.status_code):
+            if is_retryable_status(response.status_code):
                 raise httpx.HTTPStatusError(
                     message=f"Retryable status {response.status_code}",
                     request=response.request,
@@ -239,6 +223,9 @@ async def fetch_api_result(
             response.raise_for_status()
             data = parse_sse_payload(response.text)
             answer_text = (data.get("jawaban_llm", "") or "").strip()
+            has_refs = bool(data.get("referensi"))
+            if not answer_text and not has_refs:
+                raise RuntimeError("empty_sse_payload")
 
             if BACKEND_FALLBACK_MARKER in answer_text.lower():
                 return {
@@ -251,15 +238,14 @@ async def fetch_api_result(
                     "error_msg": "backend_llm_fallback",
                 }
 
-            contexts = [
-                (
-                    f"Surah {ref['surah']} Ayat {ref['ayat']}: "
-                    f"{_clip_text(ref.get('terjemahan', ''), int(eval_settings.eval_context_terjemahan_chars))} "
-                    f"(Tafsir Wajiz: {_clip_text(ref.get('tafsir_wajiz', ''), int(eval_settings.eval_context_tafsir_wajiz_chars))}; "
-                    f"Tafsir Tahlili: {_clip_text(ref.get('tafsir_tahlili', ''), int(eval_settings.eval_context_tafsir_tahlili_chars))})"
-                )
-                for ref in data.get("referensi", [])
-            ]
+            contexts = build_contexts_from_references(
+                data.get("referensi", []),
+                terjemahan_chars=int(eval_settings.eval_context_terjemahan_chars),
+                tafsir_wajiz_chars=int(eval_settings.eval_context_tafsir_wajiz_chars),
+                tafsir_tahlili_chars=int(eval_settings.eval_context_tafsir_tahlili_chars),
+                wajiz_label="Tafsir Wajiz",
+                tahlili_label="Tafsir Tahlili",
+            )
 
             return {
                 "id": case.get("id"),
@@ -274,13 +260,7 @@ async def fetch_api_result(
             }
         except Exception as error:
             last_error = str(error)
-            retryable = isinstance(error, (
-                httpx.TimeoutException,
-                httpx.TransportError,
-                httpx.HTTPStatusError,
-            ))
-            if isinstance(error, httpx.HTTPStatusError):
-                retryable = _is_retryable_status(error.response.status_code)
+            retryable = is_retryable_fetch_error(error)
             is_last = attempt >= attempts - 1
             if not retryable or is_last:
                 logger.error(
@@ -289,7 +269,28 @@ async def fetch_api_result(
                     error,
                 )
                 break
-            await asyncio.sleep(_compute_backoff_delay(attempt))
+            retry_after_seconds = None
+            if isinstance(error, httpx.HTTPStatusError):
+                retry_after_seconds = parse_retry_after_seconds(
+                    error.response.headers.get("Retry-After")
+                )
+            sleep_for = compute_backoff_delay(
+                attempt,
+                retry_after_seconds=retry_after_seconds,
+                base_delay_seconds=float(eval_settings.eval_fetch_retry_base_delay_seconds),
+                max_delay_seconds=float(eval_settings.eval_fetch_retry_max_delay_seconds),
+                jitter_seconds=float(eval_settings.eval_fetch_retry_jitter_seconds),
+                honor_retry_after=bool(eval_settings.eval_fetch_retry_honor_retry_after),
+            )
+            logger.warning(
+                "Retry case id=%s attempt=%d/%d in %.2fs (%s)",
+                case.get("id", "N/A"),
+                attempt + 1,
+                attempts,
+                sleep_for,
+                type(error).__name__,
+            )
+            await asyncio.sleep(sleep_for)
 
     return {
         "id": case.get("id"),
@@ -323,6 +324,12 @@ async def main():
     ]
     if eval_settings.max_positive_cases > 0:
         positive_cases = positive_cases[: eval_settings.max_positive_cases]
+    expected_cases = int(eval_settings.eval_expected_ragas_cases)
+    if eval_settings.max_positive_cases <= 0 and expected_cases > 0 and len(positive_cases) != expected_cases:
+        raise RuntimeError(
+            "Jumlah kasus RAGAS tidak sesuai target full-run. "
+            f"Expected={expected_cases}, Actual={len(positive_cases)}"
+        )
     _validate_core_ragas_coverage(positive_cases)
     logger.info(f"Loaded {len(positive_cases)} positive test cases.")
 
@@ -337,7 +344,17 @@ async def main():
     for _ in range(concurrency):
         await case_queue.put(None)
 
-    async with httpx.AsyncClient(trust_env=False) as client:
+    timeout_seconds = max(30.0, float(eval_settings.eval_http_timeout_seconds))
+    timeout = httpx.Timeout(timeout=timeout_seconds, connect=min(20.0, timeout_seconds))
+    keepalive = max(2, concurrency * 2)
+    limits = httpx.Limits(max_connections=max(8, concurrency * 4), max_keepalive_connections=keepalive)
+    async with httpx.AsyncClient(
+        trust_env=False,
+        timeout=timeout,
+        limits=limits,
+    ) as client:
+        await _wait_for_backend_ready(client, bearer_token)
+
         async def _worker(worker_idx: int):
             while True:
                 item = await case_queue.get()
@@ -352,7 +369,7 @@ async def main():
                     )
                     res = await fetch_api_result(client, item, bearer_token)
                     results.append(res)
-                    await asyncio.sleep(0.3)
+                    await asyncio.sleep(max(0.0, float(eval_settings.eval_request_interval_seconds)))
                 finally:
                     case_queue.task_done()
 

@@ -69,10 +69,16 @@ python eval_runner.py
 
 Konfigurasi dijalankan melalui environment variable dengan prefix `EVAL_`, misalnya:
 - `EVAL_TARGET_API_URL`
-- `EVAL_EVAL_LLM_PROVIDER` (`groq`/`gemini`)
-- `EVAL_EVAL_LLM_MODEL`
-- `EVAL_EVAL_DATASET_PATH`
+- `EVAL_LLM_PROVIDER` (`groq`/`gemini`)
+- `EVAL_LLM_MODEL`
+- `EVAL_DATASET_PATH`
 - `EVAL_MAX_POSITIVE_CASES`
+- `EVAL_EXPECTED_RAGAS_CASES`
+
+Default terbaru:
+- `EVAL_MAX_POSITIVE_CASES=0` (full-run semua kasus RAGAS eligible)
+- `EVAL_EXPECTED_RAGAS_CASES=10` (guardrail jumlah kasus full-run)
+- Evaluator default: `gemini-2.5-flash`
 
 ## Dataset
 

@@ -16,7 +16,6 @@ import asyncio
 import json
 import logging
 import os
-import random
 import sys
 import time
 from pathlib import Path
@@ -35,6 +34,14 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from eval_core.constants import eval_settings
+from eval_core.live_eval_utils import (
+    build_contexts_from_references,
+    compute_backoff_delay,
+    is_retryable_fetch_error,
+    is_retryable_status,
+    parse_retry_after_seconds,
+    parse_sse_payload,
+)
 from eval_core.pipeline import RagasEvaluator
 
 logging.basicConfig(
@@ -51,58 +58,6 @@ CORE_INTENTS = (
     "ask_quran_metadata",
     "ask_kisah",
 )
-
-
-def _clip_text(text: str, max_chars: int) -> str:
-    value = (text or "").strip()
-    return value if len(value) <= max_chars else value[:max_chars].rstrip() + "..."
-
-
-def parse_sse_payload(raw_text: str) -> dict[str, Any]:
-    answer_buffer = ""
-    references: list[dict[str, Any]] = []
-    top_score = 0.0
-    for line in raw_text.splitlines():
-        if not line.startswith("data:"):
-            continue
-        payload = line[5:].strip()
-        if not payload:
-            continue
-        try:
-            event = json.loads(payload)
-        except json.JSONDecodeError:
-            continue
-        etype = str(event.get("type", ""))
-        if etype == "referensi":
-            references = event.get("referensi", []) or []
-            top_score = float(event.get("skor_tertinggi", 0.0) or 0.0)
-        elif etype == "token":
-            answer_buffer += str(event.get("content", ""))
-        elif etype == "complete":
-            response = event.get("response", {}) or {}
-            return {
-                "jawaban_llm": response.get("jawaban_llm", answer_buffer),
-                "referensi": response.get("referensi", references),
-                "skor_tertinggi": response.get("skor_tertinggi", top_score),
-            }
-    return {
-        "jawaban_llm": answer_buffer,
-        "referensi": references,
-        "skor_tertinggi": top_score,
-    }
-
-
-def _is_retryable_status(status_code: int) -> bool:
-    return status_code in {408, 409, 425, 429, 500, 502, 503, 504}
-
-
-def _compute_backoff_delay(attempt_index: int) -> float:
-    base = max(0.1, float(eval_settings.eval_fetch_retry_base_delay_seconds))
-    max_delay = max(base, float(eval_settings.eval_fetch_retry_max_delay_seconds))
-    jitter = max(0.0, float(eval_settings.eval_fetch_retry_jitter_seconds))
-    delay = min(max_delay, base * (2 ** max(0, attempt_index)))
-    return delay + (random.uniform(0.0, jitter) if jitter > 0 else 0.0)
-
 
 def select_quick_cases(all_cases: list[dict[str, Any]], max_cases: int) -> list[dict[str, Any]]:
     positive = [
@@ -179,9 +134,8 @@ async def fetch_case(
                 f"{eval_settings.target_api_url}/api/ask/stream",
                 json=payload,
                 headers=headers,
-                timeout=60.0,
             )
-            if _is_retryable_status(response.status_code):
+            if is_retryable_status(response.status_code):
                 raise httpx.HTTPStatusError(
                     message=f"Retryable status {response.status_code}",
                     request=response.request,
@@ -190,6 +144,9 @@ async def fetch_case(
             response.raise_for_status()
             parsed = parse_sse_payload(response.text)
             answer_text = (parsed.get("jawaban_llm", "") or "").strip()
+            has_refs = bool(parsed.get("referensi"))
+            if not answer_text and not has_refs:
+                raise RuntimeError("empty_sse_payload")
             if BACKEND_FALLBACK_MARKER in answer_text.lower():
                 return {
                     "id": case.get("id"),
@@ -202,15 +159,14 @@ async def fetch_case(
                     "error_msg": "backend_llm_fallback",
                 }
 
-            contexts = [
-                (
-                    f"Surah {ref['surah']} Ayat {ref['ayat']}: "
-                    f"{_clip_text(ref.get('terjemahan', ''), int(eval_settings.eval_context_terjemahan_chars))} "
-                    f"(Wajiz: {_clip_text(ref.get('tafsir_wajiz', ''), int(eval_settings.eval_context_tafsir_wajiz_chars))}; "
-                    f"Tahlili: {_clip_text(ref.get('tafsir_tahlili', ''), int(eval_settings.eval_context_tafsir_tahlili_chars))})"
-                )
-                for ref in parsed.get("referensi", [])
-            ]
+            contexts = build_contexts_from_references(
+                parsed.get("referensi", []),
+                terjemahan_chars=int(eval_settings.eval_context_terjemahan_chars),
+                tafsir_wajiz_chars=int(eval_settings.eval_context_tafsir_wajiz_chars),
+                tafsir_tahlili_chars=int(eval_settings.eval_context_tafsir_tahlili_chars),
+                wajiz_label="Wajiz",
+                tahlili_label="Tahlili",
+            )
             return {
                 "id": case.get("id"),
                 "pertanyaan": case["pertanyaan"],
@@ -222,16 +178,24 @@ async def fetch_case(
             }
         except Exception as error:
             last_error = str(error)
-            retryable = isinstance(error, (
-                httpx.TimeoutException,
-                httpx.TransportError,
-                httpx.HTTPStatusError,
-            ))
-            if isinstance(error, httpx.HTTPStatusError):
-                retryable = _is_retryable_status(error.response.status_code)
+            retryable = is_retryable_fetch_error(error)
             if not retryable or attempt >= attempts - 1:
                 break
-            await asyncio.sleep(_compute_backoff_delay(attempt))
+            retry_after_seconds = None
+            if isinstance(error, httpx.HTTPStatusError):
+                retry_after_seconds = parse_retry_after_seconds(
+                    error.response.headers.get("Retry-After")
+                )
+            await asyncio.sleep(
+                compute_backoff_delay(
+                    attempt,
+                    retry_after_seconds=retry_after_seconds,
+                    base_delay_seconds=float(eval_settings.eval_fetch_retry_base_delay_seconds),
+                    max_delay_seconds=float(eval_settings.eval_fetch_retry_max_delay_seconds),
+                    jitter_seconds=float(eval_settings.eval_fetch_retry_jitter_seconds),
+                    honor_retry_after=bool(eval_settings.eval_fetch_retry_honor_retry_after),
+                )
+            )
 
     return {
         "id": case.get("id"),
@@ -268,12 +232,14 @@ async def main() -> None:
 
     # trust_env=False agar tidak terpengaruh HTTP(S)_PROXY saat call localhost.
     results: list[dict[str, Any]] = []
-    async with httpx.AsyncClient(trust_env=False) as client:
+    timeout_seconds = max(30.0, float(eval_settings.eval_http_timeout_seconds))
+    timeout = httpx.Timeout(timeout=timeout_seconds, connect=min(20.0, timeout_seconds))
+    async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
         for case in quick_cases:
             logger.info("Running case id=%s topik=%s", case.get("id"), case.get("topik", ""))
             outcome = await fetch_case(client, case, token or None)
             results.append(outcome)
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(max(0.0, float(eval_settings.eval_request_interval_seconds)))
 
     success = [item for item in results if item["status"] == "success"]
     if not success:
