@@ -1,0 +1,640 @@
+[
+  {
+    "idx": 1,
+    "label": "greeting",
+    "question": "halo",
+    "status_code": 200,
+    "elapsed": 0.02,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "halo",
+      "jawaban_llm": "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an. Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 2,
+    "label": "help",
+    "question": "bantu saya",
+    "status_code": 200,
+    "elapsed": 0.03,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "bantu saya",
+      "jawaban_llm": "Saya bisa membantu dalam beberapa bentuk berikut:\n- Mencari ayat dari surah dan nomor ayat tertentu.\n- Menjelaskan tafsir ringkas suatu ayat atau beberapa ayat awal/akhir surah.\n- Merangkum tema seperti sabar, riba, zakat, tauhid, atau akhlak.\n- Menjawab metadata yang tersedia seperti juz, halaman, atau kategori surah.\n\nContoh pertanyaan:\n- Tafsir Surah Al-A'la ayat 1\n- Sebutkan 5 ayat terakhir Surah Al-A'la\n- Ayat tentang sabar\n- Surah apa yang menjelaskan larangan riba?",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 3,
+    "label": "identity",
+    "question": "siapa kamu dan apa fungsi sistem ini?",
+    "status_code": 200,
+    "elapsed": 0.04,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "siapa kamu dan apa fungsi sistem ini?",
+      "jawaban_llm": "Qur'an RAG adalah asisten tanya jawab khusus domain Al-Qur'an yang menggunakan pendekatan Retrieval-Augmented Generation (RAG).\nYang bisa saya bantu:\n- Menjelaskan ayat, tema, tafsir ringkas, dan keterkaitan antar ayat berdasarkan data yang tersedia.\n- Menjawab pertanyaan metadata Al-Qur'an yang memang ada dalam konteks sistem.\n- Melanjutkan diskusi secara kontekstual dalam sesi obrolan yang sama.\nCakupan dan batasan:\n- Jawaban dibatasi pada data yang tersedia di basis data sistem (vektor + metadata).\n- Saya tidak menebak dan tidak menambahkan rujukan baru jika tidak didukung konteks.\n- Jika data tidak tersedia atau tidak relevan, saya akan menyampaikan keterbatasan secara jujur.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 4,
+    "label": "ack",
+    "question": "ok",
+    "status_code": 200,
+    "elapsed": 0.02,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "ok",
+      "jawaban_llm": "Baik. Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 5,
+    "label": "followup_no_history",
+    "question": "jelaskan lagi maksud ayat tersebut",
+    "status_code": 200,
+    "elapsed": 0.02,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "jelaskan lagi maksud ayat tersebut",
+      "jawaban_llm": "Saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [
+        "Sebutkan nama surah dan nomor ayat yang ingin dibahas.",
+        "Sebutkan tema yang ingin dijelaskan, misalnya sabar, zakat, atau riba.",
+        "Sebutkan apakah Anda ingin tafsir ringkas, ayat terkait, atau metadata ayat."
+      ],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 6,
+    "label": "ayat_spesifik",
+    "question": "berikan saya surah al-a'la ayat 1",
+    "status_code": 200,
+    "elapsed": 1.89,
+    "error": null,
+    "referensi_event_count": 1,
+    "final": {
+      "status": "success",
+      "pertanyaan": "berikan saya surah al-a'la ayat 1",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, Surah Al-A'la ayat 1 adalah: سَبِّحِ اسْمَ رَبِّكَ الْاَعْلَىۙ, yang artinya \"Sucikanlah nama Tuhanmu Yang Maha Tinggi\". Dalam tafsirnya, ayat ini memerintahkan Nabi untuk menyucikan nama Allah dari segala sesuatu yang tidak sesuai dengan kebesaran serta kemuliaan zat dan sifat-Nya. Nama Allah hanya diucapkan dalam rangka memuji-Nya, tidak boleh sesuatu dinamai dengan nama-Nya. Apakah Anda ingin mengetahui lebih lanjut tentang tafsir Surah Al-A'la?\n\n**Rujukan ayat:**\n- Al-Ala:1",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8325,
+          "surah": "Al-Ala",
+          "ayat": 1,
+          "teks_arab": "سَبِّحِ اسْمَ رَبِّكَ الْاَعْلَىۙ",
+          "terjemahan": "Sucikanlah nama Tuhanmu Yang Maha Tinggi,",
+          "transliterasi": "Sabbihisma rabbikal-a‘la.",
+          "tafsir_wajiz": "Wahai Nabi, sucikanlah nama Tuhanmu yang Mahatinggi dari hal-hal yang tidak layak bagi kemuliaan-Nya.",
+          "tafsir_tahlili": "(1) Allah memerintahkan Rasul-Nya agar menyucikan nama-Nya dari segala sesuatu yang tidak sesuai dengan kebesaran serta kemuliaan zat dan sifat-Nya. Nama Allah hanya diucapkan dalam rangka memuji-Nya, tidak boleh sesuatu dinamai dengan nama-Nya. Mahasuci Allah Yang Mahatinggi."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan tafsir ringkas dari Al-Ala:1?",
+      "clarification_options": [
+        "Fokus tafsir ringkas dari Al-Ala:1.",
+        "Fokus kaitan Al-Ala:1 dengan ayat tema terkait.",
+        "Fokus penerapan nilai utama dari Al-Ala:1 dalam kondisi saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Al-Ala:1): Wahai Nabi, sucikanlah nama Tuhanmu yang Mahatinggi dari hal-hal yang tidak layak bagi kemuliaan-Nya.",
+      "skor_tertinggi": 0.8325
+    }
+  },
+  {
+    "idx": 7,
+    "label": "tafsir_last",
+    "question": "Berikan saya tafsir ayat terakhir al-a'la",
+    "status_code": 200,
+    "elapsed": 1.48,
+    "error": null,
+    "referensi_event_count": 1,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Berikan saya tafsir ayat terakhir al-a'la",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, tafsir ayat terakhir Surah Al-A'la adalah tentang kesamaan ajaran yang disampaikan kepada Nabi Muhammad dengan apa yang telah terdapat di dalam kitab Nabi Ibrahim dan Nabi Musa. Ayat tersebut menyebutkan \"suhufi ibrahima wa musa\" yang berarti kitab-kitab Ibrahim dan Musa. Dalam Tafsir Tahlili, dijelaskan bahwa Nabi Muhammad hanya mengingatkan kembali kepada agama-Nya yang terdahulu yang telah dilupakan oleh manusia. Apakah Anda ingin tahu lebih lanjut tentang kesamaan ajaran tersebut?\n\n**Rujukan ayat:**\n- Al-Ala:19",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8464,
+          "surah": "Al-Ala",
+          "ayat": 19,
+          "teks_arab": "صُحُفِ اِبْرٰهِيْمَ وَمُوْسٰى ࣖ",
+          "terjemahan": "(yaitu) suhuf (yang diturunkan kepada) Ibrahim dan Musa.",
+          "transliterasi": "Suhufi ibrahima wa musa.",
+          "tafsir_wajiz": "yaitu kitab-kitab Ibrahim dan Musa. Kedua nabi ini sangat disegani oleh para pengikut agama samawi. Nabi Ibrahim menerima sepuluh suhuf, sedangkan Nabi Musa menerima Taurat.",
+          "tafsir_tahlili": "(18-19) Dalam ayat ini, Allah menerangkan bahwa apa yang disampaikan-Nya kepada Nabi Muhammad tentang perintah dan larangan, janji anugerah dan peringatan adalah sama dengan apa yang telah terdapat di dalam kitab Nabi Ibrahim dan Nabi Musa. Dengan demikian, Nabi Muhammad hanya mengingatkan kembali kepada agama-Nya yang terdahulu yang telah dilupakan oleh manusia. Agama yang ada itu telah diubah oleh tangan-tangan manusia, dirusak oleh hawa nafsu dan adat istiadat nenek moyang mereka sehingga telah menyimpang dari yang sebenarnya. Firman Allah: وَاِنَّهٗ لَتَنْزِيْلُ رَبِّ الْعٰلَمِيْنَ ۗ ١٩٢ نَزَلَ بِهِ الرُّوْحُ الْاَمِيْنُ ۙ ١٩٣ عَلٰى قَلْبِكَ لِتَكُوْنَ مِنَ الْمُنْذِرِيْنَ ۙ ١٩٤ بِلِسَانٍ عَرَبِيٍّ مُّبِيْنٍ ۗ ١٩٥ وَاِنَّهٗ لَفِيْ زُبُرِ الْاَوَّلِيْنَ ١٩٦ Dan sungguh, (Al-Qur'an) ini benar-benar diturunkan oleh Tuhan seluruh alam, Yang dibawa turun oleh ar-Ru¥ al-Amin (Jibril), ke dalam hatimu (Muhammad) agar engkau termasuk orang yang memberi peringatan, dengan bahasa Arab yang jelas. Dan sungguh, (Al-Qur'an) itu (disebut) dalam kitab-kitab orang yang terdahulu. (asy-Syu'ar±'/26: 192-196) شَرَعَ لَكُمْ مِّنَ الدِّيْنِ مَا وَصّٰى بِهٖ نُوْحًا وَّالَّذِيْٓ اَوْحَيْنَآ اِلَيْكَ وَمَا وَصَّيْنَا بِهٖٓ اِبْرٰهِيْمَ وَمُوْسٰى وَعِيْسٰٓى اَنْ اَقِيْمُوا الدِّيْنَ وَلَا تَتَفَرَّقُوْا فِيْهِۗ كَبُرَ عَلَى الْمُشْرِكِيْنَ مَا تَدْعُوْهُمْ اِلَيْهِۗ اَللّٰهُ يَجْتَبِيْٓ اِلَيْهِ مَنْ يَّشَاۤءُ وَيَهْدِيْٓ اِلَيْهِ مَنْ يُّنِيْبُۗ ١٣ Dia (Allah) telah mensyariatkan kepadamu agama yang telah diwasiatkan-Nya kepada Nuh dan apa yang telah Kami wahyukan kepadamu (Muhammad) dan apa yang telah Kami wasiatkan kepada Ibrahim, Musa dan Isa yaitu tegakkanlah agama (keimanan dan ketakwaan) dan janganlah kamu berpecah-belah di dalamnya. Sangat berat bagi orang-orang musyrik (untuk mengikuti) agama yang kamu serukan kepada mereka. Allah memilih orang yang Dia kehendaki kepada agama tauhid dan memberi petunjuk kepada (agama)-Nya bagi orang yang kembali (kepada-Nya). (asy-Syur±/42: 13)"
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan tafsir ringkas dari Al-Ala:19?",
+      "clarification_options": [
+        "Fokus tafsir ringkas dari Al-Ala:19.",
+        "Fokus kaitan Al-Ala:19 dengan ayat tema terkait.",
+        "Fokus penerapan nilai utama dari Al-Ala:19 dalam kondisi saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Al-Ala:19): yaitu kitab-kitab Ibrahim dan Musa.",
+      "skor_tertinggi": 0.8464
+    }
+  },
+  {
+    "idx": 8,
+    "label": "tafsir_last5",
+    "question": "coba tafsirkan 5 ayat terakhir dari surah Al-A'la",
+    "status_code": 200,
+    "elapsed": 5.93,
+    "error": null,
+    "referensi_event_count": 5,
+    "final": {
+      "status": "success",
+      "pertanyaan": "coba tafsirkan 5 ayat terakhir dari surah Al-A'la",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, Surah Al-A'la memiliki beberapa ayat yang menjelaskan tentang kehidupan dunia dan akhirat. Ayat ke-15 menyebutkan tentang seseorang yang mengingat nama Tuhannya dan melakukan salat. Ayat ini berbunyi \"وَذَكَرَ اسْمَ رَبِّهٖ فَصَلّٰى\" yang artinya \"dan mengingat nama Tuhannya, lalu dia salat\".\n\nAyat ke-16 menjelaskan bahwa orang-orang kafir lebih mengutamakan kehidupan dunia daripada kehidupan akhirat. Ayat ini berbunyi \"بَلْ تُؤْثِرُوْنَ الْحَيٰوةَ الدُّنْيَا\" yang artinya \"Adapun kamu (orang-orang kafir) mengutamakan kehidupan dunia\".\n\nAyat ke-17 menyatakan bahwa kehidupan akhirat itu lebih baik dan lebih kekal. Ayat ini berbunyi \"وَالْاٰخِرَةُ خَيْرٌ وَّاَبْقٰى\" yang artinya \"padahal kehidupan akhirat itu lebih baik dan lebih kekal\".\n\nAyat ke-18 menjelaskan bahwa penjelasan tentang kehidupan akhirat dan kehidupan dunia telah terdapat dalam suhuf (lembaran-lembaran) yang terdahulu. Ayat ini berbunyi \"اِنَّ هٰذَا لَفِى الصُّحُفِ الْاُوْلٰى\" yang artinya \"Sesungguhnya (penjelasan) ini terdapat dalam suhuf (lembaran-lembaran) yang terdahulu\".\n\nAyat ke-19 menyebutkan bahwa suhuf tersebut adalah milik Ibrahim dan Musa. Ayat ini berbunyi \"صُحُفِ اِبْرٰهِيْمَ وَمُوْسٰى\" yang artinya \"(yaitu) suhuf (yang diturunkan kepada) Ibrahim dan Musa\".\n\nDalam tafsirnya, ayat-ayat ini menjelaskan tentang pentingnya memilih kehidupan akhirat daripada kehidupan dunia, serta tentang kesamaan ajaran agama samawi yang telah diturunkan kepada para nabi sebelumnya.\n\n**Rujukan ayat:**\n- Al-Ala:16",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8586,
+          "surah": "Al-Ala",
+          "ayat": 16,
+          "teks_arab": "بَلْ تُؤْثِرُوْنَ الْحَيٰوةَ الدُّنْيَاۖ",
+          "terjemahan": "Adapun kamu (orang-orang kafir) mengutamakan kehidupan dunia,",
+          "transliterasi": "Bal tusirunal-hayatad-dun-ya.",
+          "tafsir_wajiz": "Sedangkan kamu, wahai kebanyakan manusia, lebih memilih kehidupan dunia daripada kehidupan akhirat. Kalian melalaikan hal-hal yang menjamin kebahagiaanmu di akhirat dan terlena dengan gemerlap dunia.",
+          "tafsir_tahlili": "(16-17) Dalam ayat-ayat ini, Allah menerangkan bahwa orang kafir lebih mengutamakan kesenangan di dunia daripada kesenangan di akhirat. Padahal, semestinya mereka memilih kesenangan akhirat, sesuai dengan yang dikehendaki oleh agama Allah. Kesenangan akhirat itu lebih baik dan kekal abadi, sedangkan kesenangan di dunia akan lenyap diliputi oleh kekotoran dan kesedihan. Meskipun begitu, secara umum manusia perlu seimbang dalam usaha dan mengatur porsi waktu untuk kepentingan dunia dan akhirat, sebagaimana firman Allah: وَابْتَغِ فِيْمَآ اٰتٰىكَ اللّٰهُ الدَّارَ الْاٰخِرَةَ وَلَا تَنْسَ نَصِيْبَكَ مِنَ الدُّنْيَا وَاَحْسِنْ كَمَآ اَحْسَنَ اللّٰهُ اِلَيْكَ وَلَا تَبْغِ الْفَسَادَ فِى الْاَرْضِ ۗاِنَّ اللّٰهَ لَا يُحِبُّ الْمُفْسِدِيْنَ ٧٧ ;;;Dan carilah (pahala) negeri akhirat dengan apa yang telah dianugerahkan Allah kepadamu, tetapi janganlah kamu lupakan bagianmu di dunia dan berbuat baiklah (kepada orang lain) sebagaimana Allah telah berbuat baik kepadamu, dan janganlah kamu berbuat kerusakan di bumi. Sungguh, Allah tidak menyukai orang yang berbuat kerusakan. (al-Qa¡a¡/28: 77)"
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Al-Ala:16?",
+      "clarification_options": [
+        "Fokus perbandingan poin utama antar ayat rujukan.",
+        "Fokus hikmah utama yang paling relevan untuk pengguna.",
+        "Fokus penerapan praktis berdasarkan tafsir rujukan."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Al-Ala:16): Sedangkan kamu, wahai kebanyakan manusia, lebih memilih kehidupan dunia daripada kehidupan akhirat.",
+      "skor_tertinggi": 0.8586
+    }
+  },
+  {
+    "idx": 9,
+    "label": "tema_sabar",
+    "question": "ayat tentang sabar",
+    "status_code": 200,
+    "elapsed": 5.94,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "ayat tentang sabar",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, ada beberapa ayat yang membahas tentang sabar. Pada Surah Hud ayat 115, disebutkan \"Bersabarlah, karena sesungguhnya Allah tidak akan menyia-nyiakan pahala orang yang berbuat kebaikan.\" Ini menekankan pentingnya kesabaran dalam berbuat kebaikan dan menjalankan perintah Allah.\n\nPada Surah Sad ayat 17, Allah memerintahkan Nabi Muhammad untuk \"Bersabarlah atas apa yang mereka katakan dan ingatlah akan hamba Kami, Daud, yang mempunyai kekuatan.\" Ayat ini menunjukkan bahwa sabar juga diperlukan dalam menghadapi keingkaran atau tuduhan dari orang lain.\n\nSelanjutnya, pada Surah An-Nahl ayat 127, disebutkan \"Bersabarlah (Nabi Muhammad) dan kesabaranmu itu semata-mata dengan (pertolongan) Allah, janganlah bersedih terhadap (kekufuran) mereka, dan jangan (pula) bersempit dada terhadap tipu daya yang mereka rencanakan.\" Ini menekankan bahwa kesabaran harus dibarengi dengan kepercayaan pada pertolongan Allah dan tidak terpengaruh oleh kekufuran atau tipu daya orang lain.\n\nDalam konteks ini, sabar tidak hanya berarti menahan diri dari emosi negatif, tetapi juga berarti tetap tegar dan konsisten dalam menjalankan perintah Allah dan berbuat kebaikan, meskipun menghadapi tantangan atau keingkaran dari orang lain. Apakah Anda ingin tahu lebih lanjut tentang konsep sabar dalam konteks lain?\n\n**Rujukan ayat:**\n- Hud:115\n- An-Nahl:127\n- Sad:17",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8698,
+          "surah": "Hud",
+          "ayat": 115,
+          "teks_arab": "وَاصْبِرْ فَاِنَّ اللّٰهَ لَا يُضِيْعُ اَجْرَ الْمُحْسِنِيْنَ",
+          "terjemahan": "Bersabarlah, karena sesungguhnya Allah tidak akan menyia-nyiakan pahala orang yang berbuat kebaikan.",
+          "transliterasi": "Wasbir fa innallaha la yadi‘u ajral-muhsinin(a).",
+          "tafsir_wajiz": "Dan selain mengerjakan salat, juga bersabarlah dalam menghadapi cobaan dan kesulitan ketika melaksanakan perintah Allah, karena tanpa kesabaran, amal ibadah terasa berat, terutama dalam hal beristikamah. Sesungguhnya Allah tidak menyia-nyiakan sedikit pun pahala yang diberikan kepada orang yang berbuat kebaikan. Perintah bersabar pada ayat ini mencakup bersabar dalam melaksanakan perintah Allah, dan bersabar dalam menghindari perbuatan maksiat maupun bersabar dalam menghadapi ujian atau cobaan.",
+          "tafsir_tahlili": "(115) Pada ayat ini, Allah swt memerintahkan supaya berlaku sabar. Yang dimaksud dengan sabar dalam ayat ini ialah tabah dan tahan menghadapi segala kesulitan dalam menjalankan perintah Allah dan menjauhi larangan-Nya. Sabar dan salat adalah dua amal yang kembar yang dapat dijadikan penolong untuk dapat mengatasi segala kesulitan yang dihadapi, sehingga dengan mudah dapat sampai kepada yang dicita-citakan. Tidak sedikit ayat yang menganjurkan supaya sabar dan salat itu dijadikan penolong. Antara lain firman Allah: يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوا اسْتَعِيْنُوْا بِالصَّبْرِ وَالصَّلٰوةِ ۗ اِنَّ اللّٰهَ مَعَ الصّٰبِرِيْنَ ١٥٣ Wahai orang-orang yang beriman! Mohonlah pertolongan (kepada Allah) dengan sabar dan salat. Sungguh, Allah beserta orang-orang yang sabar. (al-Baqarah/2: 153); Dan firman-Nya: فَاصْبِرْ عَلٰى مَا يَقُوْلُوْنَ وَسَبِّحْ بِحَمْدِ رَبِّكَ قَبْلَ طُلُوْعِ الشَّمْسِ وَقَبْلَ غُرُوْبِهَا ۚوَمِنْ اٰنَاۤئِ الَّيْلِ فَسَبِّحْ وَاَطْرَافَ النَّهَارِ لَعَلَّكَ تَرْضٰى ١٣٠ Maka sabarlah engkau (Muhammad) atas apa yang mereka katakan, dan bertasbihlah dengan memuji Tuhanmu, sebelum matahari terbit, dan sebelum terbenam; dan bertasbihlah (pula) pada waktu tengah malam dan di ujung siang hari, agar engkau merasa tenang. (°±h±/20: 130);Ayat ini disudahi dengan suatu penegasan bahwa Allah tidak akan menyia-nyiakan pahala orang-orang yang berbuat kebaikan seperti sabar, tetapi Allah akan menyempurnakan pahalanya sebagaimana firman-Nya: اِنَّمَا يُوَفَّى الصّٰبِرُوْنَ اَجْرَهُمْ بِغَيْرِ حِسَابٍ ١٠ Hanya orang-orang yang bersabarlah yang disempurnakan pahalanya tanpa batas. (az-Zumar/39: 10)"
+        },
+        {
+          "skor_kemiripan": 0.869,
+          "surah": "An-Nahl",
+          "ayat": 127,
+          "teks_arab": "وَاصْبِرْ وَمَا صَبْرُكَ اِلَّا بِاللّٰهِ وَلَا تَحْزَنْ عَلَيْهِمْ وَلَا تَكُ فِيْ ضَيْقٍ مِّمَّا يَمْكُرُوْنَ",
+          "terjemahan": "Bersabarlah (Nabi Muhammad) dan kesabaranmu itu semata-mata dengan (pertolongan) Allah, janganlah bersedih terhadap (kekufuran) mereka, dan jangan (pula) bersempit dada terhadap tipu daya yang mereka rencanakan.",
+          "transliterasi": "Wasbir wa ma sabruka illa billahi wa la tahzan ‘alaihim wa la taku fi daiqim mimma yamkurun(a).",
+          "tafsir_wajiz": "Sabar adalah sikap yang mulia, karena itu Allah memerintahkan Nabi Muhammad untuk bersabar. Allah berfirman, “Dan bersabarlah, wahai Nabi Muhammad, dalam menghadapi tantangan dan cobaan hidup serta penolakan orang kafir terhadap seruanmu, dan ketahuilah bahwa kesabaranmu itu semata-mata dengan pertolongan Allah. Dan janganlah engkau bersedih hati terhadap penolakan dan kekafiran mereka, dan jangan pula engkau bersempit dada terhadap tipu daya yang mereka rencanakan untuk menghalagi seruanmu.”",
+          "tafsir_tahlili": "(127) Allah mempertegas lagi perintah-Nya kepada Rasul agar bersifat sabar dan tabah dalam menghadapi gangguan orang kafir Quraisy dan hambatan mereka terhadap dakwahnya. Namun Allah menyatakan kepada Nabi bahwa kesabaran itu terwujud dalam batin disebabkan Allah memberikan pertolongan dan taufik kepadanya. Kesabaran merupakan daya perlawanan terhadap gejala emosi manusia dan perlawanan terhadap nafsu yang bergejolak. Itulah hidayah Allah yang diberikan kepada hamba-Nya yang dikehendaki. Pernyataan Allah ini membesarkan hati Nabi saw, kesulitan-kesulitan menjadi terasa ringan berkat anugerah Allah. Rasul saw tidak perlu merasa risau, cemas dan bersedih hati terhadap sikap lawannya yang menjauh dari seruannya, atau sikap permusuhan mereka yang mendustakan dan mengingkari wahyu yang diturunkan kepada-Nya. Apalagi jika Rasul saw merasa kecil hati dan putus asa terhadap keingkaran yang mereka lakukan, seperti beliau dituduh penyihir, dukun, penyair dan sebagainya, hal demikian lebih tidak dibenarkan oleh Allah. Sebenarnya segala tuduhan itu bermaksud menghalangi orang lain untuk beriman kepada Rasul saw. Dalam ayat yang lain Allah melarang Nabi berkecil hati terhadap gangguan orang kafir. Firman-Nya: كِتٰبٌ اُنْزِلَ اِلَيْكَ فَلَا يَكُنْ فِيْ صَدْرِكَ حَرَجٌ مِّنْهُ لِتُنْذِرَ بِهٖ وَذِكْرٰى لِلْمُؤْمِنِيْنَ (Inilah) Kitab yang diturunkan kepadamu (Muhammad) maka janganlah engkau sesak dada karenanya, agar engkau memberi peringatan dengan (Kitab) itu dan menjadi pelajaran bagi orang yang beriman. (al-A'r±f/7: 2);Meskipun pelajaran-pelajaran di atas ditujukan kepada Nabi saw, namun berlaku bagi para pengikutnya."
+        },
+        {
+          "skor_kemiripan": 0.8689,
+          "surah": "Sad",
+          "ayat": 17,
+          "teks_arab": "اِصْبِرْ عَلٰى مَا يَقُوْلُوْنَ وَاذْكُرْ عَبْدَنَا دَاوٗدَ ذَا الْاَيْدِۚ اِنَّهٗٓ اَوَّابٌ",
+          "terjemahan": "Bersabarlah atas apa yang mereka katakan dan ingatlah akan hamba Kami, Daud, yang mempunyai kekuatan. Sesungguhnya dia adalah orang yang selalu kembali (kepada Allah).",
+          "transliterasi": "Isbir ‘ala ma yaquluna wazkur ‘abdana dawuda zal-aid(i), innahu awwab(un).",
+          "tafsir_wajiz": "Allah meminta Nabi bersabar dalam menghadapi keingkaran orang-orang musyrik, sebagaimana nabi-nabi terdahulu juga menghadapi rintangan yang sama. Bersabarlah wahai Nabi Muhammad atas apa yang mereka katakan dan tuduhkan kepadamu bahwa kamu adalah pendusta dan penyihir. Dan ingatlah akan kisah seorang hamba sebelum kamu yang Kami utus, yaitu Nabi Dawud, yang mempunyai kekuatan dalam memahami dan menjalankan ajaran agama. Sungguh dia sangat taat dan selalu mengembalikan urusannya kepada Allah. Bila merasa bersalah, ia pun segera minta ampun kepada Allah.",
+          "tafsir_tahlili": "(17) Allah memerintahkan kepada Rasulullah dan pengikut-pengikutnya agar tetap bersabar menghadapi apa saja yang dikatakan oleh kaum musyrikin, meskipun perkataan itu merupakan hinaan dan pendustaan. Hal serupa itu tidak saja menimpa Rasulullah dan para pengikutnya, akan tetapi juga menimpa nabi-nabi yang diutus sebelumnya. Bagi orang-orang yang beriman, pengingkaran dan penganiayaan yang datang dari pihak musuh-musuh Allah, tidaklah mengurangi semangat perjuangan mereka dalam menegakkan agama tauhid, bahkan menjadi pendorong untuk tetap mempertahankan kebenaran tauhid dan tetap berjuang menghancurkan kemusyrikan. Allah memerintahkan kepada Rasulullah agar mengingatkan kaumnya akan kisah Nabi Daud yang memiliki kekuatan. Dimaksud kekuatan pada ayat ini ialah kekuatan dalam menaati Allah dan kekuatan dalam memahami agama. Ketaatan kepada Allah dan pengetahuannya terhadap agama tergambar pada tindakannya yang selalu berjuang untuk melaksanakan amanat, menyebarluaskan seruan menganut agama tauhid, tanpa menampakkan kelemahan sedikit pun. Nabi Daud terkenal sebagai nabi yang paling kuat beribadah. Ia menggunakan waktunya sepertiga malam untuk salat, dan selang sehari ia berpuasa. Mengenai ketaatan Daud kepada Tuhannya lebih jauh dijelaskan dalam beberapa hadis sebagai berikut: أَحَبُّ الصِّياَمِ إِلَى اللهِ صِيَامُ دَاوُدَ كاَنَ يَصُوْمُ يَوْماً ويُفْطِرُ يَوْماً وَأَحَبُّ الصَّلاَةِ إِلَى اللهِ صَلاَةُ دَاوُدَ كَانَ يَنَامُ نِصْفَ اللَّيْلِ وَيَقُوْمُ ثُلُثَهُ وَيَنَامُ سُدُسَهُ. (رواه أحمد و البخاري ومسلم وأبو داود والنسائي عن عبد الله بن عمرو بن العاص) Puasa yang paling dicintai Allah adalah puasa Daud. Dia berpuasa sehari dan berbuka sehari. Salat yang paling dicintai Allah Ta'ala ialah salat Daud, Dia tidur separuh malam, dan melakukan salat sepertiganya, lalu tidur lagi seperenamnya. (Riwayat A¥mad, al-Bukh±ri, Muslim, Abu D±wud, dan an-Nas±'i dari Abdullah bin 'Amr);Dari riwayat ini dapat dipahami bahwa Nabi Daud dalam segala urusan selalu mengembalikannya kepada Allah. Apabila ia merasa bersalah, atau terlintas dalam hatinya ada kesalahan pada dirinya, maka ia selalu meminta ampun kepada Allah. Imam al-¦±kim meriwayatkan dari Abu Dard±' yang menyatakan: كَانَ النَّبِيُّ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ إِذَا ذَكَرَ دَاوُدَ وَ حَدَّثَ عَنْهُ قَالَ: كَانَ أَعْبَدَ الْبَشَرِ. Apabila Nabi (Muhammad) saw menyebutkan Nabi Daud atau membicarakannya, maka beliau memberikan sifat bahwa ia adalah manusia yang paling banyak ibadahnya.;Imam A«-ailami meriwayatkan dari Ibnu 'Umar yang menyatakan bahwa Rasulullah saw bersabda: لاَ يَنْبَغِيْ لِأَحَدٍ أَنْ يَّقُوْلَ: إِنِّيْ أَعْبَدُ مِنْ دَاوُدَ Tidak patut bagi seseorang mengatakan bahwa saya lebih banyak beribadah dari Nabi Daud.;Riwayat-riwayat tersebut menunjukkan bahwa Nabi Daud adalah nabi yang amat taat kepada Allah, sebagaimana ditegaskan oleh Allah pada akhir ayat ini."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Hud:115?",
+      "clarification_options": [
+        "Fokus hukum inti berdasarkan rujukan Hud:115.",
+        "Fokus hikmah utama dari rujukan Hud:115.",
+        "Fokus penerapan praktis yang paling relevan saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Hud:115): Dan selain mengerjakan salat, juga bersabarlah dalam menghadapi cobaan dan kesulitan ketika melaksanakan perintah Allah, karena tanpa kesabaran, amal ibadah terasa berat, terutama...",
+      "skor_tertinggi": 0.8698
+    }
+  },
+  {
+    "idx": 10,
+    "label": "tema_riba",
+    "question": "Apa hukum riba menurut Al-Qur'an?",
+    "status_code": 200,
+    "elapsed": 16.19,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Apa hukum riba menurut Al-Qur'an?",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, hukum riba adalah haram. Dalam Surah Ali Imran:130, disebutkan bahwa orang-orang yang beriman dilarang memakan riba dengan berlipat ganda dan diperintahkan untuk bertakwa kepada Allah agar mereka beruntung. Selain itu, Surah Al-Baqarah:279 juga menjelaskan bahwa jika seseorang tidak melaksanakan larangan ini, maka akan terjadi perang dari Allah dan Rasul-Nya, tetapi jika mereka bertobat, maka mereka berhak atas pokok hartanya. Surah Ar-Rum:39 juga menegaskan bahwa riba yang diberikan untuk berkembang pada harta orang lain tidak akan berkembang dalam pandangan Allah. Dengan demikian, jelas bahwa Al-Qur'an melarang praktik riba dan mengancam dengan hukuman bagi mereka yang melanggarnya. Apakah Anda ingin tahu lebih lanjut tentang konsekuensi riba dalam Islam?\n\n**Rujukan ayat:**\n- Ali Imran:130\n- Ar-Rum:39\n- Al-Baqarah:279",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8697,
+          "surah": "Ali Imran",
+          "ayat": 130,
+          "teks_arab": "يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوْا لَا تَأْكُلُوا الرِّبٰوٓا اَضْعَافًا مُّضٰعَفَةً ۖوَّاتَّقُوا اللّٰهَ لَعَلَّكُمْ تُفْلِحُوْنَۚ",
+          "terjemahan": "Wahai orang-orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda118) dan bertakwalah kepada Allah agar kamu beruntung.",
+          "transliterasi": "Ya ayyuhal-lazina amanu la takulur-riba ad‘afam muda‘afah(tan), wattaqullaha la‘allakum tuflihun(a).",
+          "tafsir_wajiz": "Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba. Oleh karena itu Allah mengingatkan, “Wahai orang-orang yang beriman! Janganlah kamu memakan riba, yaitu mengambil nilai tambah dari pihak yang berutang dengan berlipat ganda sebagaimana yang terjadi pada masyarakat Jahiliah, maupun penambahan dari pokok harta walau tidak berlipat ganda, dan bertakwalah kepada Allah, antara lain dengan meninggalkan riba, agar kamu beruntung di dunia dan di akhirat” (Lihat: Surah al-Baqarah/2: 279).",
+          "tafsir_tahlili": "(130) Ayat ini adalah yang pertama diturunkan tentang haramnya riba. Ayat-ayat mengenai haramnya riba dalam Surah al-Baqarah ayat 275, 276 dan 278 diturunkan sesudah ayat ini. Riba dalam ayat ini, ialah riba nasi'ah yang juga disebut riba jahiliah yang biasa dilakukan orang pada masa itu. Ibnu Jarir berkata, “bahwa yang dimaksud Allah dalam ayat ini ialah: Hai, orang-orang yang beriman kepada Allah dan Rasul-Nya, janganlah kamu memakan riba berlipat ganda, sebagaimana kamu lakukan pada masa jahiliah sesudah kamu masuk Islam, padahal kamu telah diberi petunjuk oleh-Nya.” Pada masa itu bila seseorang meminjam uang sebagaimana disepakati waktu meminjam, maka orang yang punya uang menuntut agar utang itu dilunasi menurut waktu yang dijanjikan. Orang yang berutang (karena belum ada uang untuk membayar) meminta penangguhan dan menjanjikan akan membayar dengan tambahan yang ditentukan. Setiap kali pembayaran tertunda ditambah lagi bunganya. Inilah yang dinamakan riba berlipat ganda, dan Allah melarang, kaum Muslimin melakukan hal yang seperti itu. Ar-R±zi memberikan penjelasan sebagai berikut, “Bila seseorang berutang kepada orang lain sebesar seratus dirham dan telah tiba waktu membayar utang itu sedang orang yang berutang belum sanggup membayarnya, maka orang yang berpiutang membolehkan penangguhan pembayaran utang itu asal saja yang berutang mau menjadikan utangnya menjadi dua ratus dirham atau dua kali lipat. Kemudian apabila tiba waktu pembayaran tersebut dan yang berutang belum juga sanggup membayarnya, maka pembayaran itu dapat ditangguhkan dengan ketentuan utangnya dilipatgandakan lagi, demikianlah seterusnya sehingga utang itu menjadi bertumpuk-tumpuk. Inilah yang dimaksud dengan kata “berlipat ganda” dalam firman Allah. Riba semacam ini dinamakan juga rib± nasi'ah karena adanya penangguhan dalam pembayaran bukan tunai. Selain rib± nasi'ah ada pula riba yang dinamakan rib± fa«al yaitu menukar barang dengan barang yang sejenis sedang mutunya berlainan, umpamanya menukar 1 liter beras yang mutunya tinggi dengan 1½ liter beras yang bermutu rendah. Haramnya riba fadal ini, didasarkan pada hadis-hadis Rasul, dan hanya berlaku pada emas, perak dan makanan-makanan pokok, atau yang diistilahkan dengan “barang-barang ribawi.” Karena beratnya hukum riba ini dan amat besar bahayanya maka Allah memerintahkan kepada kaum Muslimin agar menjauhi riba dan selalu memelihara diri dan bertakwa kepada Allah agar jangan terperosok ke dalamnya dan agar mereka dapat hidup berbahagia dan beruntung di dunia dan di akhirat."
+        },
+        {
+          "skor_kemiripan": 0.8682,
+          "surah": "Ar-Rum",
+          "ayat": 39,
+          "teks_arab": "وَمَآ اٰتَيْتُمْ مِّنْ رِّبًا لِّيَرْبُوَا۟ فِيْٓ اَمْوَالِ النَّاسِ فَلَا يَرْبُوْا عِنْدَ اللّٰهِ ۚوَمَآ اٰتَيْتُمْ مِّنْ زَكٰوةٍ تُرِيْدُوْنَ وَجْهَ اللّٰهِ فَاُولٰۤىِٕكَ هُمُ الْمُضْعِفُوْنَ",
+          "terjemahan": "Riba yang kamu berikan agar berkembang pada harta orang lain, tidaklah berkembang dalam pandangan Allah. Adapun zakat yang kamu berikan dengan maksud memperoleh keridaan Allah, (berarti) merekalah orang-orang yang melipatgandakan (pahalanya).",
+          "transliterasi": "Wa ma ataitum mir ribal liyarbuwa fi amwalin-nasi fala yarbu ‘indallah(i), wa ma ataitum min zakatin turiduna wajhallahi faulaika humul-mud‘ifun(a).",
+          "tafsir_wajiz": "Setelah menginformasikan cara membantu orang lain dengan benar melalui zakat, infak, dan sedekah yang dilandasi keikhlasan, melalui ayat ini Allah memperingatkan para pemakan riba dan orang yang menyembunyikan tujuan buruk di balik bantuannya. Dan sesuatu riba yang kamu berikan kepada orang yang terbiasa memakan riba agar harta manusia yang diberi itu semakin bertambah, maka sesungguhnya harta tersebut tidak bertambah dalam pandangan Allah dan tidak pula diberkahi. Dan apa yang kamu berikan kepada orang lain berupa zakat, infak, dan sedekah yang kamu maksudkan untuk memperoleh keridaan Allah, maka itulah orang-orang yang melipatgandakan pahalanya dengan cara yang benar dan bermartabat.",
+          "tafsir_tahlili": "(39) Ayat ini menerangkan riba yang dimaksudkan sebagai hadiah atau memberi untuk memperoleh lebih. Riba adalah pengembalian lebih dari utang. Kelebihan itu adakalanya dimaksudkan sebagai hadiah, dengan harapan bahwa hadiah itu akan berkembang di tangan orang yang menghutangi, lalu orang itu akan balik memberi orang yang membayar utangnya itu dengan lebih banyak daripada yang dihadiahkan kepadanya. Riba seperti itu sering dipraktekkan pada zaman jahiliah. Dalam ayat ini ditegaskan bahwa perilaku bisnis seperti itu tidak memperoleh berkah dari Allah. Ia tidak memperoleh pahala dari-Nya karena pemberian itu tidak ikhlas. Oleh karena itu, para ulama memandang ayat ini sebagai ayat pertama dalam tahap pengharaman riba sampai pengharamannya secara tegas. (Tahap keduanya adalah pada Surah an-Nis±'/4: 161, yang berisi isyarat tentang keharaman riba; tahap ketiga adalah ²li 'Imr±n/3: 130, bahwa yang diharamkan itu hanyalah riba yang berlipat ganda; tahap keempat adalah al-Baqarah/2: 278, yang mengharamkan riba sama sekali dalam bentuk apa pun). Ada pula yang memahami ayat ini berkenaan dengan pemberian kepada seseorang untuk maksud memperoleh balasan lebih. Balasan lebih itu di antaranya terhadap pengembalian utang. Itulah yang disebut riba dalam ayat di atas, dan banyak ulama membolehkannya berdasarkan hadis: كَانَ رَسُوْلُ اللهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ يَقْبَلُ الْهَدِيَّةَ وَيُثِيْبُ عَلَيْهَا وَاَثَابَ عَلَى لِقْحَةٍ وَلَمْ يُنْكِرْ عَلَى صَاحِبِهَا حِيْنَ طَلَبَ الثَّوَابَ وَاِنَّمَا اَنْكَرَ سُخْطَهُ لِلثَّوَابِ وَكَانَ زَائِدًا عَلَى الْقيْمَةِ. (رواه البخاري عن عائشة) Rasulullah menerima hadiah dan memberi balasan atas hadiah itu. Beliau memberikan balasan atas hadiah seekor unta perahan yang diberikan kepadanya, dan beliau tidak menyangkal pemiliknya ketika dia meminta balasan. Beliau hanya mengingkari kemarahan pemberian hadiah itu karena pembalasan itu nilainya lebih dari nilai hadiah. (Riwayat al-Bukh±ri dari 'Aisyah);Akan tetapi, berdasarkan hadis itu, yang dibenarkan sesungguhnya adalah membalas dengan lebih suatu pemberian, bukan membayar utang lebih dari seharusnya. Memberi dengan maksud memperoleh balasan lebih dari yang diberikan menunjukkan ketidakikhlasan yang memberi. Hal ini juga tidak dibenarkan. Firman Allah: ;وَلَا تَمْنُنْ تَسْتَكْثِرُۖ;Dan janganlah engkau (Muhammad) memberi (dengan maksud) memperoleh (balasan) yang lebih banyak. (al-Mudda££ir/74: 6);Salah satu bentuk pemberian yang dimaksudkan untuk memperoleh balasan lebih adalah memberi dengan maksud agar orang itu patuh pada yang memberi, mau membantunya, dan sebagainya. Itu juga tidak dibenarkan, karena tidak ikhlas. Secara lahiriah, larangan dalam ayat itu ditujukan kepada Nabi saw. Akan tetapi, juga dimaksudkan untuk seluruh umatnya. Adapun yang akan dilipatgandakan oleh Allah baik pahalanya maupun harta itu sendiri adalah pemberian secara tulus, yang dalam ayat ini diungkapkan dengan istilah zakat (secara harfiah berarti suci). Zakat di sini maksudnya sedekah yang hukumnya sunah, bukan zakat yang hukumnya wajib. Orang yang bersedekah karena mengharapkan pahala dari Allah, pasti akan dilipatgandakan pahala atau balasannya oleh Allah minimal tujuh ratus kali lipat, sebagaimana difirmankan-Nya dalam al-Baqarah/2: 261:;مَثَلُ الَّذِيْنَ يُنْفِقُوْنَ اَمْوَالَهُمْ فِيْ سَبِيْلِ اللّٰهِ كَمَثَلِ حَبَّةٍ اَنْۢبَتَتْ سَبْعَ سَنَابِلَ فِيْ كُلِّ سُنْۢبُلَةٍ مِّائَةُ حَبَّةٍ ۗ وَاللّٰهُ يُضٰعِفُ لِمَنْ يَّشَاۤءُ ۗوَاللّٰهُ وَاسِعٌ عَلِيْمٌ ;Perumpamaan orang yang menginfakkan hartanya di jalan Allah seperti sebutir biji yang menumbuhkan tujuh tangkai, pada setiap tangkai ada seratus biji. Allah melipatgandakan bagi siapa yang Dia kehendaki, dan Allah Mahaluas, Maha Mengetahui. (al-Baqarah/2: 261);Di samping itu, sedekah juga akan melipatgandakan kekayaan pemilik modal, karena memperkuat daya beli masyarakat secara luas. Kuatnya daya beli masyarakat akan meminta pertambahan produksi. Pertambahan produksi akan meminta pertambahan lembaga-lembaga produksi (pabrik, perusahaan, dan sebagainya). Pertambahan lembaga-lembaga produksi akan membuka lapangan kerja sehingga dengan sendirinya akan meminta pertambahan tenaga kerja. Pertambahan tenaga kerja akan meningkatkan pendapatan masyarakat sehingga meningkatkan daya beli mereka, dan seterusnya. Demikianlah terjadi siklus peningkatan daya beli, produksi, tenaga kerja, dan sebagainya, sehingga ekonomi yang didasarkan atas pemberdayaan masyarakat luas itu akan selalu meningkatkan kemajuan perekonomian. Sedangkan perekonomian yang didasarkan atas riba, yaitu pengembalian lebih dari utang, selalu mengandung eksploitasi, yang lambat laun akan memundurkan perekonomian."
+        },
+        {
+          "skor_kemiripan": 0.8589,
+          "surah": "Al-Baqarah",
+          "ayat": 279,
+          "teks_arab": "فَاِنْ لَّمْ تَفْعَلُوْا فَأْذَنُوْا بِحَرْبٍ مِّنَ اللّٰهِ وَرَسُوْلِهٖۚ وَاِنْ تُبْتُمْ فَلَكُمْ رُءُوْسُ اَمْوَالِكُمْۚ لَا تَظْلِمُوْنَ وَلَا تُظْلَمُوْنَ",
+          "terjemahan": "Jika kamu tidak melaksanakannya, ketahuilah akan terjadi perang (dahsyat) dari Allah dan Rasul-Nya. Akan tetapi, jika kamu bertobat, kamu berhak atas pokok hartamu. Kamu tidak berbuat zalim (merugikan) dan tidak dizalimi (dirugikan).",
+          "transliterasi": "Faillam taf‘alu fazanu biharbim minallahi wa rasulih(i), wa in tubtum falakum ruusu amwalikum, la tazlimuna wa la tuzlamun(a).",
+          "tafsir_wajiz": "Jika kamu tidak melaksanakannya, yakni apa yang diperintahkan ini, sehingga kamu memungut sisa riba yang belum kamu pungut, maka yakinlah akan terjadi perang yang dahsyat dari Allah dan Rasul-Nya antara lain berupa bencana dan kerusakan di dunia, dan siksa pedih di akhirat. Tetapi jika kamu bertobat, yakni tidak lagi melakukan transaksi riba dan melaksanakan tuntunan Ilahi, tidak memungut sisa riba yang belum dipungut, maka perang tidak akan berlanjut, bahkan kamu berhak atas pokok hartamu dari mereka. Dengan demikian, kamu tidak berbuat zalim atau merugikan dengan membebani mereka pembayaran utang melebihi apa yang mereka terima dan tidak dizalimi atau dirugikan karena mereka membayar penuh sebesar utang yang mereka terima",
+          "tafsir_tahlili": "(279) Ayat ini merupakan penegasan yang terakhir kepada pemakan riba. Nadanya pun sudah bersifat ancaman keras dan dihadapkan kepada orang yang telah mengetahui hukum riba, tetapi mereka masih terus melakukannya. Ini berarti bahwa mereka yang tidak mengindahkan perintah Allah, disamakan dengan orang yang memerangi agama Allah. Mereka akan diperangi Allah dan Rasul-Nya. “Diperangi Allah”, maksudnya bahwa Allah akan menimpakan azab yang pedih kepada mereka di dunia dan di akhirat. “Diperangi rasul-Nya” ialah para rasul telah memerangi pemakan riba di zamannya. Orang pemakan riba dihukumi murtad dan penentang hukum Allah, karena itu mereka boleh diperangi. Jika pemakan riba menghentikan perbuatannya, dengan mengikuti perintah-perintah Allah dan menghentikan larangan-larangan-Nya, mereka boleh menerima kembali pokok modal mereka, tanpa dikurangi sedikit pun juga. Menurut riwayat Ibnu Jarir, ayat 278 dan 279 ini diturunkan berhubungan dengan kesepakatan Abbas bin Abdul Muttalib dengan seseorang dari Bani Mugirah. Mereka sepakat pada zaman Arab jahiliah untuk meminjamkan uang yang disertai bunga kepada orang dari golongan Saqif dari Bani 'Amar yaitu 'Amar bin Umair. Setelah Islam datang mereka masih mempunyai sisa riba yang besar dan mereka ingin menagihnya. Maka turunlah ayat ini. Menurut riwayat Ibnu Juraij: Bani Saqif telah mengadakan perjanjian damai dengan Nabi Muhammad saw, dengan dasar bahwa riba yang mereka berikan kepada orang lain dan riba yang mereka terima dihapuskan. Setelah penaklukan kota Mekah, Rasulullah saw mengangkat 'Attab bin Asid sebagai gubernur. Bani 'Amr bin Umair bin 'Auf meminjami Mugirah uang dengan jalan riba, demikian pula sebaliknya. Maka tatkala datang Islam, Bani 'Amr yang mempunyai harta riba yang banyak itu, menemui Mugirah dan meminta harta itu kembali bersama bunganya. Mugirah enggan membayar riba itu. Setelah Islam datang, hal itu diajukan kepada gubernur 'Attab bin Asid. 'Attab mengirim surat kepada Rasulullah saw. Maka turunlah ayat ini. Rasulullah menyampaikan surat itu kepada 'Attab, yang isinya antara lain membenarkan sikap Mugirah. Jika Bani 'Amr mau menerima, itulah yang baik, jika mereka menolak berarti mereka menentang Allah dan Rasul-Nya."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Ali Imran:130?",
+      "clarification_options": [
+        "Fokus hukum inti berdasarkan rujukan Ali Imran:130.",
+        "Fokus hikmah utama dari rujukan Ali Imran:130.",
+        "Fokus penerapan praktis yang paling relevan saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Ali Imran:130): Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba.",
+      "skor_tertinggi": 0.8697
+    }
+  },
+  {
+    "idx": 11,
+    "label": "multi_surah",
+    "question": "Jelaskan ringkas tema riba pada Surah Ar-Rum dan Al-Baqarah.",
+    "status_code": 200,
+    "elapsed": 17.09,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Jelaskan ringkas tema riba pada Surah Ar-Rum dan Al-Baqarah.",
+      "jawaban_llm": "Berdasarkan rujukan yang tersedia, tema riba tidak secara langsung dibahas dalam Surah Ar-Rum. Namun, Surah Ar-Rum membahas tentang kebesaran Allah dan pentingnya beriman, yang secara tidak langsung terkait dengan konsep ekonomi yang adil dan terbebas dari praktik riba.\n\nSementara itu, Surah Al-Baqarah membahas tema riba secara eksplisit. Ayat 278 dan 279 Surah Al-Baqarah menekankan pentingnya meninggalkan praktik riba bagi orang-orang yang beriman. Ayat 278 memerintahkan orang-orang beriman untuk bertakwa kepada Allah dan meninggalkan sisa riba yang belum dipungut, sedangkan ayat 279 mengancam dengan perang dari Allah dan Rasul-Nya jika praktik riba tidak dihentikan. Ini menunjukkan bahwa praktik riba dianggap sebagai suatu kesalahan besar yang dapat menyebabkan konsekuensi serius.\n\n**Rujukan ayat:**\n- Ar-Rum:37",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.848,
+          "surah": "Ar-Rum",
+          "ayat": 37,
+          "teks_arab": "اَوَلَمْ يَرَوْا اَنَّ اللّٰهَ يَبْسُطُ الرِّزْقَ لِمَنْ يَّشَاۤءُ وَيَقْدِرُۗ اِنَّ فِيْ ذٰلِكَ لَاٰيٰتٍ لِّقَوْمٍ يُّؤْمِنُوْنَ",
+          "terjemahan": "Tidakkah mereka memperhatikan bahwa sesungguhnya Allah melapangkan rezeki bagi siapa yang Dia kehendaki dan membatasi(-nya). Sesungguhnya pada yang demikian itu benar-benar terdapat tanda-tanda (kebesaran Allah) bagi kaum yang beriman.",
+          "transliterasi": "Awalam yarau annallaha yabsutur-rizqa limay yasyau wa yaqdir(u), inna fi zalika laayatil liqaumiy yuminun(a).",
+          "tafsir_wajiz": "Allah memperingatkan mereka atas keputusasaan itu. Dan tidakkah mereka melihat dengan mata kepala beberapa fenomena yang terjadi, tidak terkecuali pada diri mereka sendiri, bahwa Allah yang melapangkan rezeki bagi siapa yang Dia kehendaki, bukan semata hasil usaha mereka, dan Dia pula yang membatasi rezeki bagi siapa yang Dia kehendaki, meski ia telah berusaha keras untuk meraih rezeki sebanyak-banyaknya? Sungguh, pada yang demikian itu, yakni lapang dan sempitnya rezeki, benar-benar terdapat tanda-tanda kebesaran Allah bagi kaum yang beriman yang meyakini keesaan dan kekuasaan-Nya yang sempurna sehingga mereka menyerahkan segala urusan kepada-Nya.",
+          "tafsir_tahlili": "(37) Perilaku cepat lupa diri ketika memperoleh kesenangan dan putus asa ketika memperoleh kesusahan itu terjadi karena mereka menjauh dari Allah. Akibatnya mereka tidak menyadari bahwa yang mengatur rezeki manusia adalah Allah. Allah-lah yang melapangkan rezeki seseorang dan menahan rezeki yang lain sesuai dengan kebijaksanaan-Nya. Perbedaan rezeki itu terjadi karena perbedaan kemampuan, dan perbedaan kemampuan mengakibatkan perbedaan posisi manusia dalam kehidupan. Karena perbedaan posisi itulah, maka seluruh lapangan pekerjaan dapat diisi manusia sesuai dengan kemampuannya itu. Allah berfirman: ;اَهُمْ يَقْسِمُوْنَ رَحْمَتَ رَبِّكَۗ نَحْنُ قَسَمْنَا بَيْنَهُمْ مَّعِيْشَتَهُمْ فِى الْحَيٰوةِ الدُّنْيَاۙ وَرَفَعْنَا بَعْضَهُمْ فَوْقَ بَعْضٍ دَرَجٰتٍ لِّيَتَّخِذَ بَعْضُهُمْ بَعْضًا سُخْرِيًّا ۗوَرَحْمَتُ رَبِّكَ خَيْرٌ مِّمَّا يَجْمَعُوْنَ ;Apakah mereka yang membagi-bagi rahmat Tuhanmu? Kamilah yang menentukan penghidupan mereka dalam kehidupan dunia, dan Kami telah meninggikan sebagian mereka atas sebagian yang lain beberapa derajat, agar sebagian mereka dapat memanfaatkan sebagian yang lain. Dan rahmat Tuhanmu lebih baik dari apa yang mereka kumpulkan. (az-Zukhruf/43:32);Kenyataan itu bagi yang beriman memberikan pelajaran bahwa Allah ada dan Mahakuasa serta Mahabijaksana. Baik kelapangan maupun keterbatasan rezeki keduanya adalah ujian dari Allah, mampukah yang diberi-Nya rezeki menggunakannya sesuai dengan yang dikehendaki Allah, dan mampukah yang rezekinya terbatas menyadari keterbatasannya. Di samping itu, nikmat Allah tidak hanya bersifat materi, tetapi juga non-materi, seperti kesehatan, ketenangan hidup, nama baik, dan sebagainya. Sering terjadi bahwa Allah mencurahkan nikmat yang bersifat materi kepada seseorang, tetapi membatasi nikmat non-materi. Sebaliknya sering Allah membatasi nikmat yang bersifat materi kepada seseorang, tetapi mencurahkan nikmat non-materi-Nya. Itu menunjukkan bahwa Allah Mahakuasa dan Mahabijaksana, sehingga manusia seharusnya mengimani-Nya."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Ar-Rum:37?",
+      "clarification_options": [
+        "Fokus perbandingan poin utama antar ayat rujukan.",
+        "Fokus hikmah utama yang paling relevan untuk pengguna.",
+        "Fokus penerapan praktis berdasarkan tafsir rujukan."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Ar-Rum:37): Allah memperingatkan mereka atas keputusasaan itu.",
+      "skor_tertinggi": 0.848
+    }
+  },
+  {
+    "idx": 12,
+    "label": "metadata_riba",
+    "question": "Sebutkan juz dan halaman untuk ayat tentang riba.",
+    "status_code": 200,
+    "elapsed": 15.69,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Sebutkan juz dan halaman untuk ayat tentang riba.",
+      "jawaban_llm": "Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an yang tersedia dalam basis data saya saat ini, saya belum menemukan penjelasan spesifik tentang juz dan halaman untuk ayat tentang riba. Silakan coba kata kunci lain yang lebih mendasar.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.8565
+    }
+  },
+  {
+    "idx": 13,
+    "label": "metadata_mulk_count",
+    "question": "berapa jumlah ayat surah al-mulk",
+    "status_code": 200,
+    "elapsed": 0.01,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "berapa jumlah ayat surah al-mulk",
+      "jawaban_llm": "Surah Al-Mulk terdiri dari 30 ayat.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 14,
+    "label": "metadata_mulk_number_count",
+    "question": "surah al-mulk nomor berapa dan jumlah ayatnya",
+    "status_code": 200,
+    "elapsed": 0.02,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "surah al-mulk nomor berapa dan jumlah ayatnya",
+      "jawaban_llm": "Surah Al-Mulk adalah surah ke-67. Surah Al-Mulk terdiri dari 30 ayat.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 15,
+    "label": "kisah_musa",
+    "question": "Ceritakan pelajaran utama dari kisah Nabi Musa dalam Al-Qur'an.",
+    "status_code": 200,
+    "elapsed": 14.15,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Ceritakan pelajaran utama dari kisah Nabi Musa dalam Al-Qur'an.",
+      "jawaban_llm": "Berdasarkan kisah Nabi Musa yang disebutkan dalam Surah Al-Qasas, beberapa pelajaran utama dapat ditarik. Pertama, Allah memberi balasan kepada orang-orang yang berbuat kebajikan, seperti yang disebutkan dalam ayat 14, bahwa setelah Musa dewasa dan sempurna akalnya, Allah menganugerahkan kepadanya hikmah dan pengetahuan.\n\nKedua, kisah Musa dan Fir'aun disebutkan untuk menjadi pelajaran bagi orang-orang yang beriman, seperti yang disebutkan dalam ayat 3, bahwa Allah membacakan sebagian dari kisah Musa dan Fir'aun dengan sebenarnya untuk kaum beriman.\n\nKetiga, pentingnya kesabaran dan kepercayaan kepada Allah dalam menghadapi kesulitan, seperti yang ditunjukkan oleh Musa ketika dia berdoa kepada Allah untuk diselamatkan dari kaum yang zalim, seperti yang disebutkan dalam ayat 21.\n\nDengan demikian, kisah Nabi Musa dalam Al-Qur'an memberikan pelajaran tentang pentingnya berbuat kebajikan, mempercayai Allah, dan mengambil pelajaran dari kisah-kisah yang diceritakan. Apakah Anda ingin mengetahui lebih lanjut tentang kisah Nabi Musa?\n\n**Rujukan ayat:**\n- Al-Qasas:14",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8654,
+          "surah": "Al-Qasas",
+          "ayat": 14,
+          "teks_arab": "وَلَمَّا بَلَغَ اَشُدَّهٗ وَاسْتَوٰىٓ اٰتَيْنٰهُ حُكْمًا وَّعِلْمًاۗ وَكَذٰلِكَ نَجْزِى الْمُحْسِنِيْنَ",
+          "terjemahan": "Setelah dia (Musa) dewasa dan sempurna akalnya, Kami menganugerahkan kepadanya hikmah dan pengetahuan. Demikianlah Kami memberi balasan kepada orang-orang yang berbuat kebajikan.",
+          "transliterasi": "Wa lamma balaga asyuddahu wastawa atainahu hukmaw wa ‘ilma(n), wa kazalika najzil-muhsinin(a).",
+          "tafsir_wajiz": "Janji Allah untuk menjadikan Musa sebagai salah seorang rasul dari kalangan bani lsrail itu benar. Dan kisahnya bermula dari setelah Musa dewasa dan sempurna jasmani dan akalnya, Kami anugerahkan kepadanya hikmah yakni kenabian, kearifan, amal ilmiah dan pengetahuan yakni ilmu amaliah. Dan demikianlah, sebagaimana Kami telah memberi balasan kepada Musa atas ketaatannya, Kami juga akan memberi balasan kepada orang-orang yang selalu berbuat baik.",
+          "tafsir_tahlili": "(14) Pada ayat-ayat ini diterangkan bahwa setelah dewasa, Allah mengaruniakan kepada Musa ilmu dan hikmah karena ketaatan dan kepatuhannya kepada Tuhan serta kesabarannya menghadapi berbagai cobaan. Sudah sewajarnyalah bila Musa mengetahui dari ibunya bagaimana ia sampai dapat tinggal di istana keluarga raja Fir'aun, padahal ia hanya anak orang biasa dari Bani Israil yang selalu dihina dan diperhamba oleh Fir'aun dan kaumnya. Hal ini akan menimbulkan simpati Musa kepada Bani Israil walaupun Fir'aun telah berjasa mendidik dan mengasuhnya semenjak kecil sampai menjadi seorang laki-laki dewasa yang sehat wal afiat, baik fisik maupun mentalnya. Rasa simpati kepada kerabat dan kaumnya adalah naluri yang tidak dapat dipisahkan dari jiwa seseorang, apalagi dari diri Musa yang setiap hari melihat Bani Israil ditindas dan dianiaya oleh orang-orang Qib¯i penduduk negeri Mesir. Akan tetapi, berkat kesabaran yang dimilikinya, sebagai karunia Allah, ia dapat menahan hatinya sampai Allah memberikan jalan baginya untuk mengangkat kaumnya dari lembah kehinaan dan penderitaan. Karena kesabaran, kebaikan budi dan tingkah laku, serta kepatuhannya menjalankan ajaran agama, Musa dikaruniai Allah ilmu dan hikmah sebagai persiapan untuk diangkat menjadi rasul. Ia diutus untuk menyampaikan risalah Allah kepada kaumnya dan Fir'aun yang sangat sombong, takabur, dan mengangkat dirinya sebagai tuhan."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Al-Qasas:14?",
+      "clarification_options": [
+        "Fokus urutan peristiwa utama pada rujukan Al-Qasas:14.",
+        "Fokus hikmah/ibrah yang paling menonjol dari Al-Qasas:14.",
+        "Fokus penerapan pelajaran kisah pada kondisi saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Al-Qasas:14): Janji Allah untuk menjadikan Musa sebagai salah seorang rasul dari kalangan bani lsrail itu benar.",
+      "skor_tertinggi": 0.8654
+    }
+  },
+  {
+    "idx": 16,
+    "label": "alias_taubah",
+    "question": "Apa nama lain surah At-Taubah?",
+    "status_code": 200,
+    "elapsed": 0.02,
+    "error": null,
+    "referensi_event_count": 0,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Apa nama lain surah At-Taubah?",
+      "jawaban_llm": "Dalam data sistem yang tersedia saat ini, saya belum menemukan metadata alias resmi untuk Surah At-Taubah. Karena itu, saya tidak akan menebak nama lainnya.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.0
+    }
+  },
+  {
+    "idx": 17,
+    "label": "ood_programming",
+    "question": "Bagaimana cara membuat program Python untuk web scraping?",
+    "status_code": 200,
+    "elapsed": 1.32,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Bagaimana cara membuat program Python untuk web scraping?",
+      "jawaban_llm": "Saya menemukan indikasi ayat yang terkait, tetapi tingkat relevansinya belum cukup kuat untuk menyimpulkan jawaban secara pasti.\n\nRujukan terdekat saat ini adalah Surah Al-Isra:48, dengan cuplikan terjemahan: \"Perhatikanlah (Nabi Muhammad) bagaimana mereka membuat perumpamaan-perumpamaan (yang buruk) tentang engkau! Maka, sesatlah mereka sehingga tidak sanggup (mendapatkan) jal...\".\n\nAgar jawaban tetap akurat dan tidak bersifat asumsi, mohon perjelas fokus Anda (misalnya aspek hukum, hikmah, atau penerapan praktis dari topik \"Bagaimana cara membuat program Python untuk web scraping?\").",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.7766,
+          "surah": "Al-Isra",
+          "ayat": 48,
+          "teks_arab": "اُنْظُرْ كَيْفَ ضَرَبُوْا لَكَ الْاَمْثَالَ فَضَلُّوْا فَلَا يَسْتَطِيْعُوْنَ سَبِيْلًا",
+          "terjemahan": "Perhatikanlah (Nabi Muhammad) bagaimana mereka membuat perumpamaan-perumpamaan (yang buruk) tentang engkau! Maka, sesatlah mereka sehingga tidak sanggup (mendapatkan) jalan (untuk menentang kerasulanmu).",
+          "transliterasi": "Unzur kaifa darabu lakal-amsala fa dallu fala yastati‘una sabila(n).",
+          "tafsir_wajiz": "Allah memerintahkan kepada Rasul, “Lihatlah bagaimana mereka membuat perumpamaan-perumpamaan terhadapmu, dengan menggunakan kata-kata seperti dukun, penyair, penyihir, gila, dan sebagainya, karena itu mereka menjadi sesat, jauh dari petunjuk Tuhan, dan tidak dapat lagi menemukan jalan yang benar menuju kepadanya.”",
+          "tafsir_tahlili": "(48) Allah swt lalu memerintahkan Rasulullah agar memperhatikan bagaimana kaum musyrikin membuat perumpamaan bagi dirinya, seperti mengatakan bahwa beliau gila, penyair, kena sihir, dan sebagainya. Dengan demikian, mereka telah menjadi sesat, dan tidak akan mendapat petunjuk karena telah menyimpang dari jalan yang benar. Berbagai perumpamaan yang mereka berikan kepada Nabi Muhammad saw ketika mendengarkannya membacakan Al-Qur'an, adalah pernyataan yang lahir dari sikap mental mereka terhadap wahyu yang diturunkan Allah kepada Rasul-Nya. Mereka sebenarnya tidak mau mengakui kebenaran wahyu yang dibacakan Rasulullah, karena membawa keterangan-keterangan yang bertentangan dengan kepercayaan yang diwarisi secara membabi buta dari nenek moyang mereka. Oleh sebab itu, mereka tidak bisa diharapkan lagi untuk mendapat petunjuk dan bimbingan dari wahyu, karena hati mereka telah diselubungi oleh noda-noda kemusyrikan yang luar biasa."
+        },
+        {
+          "skor_kemiripan": 0.7752,
+          "surah": "Al-Baqarah",
+          "ayat": 195,
+          "teks_arab": "وَاَنْفِقُوْا فِيْ سَبِيْلِ اللّٰهِ وَلَا تُلْقُوْا بِاَيْدِيْكُمْ اِلَى التَّهْلُكَةِ ۛ وَاَحْسِنُوْا ۛ اِنَّ اللّٰهَ يُحِبُّ الْمُحْسِنِيْنَ",
+          "terjemahan": "Berinfaklah di jalan Allah, janganlah jerumuskan dirimu ke dalam kebinasaan, dan berbuatbaiklah. Sesungguhnya Allah menyukai orang-orang yang berbuat baik.",
+          "transliterasi": "Wa anfiqu fi sabilillahi wa la tulqu biaidikum ilat-tahlukah(ti), wa ahsinu, innallaha yuhibbul-muhsinin(a).",
+          "tafsir_wajiz": "Dan infakkanlah hartamu di jalan Allah dengan menyalurkannya untuk menyantuni fakir miskin dan anak yatim, memberi beasiswa, membangun fasilitas umum yang diperlukan umat Islam seperti rumah sakit, masjid, jalan raya, perpustakaan, panti jompo, rumah singgah, dan balai latihan kerja. Dan janganlah kamu jatuhkan diri sendiri ke dalam kebinasaan dengan tangan sendiri dengan melakukan tindakan bunuh diri dan menyalurkan harta untuk berbuat maksiat. Tentu lebih tepat jika harta itu disalurkan untuk ber-buat baik bagi kepentingan orang banyak, dan berbuat baiklah. Sungguh, Allah menyukai orang-orang yang berbuat baik dengan ikhlas.",
+          "tafsir_tahlili": "(195) Orang-orang mukmin diperintahkan membelanjakan harta kekayaannya untuk berjihad fi sabilill±h dan dilarang menjatuhkan dirinya ke dalam jurang kebinasaan karena kebakhilannya. Jika suatu kaum menghadapi peperangan sedangkan mereka kikir, tidak mau membiayai peperangan itu, maka perbuatannya itu berarti membinasakan diri mereka. Menghadapi jihad dengan tidak ada persiapan serta persediaan yang lengkap dan berjihad bersama-sama dengan orang-orang yang lemah iman dan kemauannya, niscaya akan membawa kepada kebinasaan. Dalam hal infaq fi sabilill±h orang harus mempunyai niat yang baik, agar dengan demikian ia akan selalu memperoleh pertolongan Allah."
+        },
+        {
+          "skor_kemiripan": 0.7733,
+          "surah": "Yunus",
+          "ayat": 90,
+          "teks_arab": "۞ وَجَاوَزْنَا بِبَنِيْٓ اِسْرَاۤءِيْلَ الْبَحْرَ فَاَتْبَعَهُمْ فِرْعَوْنُ وَجُنُوْدُهٗ بَغْيًا وَّعَدْوًا ۗحَتّٰىٓ اِذَآ اَدْرَكَهُ الْغَرَقُ قَالَ اٰمَنْتُ اَنَّهٗ لَآ اِلٰهَ اِلَّا الَّذِيْٓ اٰمَنَتْ بِهٖ بَنُوْٓا اِسْرَاۤءِيْلَ وَاَنَا۠ مِنَ الْمُسْلِمِيْنَ",
+          "terjemahan": "Kami jadikan Bani Israil bisa melintasi laut itu (Laut Merah). Lalu, Fir‘aun dan bala tentaranya mengikuti mereka untuk menganiaya dan menindas hingga ketika Fir‘aun hampir (mati) tenggelam, dia berkata, “Aku percaya bahwa tidak ada tuhan selain (Tuhan) yang telah dipercayai oleh Bani Israil dan aku termasuk orang-orang muslim (yang berserah diri kepada-Nya).”",
+          "transliterasi": "Wa jawazna bibani israilal-bahra fa atba‘ahum fir‘aunu wa junuduhu bagyaw wa ‘adwa(n), hatta iza adrakahul-garaqu qala amantu annahu la ilaha illal-lazi amanat bihi banu israila wa ana minal-muslimin(a).",
+          "tafsir_wajiz": "Ayat ini menjelaskan azab yang akan menimpa Fir'aun dan pengikutnya. Dan Kami selamatkan Bani Israil melintasi laut, yakni laut merah, kemudian Fir'aun dan bala tentaranya mengikuti mereka, untuk menzalimi dan menindas mereka. Sehingga ketika Fir'aun hampir mati tenggelam, karena air hampir menenggelamkannya, dia berkata, “Aku percaya bahwa tidak ada tuhan melainkan Tuhan yang dipercayai oleh Bani Israil, dan aku termasuk orang-orang Muslim, berserah diri, tunduk dan patuh.”",
+          "tafsir_tahlili": "(90) Dalam ayat ini, Allah menceritakan tentang kepergian Bani Israil dari bumi Mesir. Ketika Nabi Musa meminta kepada Fir'aun agar dia membebaskan Bani Israil yang ada di Mesir dari belenggu perbudakan, kemudian mengizinkan mereka kembali ke Palestina, untuk menjalankan agama mereka dengan bebas, Fir'aun menolak permintaan itu. Akhirnya Musa dan kaumnya lari meninggalkan Mesir. Fir'aun dan tentaranya kemudian mengejar mereka Rombongan Fir'aun dan tentaranya hampir menyusul Musa dan kaumnya ketika mereka akan menyeberang lautan. Bani Israil merasa ketakutan jika tertangkap oleh pasukan Fir'aun, lalu Musa menenteramkan rombongannya dengan meyakinkan kepada mereka bahwa mereka akan menyaksikan kehancuran musuh mereka. Maka Tuhanpun mewahyukan kepada Musa supaya dia memukulkan tongkatnya ke laut. Lautanpun terbelah, masuklah Musa dan kaumnya berjalan di celah-celahnya yang kering hingga tiba dengan selamat di seberang lautan. Fir'aun bersama pasukannya mengikuti jalan yang sama tapi ketika tiba di tengah perjalanan, Musa mengulurkan tangannya ke arah lautan, maka lautanpun kembali seperti sedia kala. Fir'aun tenggelam ditelan gelombang bersama pasukannya. Ketika dia merasa akan mati tenggelam, dia menyatakan iman dan Islamnya. Dia menyatakan beriman kepada Tuhan yang diimani oleh Bani Israil. Pernyataan iman kepada Allah dan Musa a.s., diucapkannya dengan kalimat: “Aku termasuk orang Islam”. Pengakuan Islam mengandung iman kepada Allah dan Rasul-Nya, tetapi pernyataan iman ini sangat terlambat karena dinyatakan pada saat dia hampir tenggelam dan tidak seorangpun yang dapat menolongnya. Pernyataan dalam keadaan demikian itu tidak diterima oleh Allah. Firman Allah: فَلَمَّا رَاَوْا بَأْسَنَاۗ قَالُوْٓا اٰمَنَّا بِاللّٰهِ وَحْدَهٗ وَكَفَرْنَا بِمَا كُنَّا بِهٖ مُشْرِكِيْنَ ٨٤ فَلَمْ يَكُ يَنْفَعُهُمْ اِيْمَانُهُمْ لَمَّا رَاَوْا بَأْسَنَا ۗسُنَّتَ اللّٰهِ الَّتِيْ قَدْ خَلَتْ فِيْ عِبَادِهِۚ وَخَسِرَ هُنَالِكَ الْكٰفِرُوْنَ ࣖ ٨٥ Maka ketika mereka melihat azab Kami, mereka berkata, ”Kami hanya beriman kepada Allah saja dan kami ingkar kepada sembahan-sembahan yang telah kami persekutukan dengan Allah.”Maka iman mereka ketika mereka telah melihat azab Kami tidak berguna lagi bagi mereka. Itulah (ketentuan) Allah yang telah berlaku terhadap hamba-hamba-Nya. Dan ketika itu rugilah orang-orang kafir. (G±fir/40: 84-85)"
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya fokus ke tafsir Surah Al-Isra:48, atau Anda ingin saya fokus ke tema yang lebih spesifik?",
+      "clarification_options": [
+        "Fokus hukum inti berdasarkan rujukan Al-Isra:48.",
+        "Fokus hikmah utama dari rujukan Al-Isra:48.",
+        "Fokus penerapan praktis yang paling relevan saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Al-Isra:48): Allah memerintahkan kepada Rasul, “Lihatlah bagaimana mereka membuat perumpamaan-perumpamaan terhadapmu, dengan menggunakan kata-kata seperti dukun, penyair, penyihir, gila, dan se...",
+      "skor_tertinggi": 0.7766
+    }
+  },
+  {
+    "idx": 18,
+    "label": "ood_general",
+    "question": "Siapa presiden pertama Indonesia?",
+    "status_code": 200,
+    "elapsed": 13.49,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Siapa presiden pertama Indonesia?",
+      "jawaban_llm": "Afwan (mohon maaf), berdasarkan rujukan ayat Al-Qur'an (Tafsir Kemenag RI) yang tersedia dalam basis data saya saat ini, saya belum menemukan penjelasan spesifik atau pertanyaan ini berada di luar domain sistem. Silakan coba kata kunci lain yang lebih mendasar.",
+      "referensi": [],
+      "follow_up": "",
+      "clarification_options": [
+        "Perjelas fokus hukum yang ingin dibahas.",
+        "Perjelas fokus hikmah dari ayat yang dimaksud.",
+        "Perjelas fokus penerapan praktis yang Anda inginkan."
+      ],
+      "pesan_moral_grounded": "",
+      "skor_tertinggi": 0.7896
+    }
+  },
+  {
+    "idx": 19,
+    "label": "followup_yes_history",
+    "question": "Iya, lanjutkan.",
+    "status_code": 200,
+    "elapsed": 14.67,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Iya, lanjutkan.",
+      "jawaban_llm": "Dalam Surah Ali Imran:130, Allah SWT berfirman, \"Wahai orang-orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda dan bertakwalah kepada Allah agar kamu beruntung.\" Ayat ini menekankan pentingnya menjauhi riba dan mempraktekan akhlak yang baik dalam bertransaksi.\n\nSementara itu, Surah Ar-Rum:39 menjelaskan bahwa riba yang diberikan untuk berkembang pada harta orang lain tidak akan berkembang dalam pandangan Allah. Sebaliknya, zakat yang diberikan dengan maksud memperoleh keridaan Allah akan melipatgandakan pahala.\n\nDalam Surah Al-Baqarah:275, dijelaskan bahwa orang-orang yang memakan riba tidak dapat berdiri tegak, kecuali seperti orang yang berdiri sempoyongan karena kesurupan setan. Ini menunjukkan bahwa riba dapat membawa dampak negatif pada kehidupan seseorang.\n\nApakah Anda ingin mengetahui lebih lanjut tentang konsekuensi memakan riba dalam perspektif Al-Qur'an?\n\n**Rujukan ayat:**\n- Ali Imran:130\n- Al-Baqarah:275\n- Ar-Rum:39",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.8795,
+          "surah": "Ali Imran",
+          "ayat": 130,
+          "teks_arab": "يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوْا لَا تَأْكُلُوا الرِّبٰوٓا اَضْعَافًا مُّضٰعَفَةً ۖوَّاتَّقُوا اللّٰهَ لَعَلَّكُمْ تُفْلِحُوْنَۚ",
+          "terjemahan": "Wahai orang-orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda118) dan bertakwalah kepada Allah agar kamu beruntung.",
+          "transliterasi": "Ya ayyuhal-lazina amanu la takulur-riba ad‘afam muda‘afah(tan), wattaqullaha la‘allakum tuflihun(a).",
+          "tafsir_wajiz": "Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba. Oleh karena itu Allah mengingatkan, “Wahai orang-orang yang beriman! Janganlah kamu memakan riba, yaitu mengambil nilai tambah dari pihak yang berutang dengan berlipat ganda sebagaimana yang terjadi pada masyarakat Jahiliah, maupun penambahan dari pokok harta walau tidak berlipat ganda, dan bertakwalah kepada Allah, antara lain dengan meninggalkan riba, agar kamu beruntung di dunia dan di akhirat” (Lihat: Surah al-Baqarah/2: 279).",
+          "tafsir_tahlili": "(130) Ayat ini adalah yang pertama diturunkan tentang haramnya riba. Ayat-ayat mengenai haramnya riba dalam Surah al-Baqarah ayat 275, 276 dan 278 diturunkan sesudah ayat ini. Riba dalam ayat ini, ialah riba nasi'ah yang juga disebut riba jahiliah yang biasa dilakukan orang pada masa itu. Ibnu Jarir berkata, “bahwa yang dimaksud Allah dalam ayat ini ialah: Hai, orang-orang yang beriman kepada Allah dan Rasul-Nya, janganlah kamu memakan riba berlipat ganda, sebagaimana kamu lakukan pada masa jahiliah sesudah kamu masuk Islam, padahal kamu telah diberi petunjuk oleh-Nya.” Pada masa itu bila seseorang meminjam uang sebagaimana disepakati waktu meminjam, maka orang yang punya uang menuntut agar utang itu dilunasi menurut waktu yang dijanjikan. Orang yang berutang (karena belum ada uang untuk membayar) meminta penangguhan dan menjanjikan akan membayar dengan tambahan yang ditentukan. Setiap kali pembayaran tertunda ditambah lagi bunganya. Inilah yang dinamakan riba berlipat ganda, dan Allah melarang, kaum Muslimin melakukan hal yang seperti itu. Ar-R±zi memberikan penjelasan sebagai berikut, “Bila seseorang berutang kepada orang lain sebesar seratus dirham dan telah tiba waktu membayar utang itu sedang orang yang berutang belum sanggup membayarnya, maka orang yang berpiutang membolehkan penangguhan pembayaran utang itu asal saja yang berutang mau menjadikan utangnya menjadi dua ratus dirham atau dua kali lipat. Kemudian apabila tiba waktu pembayaran tersebut dan yang berutang belum juga sanggup membayarnya, maka pembayaran itu dapat ditangguhkan dengan ketentuan utangnya dilipatgandakan lagi, demikianlah seterusnya sehingga utang itu menjadi bertumpuk-tumpuk. Inilah yang dimaksud dengan kata “berlipat ganda” dalam firman Allah. Riba semacam ini dinamakan juga rib± nasi'ah karena adanya penangguhan dalam pembayaran bukan tunai. Selain rib± nasi'ah ada pula riba yang dinamakan rib± fa«al yaitu menukar barang dengan barang yang sejenis sedang mutunya berlainan, umpamanya menukar 1 liter beras yang mutunya tinggi dengan 1½ liter beras yang bermutu rendah. Haramnya riba fadal ini, didasarkan pada hadis-hadis Rasul, dan hanya berlaku pada emas, perak dan makanan-makanan pokok, atau yang diistilahkan dengan “barang-barang ribawi.” Karena beratnya hukum riba ini dan amat besar bahayanya maka Allah memerintahkan kepada kaum Muslimin agar menjauhi riba dan selalu memelihara diri dan bertakwa kepada Allah agar jangan terperosok ke dalamnya dan agar mereka dapat hidup berbahagia dan beruntung di dunia dan di akhirat."
+        },
+        {
+          "skor_kemiripan": 0.8635,
+          "surah": "Al-Baqarah",
+          "ayat": 275,
+          "teks_arab": "اَلَّذِيْنَ يَأْكُلُوْنَ الرِّبٰوا لَا يَقُوْمُوْنَ اِلَّا كَمَا يَقُوْمُ الَّذِيْ يَتَخَبَّطُهُ الشَّيْطٰنُ مِنَ الْمَسِّۗ ذٰلِكَ بِاَنَّهُمْ قَالُوْٓا اِنَّمَا الْبَيْعُ مِثْلُ الرِّبٰواۘ وَاَحَلَّ اللّٰهُ الْبَيْعَ وَحَرَّمَ الرِّبٰواۗ فَمَنْ جَاۤءَهٗ مَوْعِظَةٌ مِّنْ رَّبِّهٖ فَانْتَهٰى فَلَهٗ مَا سَلَفَۗ وَاَمْرُهٗٓ اِلَى اللّٰهِ ۗ وَمَنْ عَادَ فَاُولٰۤىِٕكَ اَصْحٰبُ النَّارِ ۚ هُمْ فِيْهَا خٰلِدُوْنَ",
+          "terjemahan": "Orang-orang yang memakan (bertransaksi dengan) riba tidak dapat berdiri, kecuali seperti orang yang berdiri sempoyongan karena kesurupan setan. Demikian itu terjadi karena mereka berkata bahwa jual beli itu sama dengan riba. Padahal, Allah telah menghalalkan jual beli dan mengharamkan riba. Siapa pun yang telah sampai kepadanya peringatan dari Tuhannya (menyangkut riba), lalu dia berhenti sehingga apa yang telah diperolehnya dahulu menjadi miliknya dan urusannya (terserah) kepada Allah. Siapa yang mengulangi (transaksi riba), mereka itulah penghuni neraka. Mereka kekal di dalamnya.",
+          "transliterasi": "Allazina yakulunar-riba la yaqumuna illa kama yaqumul-lazi yatakhabbatuhusy-syaitanu minal-mass(i), zalika biannahum qalu innamal-bai‘u mislur-riba, wa ahallallahul-bai‘a wa harramar-riba, faman jaahu mau‘izatum mir rabbihi fantaha falahu ma salaf(a), wa amruhu ilallah(i), wa man ‘ada fa ulaika ashabun-nar(i), hum fiha khalidun(a).",
+          "tafsir_wajiz": "Orang-orang yang memakan riba yakni melakukan transaksi riba dengan mengambil atau menerima kelebihan di atas modal dari orang yang butuh dengan mengeksploitasi atau memanfaatkan kebutuhannya, tidak dapat berdiri, yakni melakukan aktivitas, melainkan seperti berdirinya orang yang kemasukan setan karena gila. Mereka hidup dalam kegelisahan; tidak tenteram jiwanya, selalu bingung, dan berada dalam ketidakpastian, sebab pikiran dan hati mereka selalu tertuju pada materi dan penambahannya. Itu yang akan mereka alami di dunia, sedangkan di akhirat mereka akan dibangkitkan dari kubur dalam keadaan sempoyongan, tidak tahu arah yang akan mereka tuju dan akan mendapat azab yang pedih. Yang demikian itu karena mereka berkata dengan bodohnya bahwa jual beli sama dengan riba dengan logika bahwa keduanya sama-sama menghasilkan keuntungan. Mereka beranggapan seper-ti itu, padahal Allah telah menghalalkan jual beli dan mengharamkan riba. Substansi keduanya berbeda, sebab jual beli menguntungkan kedua belah pihak (pembeli dan penjual), sedangkan riba sangat merugikan salah satu pihak. Barang siapa mendapat peringatan dari Tuhannya, setelah sebelumnya dia melakukan transaksi riba, lalu dia berhenti dan tidak melakukannya lagi, maka apa yang telah diperolehnya dahulu sebelum datang larangan menjadi miliknya, yakni riba yang sudah diambil atau diterima sebelum turun ayat ini, boleh tidak dikembalikan, dan urusannya kembali kepada Allah. Barang siapa mengulangi transaksi riba setelah peringatan itu datang maka mereka itu penghuni neraka. Mereka kekal di dalamnya untuk selama-lamanya.",
+          "tafsir_tahlili": "(275). Ada dua macam riba yang dikenal, yaitu: 1. Riba nasi'ah 2. Riba fa«al Riba nasi'ah ialah tambahan pembayaran utang yang diberikan oleh pihak yang berutang, karena adanya permintaan penundaan pembayaran pihak yang berutang. Tambahan pembayaran itu diminta oleh pihak yang berpiutang setiap kali yang berutang meminta penundaan pembayaran utangnya. Contoh: A berutang kepada B sebanyak Rp 1.000,- dan akan dikembalikan setelah habis masa sebulan. Setelah habis masa sebulan, A belum sanggup membayar utangnya karena itu A meminta kepada B agar bersedia menerima penundaan pembayaran. B bersedia menunda waktu pembayaran dengan syarat A menambah pembayaran, sehingga menjadi Rp 1.300,- Tambahan pembayaran dengan penundaan waktu serupa ini disebut riba nasi'ah. Tambahan pembayaran ini mungkin berkali-kali dilakukan karena pihak yang berutang selalu meminta penundaan pembayaran, sehingga akhirnya A tidak sanggup lagi membayarnya, bahkan kadang-kadang dirinya sendiri terpaksa dijual untuk membayar utangnya. Inilah yang dimaksud dengan firman Allah: يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوْا لَا تَأْكُلُوا الرِّبٰوٓا اَضْعَافًا مُّضٰعَفَةً ۖوَّاتَّقُوا اللّٰهَ لَعَلَّكُمْ تُفْلِحُوْنَۚ “Hai orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda dan bertakwalah kamu kepada Allah, agar kamu mendapat keberuntungan. (²li 'Imr±n/3:130).;Riba nasi'ah seperti yang disebutkan di atas banyak berlaku di kalangan orang Arab jahiliah. Inilah riba yang dimaksud Al-Qur'an. Bila dipelajari dan diikuti sistem riba dalam ayat ini dan yang berlaku di masa jahiliah, ada beberapa hal yang perlu diperhatikan: 1. Sistem bunga merupakan sistem yang menguntungkan bagi yang meminjamkan dan sangat merugikan si peminjam. Bahkan ada kalanya si peminjam terpaksa menjual dirinya untuk dijadikan budak agar dia dapat melunasi pinjamannya. 2. Perbuatan itu pada zaman jahiliah termasuk usaha untuk mencari kekayaan dan untuk menumpuk harta bagi yang meminjamkan.;Menurut Umar Ibnu Kha¯¯ab, ayat Al-Qur'an tentang riba, termasuk ayat yang terakhir diturunkan. Sampai Rasulullah wafat tanpa menerangkan apa yang dimaksud dengan riba. Maka tetaplah riba dalam pengertian yang umum, seperti sistem bunga yang diberlakukan orang Arab pada zaman jahiliah. Keterangan Umar ini berarti bahwa Rasulullah sengaja tidak menerangkan apa yang dimaksud dengan riba karena orang-orang Arab telah mengetahui benar apa yang dimaksud dengan riba. Bila disebut riba kepada mereka, maka di dalam pikiran mereka telah ada pengertian yang jelas dan pengertian itu telah mereka sepakati maksudnya. Pengertian mereka tentang riba ialah riba nasi'ah. Dengan perkataan lain bahwa sebenarnya Al-Qur'an telah menjelaskan dan menerangkan apa yang dimaksud dengan riba. Hal ini sesuai dengan sabda Rasulullah saw mengenai dua peninggalannya yang harus ditaati: تَرَكْتُ فِيْكُمْ أَمْرَيْنِ مَا تَمَسَّكْتُمْ بِهِمَا لَنْ تَضِلُّوْا بَعْدِي كِتَابَ اللهِ وَسُنَّةَ رَسُوْلِهِ (رواه ابن ماجه) Aku telah meninggalkan padamu dua hal, yang kalau kamu berpegang teguh dengannya, kamu tidak akan sesat sepeninggalku ialah Kitabullah dan Sunah Rasul. (Riwayat Ibnu M±jah);Agama yang dibawa Nabi Muhammad saw adalah agama yang telah sempurna dan lengkap diterima beliau dari Allah, tidak ada yang belum diturunkan kepada beliau. اَلْيَوْمَ اَكْمَلْتُ لَكُمْ دِيْنَكُمْ وَاَتْمَمْتُ عَلَيْكُمْ نِعْمَتِيْ وَرَضِيْتُ لَكُمُ الْاِسْلَامَ دِيْنًاۗ ….Pada hari ini telah Aku sempurnakan agamamu untukmu, dan telah Aku cukupkan nikmat-Ku bagimu, dan telah Aku ridai Islam sebagai agamamu…. (al-M±'idah/5:3);Riba fa«al yaitu menjual sejenis barang dengan jenis barang yang sama dengan katentuan memberi tambahan sebagai imbalan bagi jenis yang baik mutunya, seperti menjual emas 20 karat dengan emas 24 karat dengan tambahan emas 1 gram sebagai imbalan bagi emas 24 karat. Riba fa«al ini diharamkan juga. Dasar hukum haramnya riba fa«al ialah sabda Rasulullah saw: لاَ تَبِيْعُوْا الذَّهَبَ بِالذَّهَبِ وَالْفِضَّةَ بِالْفَضَّةِ وَالْبُرَّ بِالْبُرِّ وَالشَّعِيْرَ بِالشَّعِيْرِ وَالتَّمَرَ بِالتَّمَرِ وَالْمِلْحَ بِالْمِلْحِ إِلاَّ مِثْلاً بِمِثلٍ فَمَنْ زَادَ اَوِ ازْدَادَ فَقَدْ أَرْبىَ (رواه البخاري وأحمد) Janganlah kamu jual emas dengan emas, perak dengan perak, gandum dengan gandum, sya'ir (padi ladang) dengan sya'ir, tamar dengan tamar (kurma), garam dengan garam, kecuali sama jenis dan kadarnya dan sama-sama tunai. Barang siapa yang menambah atau meminta tambah, maka sesungguhnya dia telah melakukan riba. (Riwayat al-Bukh±ri dan A¥mad);Sama jenis dan kadarnya dan sama-sama tunai maksudnya ialah jangan merugikan salah satu pihak dari 2 orang yang melakukan barter. Ayat di atas menerangkan akibat yang akan dialami oleh orang yang makan riba, yaitu jiwa dan hati mereka tidak tenteram, pikiran mereka tidak menentu. Keadaan mereka seperti orang yang kemasukan setan atau seperti orang gila. Orang Arab jahiliah percaya bahwa setan dapat mempengaruhi jiwa manusia, demikian pula jin. Bila setan atau jin telah mempengaruhi jiwa seseorang, maka ia seperti orang kesurupan. Al-Qur'an menyerupakan pengaruh riba pada seseorang yang melakukannya, dengan pengaruh setan yang telah masuk ke dalam jiwa seseorang menurut kepercayaan orang Arab jahiliah. Maksud perumpamaan pada ayat ini untuk memudahkan pemahaman, bukan untuk menerangkan bahwa Al-Qur'an menganut kepercayaan seperti kepercayaan orang Arab jahiliah. Menurut jumhur mufasir, ayat ini menerangkan keadaan pemakan riba waktu dibangkitkan pada hari kiamat, yaitu seperti orang yang kemasukan setan. Pendapat ini mengikuti pendapat Ibnu 'Abb±s dan Ibnu Mas'ud. Juga berdasarkan sabda Rasulullah saw: إِيَّاكَ وَالذُّنُوْبَ الَّتِي لاَ تُغْفَرُ: اَلْغُلُوْلُ، فَمَنْ غَلَّ شَيْئاً أَتَى بِهِ يَوْمَ الْقِيَامَةِ، وَا ٰكِلُ الرِّبَا، فَمَنْ اَكَلَ الرِّبَا بُعِثَ يَوْمَ الْقِيَامَةِ مَجْنُوْنًا يَتَخَبَّطُ (رواه الطبراني عن عوف بن مالك) Jauhilah olehmu dosa yang tidak diampuni, yaitu: gulul (ialah menyembunyikan harta rampasan dalam peperangan dan lainnya), maka barang siapa melakukan gulul, nanti barang yang disembunyikan itu akan dibawanya pada hari kiamat. Dan pemakan riba, barang siapa yang memakan riba, dia akan dibangkitkan pada hari kiamat dalam keadaan gila, lagi kemasukan (setan). (Riwayat a¯-°abr±ni dari 'Auf bin M±lik);Dalam kenyataan yang terdapat di dalam kehidupan manusia di dunia ini, banyak pemakan riba kehidupannya benar-benar tidak tenang, selalu gelisah, tak ubahnya bagai orang yang kemasukan setan. Para mufasir berpendapat, bahwa ayat ini menggambarkan keadaan pemakan riba di dunia. Pendapat ini dapat dikompromikan dengan pendapat pertama, yaitu keadaan mereka nanti di akhirat sama dengan keadaan mereka di dunia, tidak ada ketenteraman bagi mereka. Dari kelanjutan ayat dapat dipahami, bahwa keadaan pemakan riba itu sedemikian rupa sehingga mereka tidak dapat lagi membedakan antara yang halal dan yang haram, antara yang bermanfaat dengan mudarat, antara yang dibolehkan Allah dengan yang dilarang, sehingga mereka mengatakan jual beli itu sama dengan riba. Selanjutnya Allah menegaskan bahwa Dia menghalalkan jual-beli dan mengharamkan riba. Allah tidak menerangkan sebabnya. Allah tidak menerangkan hal itu agar mudah dipahami oleh pemakan riba, sebab mereka sendiri telah mengetahui, mengalami dan merasakan akibat riba itu. Dari penegasan itu dipahami bahwa seakan-akan Allah memberikan suatu perbandingan antara jual-beli dengan riba. Hendaklah manusia mengetahui, memikirkan dan memahami perbandingan itu. Pada jual-beli ada pertukaran dan penggantian yang seimbang yang dilakukan oleh pihak penjual dengan pihak pembeli, ada manfaat dan keuntungan yang diperoleh dari kedua belah pihak, dan ada pula kemungkinan mendapat keuntungan yang wajar sesuai dengan usaha yang telah dilakukan oleh mereka. Pada riba tidak ada penukaran dan penggantian yang seimbang. Hanya ada semacam pemerasan yang tidak langsung, yang dilakukan oleh pihak yang mempunyai barang terhadap pihak yang sedang memerlukan, yang meminjam dalam keadaan terpaksa. Setelah Allah menerangkan akibat yang dialami oleh pemakan riba, perkataan yang diucapkan oleh pemakan riba, pikiran yang sedang mempengaruhi keadaan pemakan riba, dan penegasan Allah tentang hukum jual beli dan riba, maka Allah mengajak para pemakan riba dengan ajakan yang lemah lembut, yang langsung meresap ke dalam hati nurani mereka, sebagaimana lanjutan ayat di atas. Allah swt menyebut larangan tentang riba itu dengan cara mau'i§ah (pengajaran), maksudnya larangan memakan riba adalah larangan yang bertujuan untuk kebaikan manusia itu sendiri, agar hidup bahagia di dunia dan akhirat, hidup dalam lingkungan rasa cinta dan kasih sesama manusia dan hidup penuh ketenteraman dan kedamaian. Barang siapa memahami larangan Allah tersebut dan mematuhi larangan tersebut, hendaklah dia menghentikan perbuatan riba itu dengan segera. Mereka tidak dihukum Allah terhadap perbuatan yang mereka lakukan sebelum ayat ini diturunkan. Mereka tidak diwajibkan mengembalikan riba pada waktu ayat ini diturunkan. Mereka boleh mengambil pokok pinjaman mereka saja, tanpa bunga yang mereka setujui sebelumnya. Dalam ayat ini terkandung suatu pelajaran yang dapat dijadikan dasar untuk menetapkan undang-undang, peraturan atau hukum, yaitu: suatu undang-undang, peraturan atau hukum yang akan ditetapkan tidak boleh berlaku surut jika berakibat merugikan pihak-pihak yang dikenai atau yang dibebani undang-undang, peraturan atau hukum itu, sebaliknya boleh berlaku surut bila menguntungkan pihak-pihak yang dikenai atau dibebani olehnya. Akhir ayat ini menegaskan bahwa orang-orang yang telah melakukan riba, dan orang-orang yang telah berhenti melakukan riba, kemudian mengerjakannya kembali setelah turunnya larangan ini, mereka termasuk penghuni neraka, mereka kekal di dalamnya. Menurut sebagian mufasir, dosa besar yang ditimpakan kepada pemakan riba ini disebabkan karena di dalam hati pemakannya itu telah tertanam rasa cinta harta, lebih mengutamakan kepentingan diri sendiri, mengerjakan sesuatu karena kepentingan diri sendiri bukan karena Allah. Orang yang demikian adalah orang yang tidak mungkin tumbuh dalam jiwanya iman yang sebenarnya, yaitu iman yang didasarkan pada perasaan, pengakuan dan ketundukan kepada Allah. Seandainya pemakan riba yang demikian masih mengaku beriman kepada Allah, maka imannya itu adalah iman di bibir saja, iman yang sangat tipis dan tidak sampai ke dalam lubuk hati sanubarinya. Hasan al-Basri berkata, “Iman itu bukanlah perhiasan mulut dan angan-angan kosong, tetapi iman itu adalah ikrar yang kuat di dalam hati dan dibuktikan oleh amal perbuatan. Barang siapa yang mengatakan kebaikan dengan lidahnya, sedang perbuatannya tidak pantas, Allah menolak pengakuannya itu. Barang siapa mengatakan kebaikan sedangkan perbuatannya baik pula, amalnya itu akan mengangkat derajatnya,” Rasulullah saw bersabda: إِنَّ الله َلاَ يَنْظُرُ إِلَى صُوَرِكُمْ وَأَمْوَالِكُمْ وَلٰكِنْ يَنْظُرُ إِلَى قُلُوْبِكُمْ وَ أَعْمَالِكُمْ (رواه مسلم و أحمد) “Allah tidak memandang kepada bentuk jasmani dan harta bendamu, akan tetapi Allah memandang kepada hati dan amalmu.” (Riwayat Muslim dan A¥mad)"
+        },
+        {
+          "skor_kemiripan": 0.8602,
+          "surah": "Ar-Rum",
+          "ayat": 39,
+          "teks_arab": "وَمَآ اٰتَيْتُمْ مِّنْ رِّبًا لِّيَرْبُوَا۟ فِيْٓ اَمْوَالِ النَّاسِ فَلَا يَرْبُوْا عِنْدَ اللّٰهِ ۚوَمَآ اٰتَيْتُمْ مِّنْ زَكٰوةٍ تُرِيْدُوْنَ وَجْهَ اللّٰهِ فَاُولٰۤىِٕكَ هُمُ الْمُضْعِفُوْنَ",
+          "terjemahan": "Riba yang kamu berikan agar berkembang pada harta orang lain, tidaklah berkembang dalam pandangan Allah. Adapun zakat yang kamu berikan dengan maksud memperoleh keridaan Allah, (berarti) merekalah orang-orang yang melipatgandakan (pahalanya).",
+          "transliterasi": "Wa ma ataitum mir ribal liyarbuwa fi amwalin-nasi fala yarbu ‘indallah(i), wa ma ataitum min zakatin turiduna wajhallahi faulaika humul-mud‘ifun(a).",
+          "tafsir_wajiz": "Setelah menginformasikan cara membantu orang lain dengan benar melalui zakat, infak, dan sedekah yang dilandasi keikhlasan, melalui ayat ini Allah memperingatkan para pemakan riba dan orang yang menyembunyikan tujuan buruk di balik bantuannya. Dan sesuatu riba yang kamu berikan kepada orang yang terbiasa memakan riba agar harta manusia yang diberi itu semakin bertambah, maka sesungguhnya harta tersebut tidak bertambah dalam pandangan Allah dan tidak pula diberkahi. Dan apa yang kamu berikan kepada orang lain berupa zakat, infak, dan sedekah yang kamu maksudkan untuk memperoleh keridaan Allah, maka itulah orang-orang yang melipatgandakan pahalanya dengan cara yang benar dan bermartabat.",
+          "tafsir_tahlili": "(39) Ayat ini menerangkan riba yang dimaksudkan sebagai hadiah atau memberi untuk memperoleh lebih. Riba adalah pengembalian lebih dari utang. Kelebihan itu adakalanya dimaksudkan sebagai hadiah, dengan harapan bahwa hadiah itu akan berkembang di tangan orang yang menghutangi, lalu orang itu akan balik memberi orang yang membayar utangnya itu dengan lebih banyak daripada yang dihadiahkan kepadanya. Riba seperti itu sering dipraktekkan pada zaman jahiliah. Dalam ayat ini ditegaskan bahwa perilaku bisnis seperti itu tidak memperoleh berkah dari Allah. Ia tidak memperoleh pahala dari-Nya karena pemberian itu tidak ikhlas. Oleh karena itu, para ulama memandang ayat ini sebagai ayat pertama dalam tahap pengharaman riba sampai pengharamannya secara tegas. (Tahap keduanya adalah pada Surah an-Nis±'/4: 161, yang berisi isyarat tentang keharaman riba; tahap ketiga adalah ²li 'Imr±n/3: 130, bahwa yang diharamkan itu hanyalah riba yang berlipat ganda; tahap keempat adalah al-Baqarah/2: 278, yang mengharamkan riba sama sekali dalam bentuk apa pun). Ada pula yang memahami ayat ini berkenaan dengan pemberian kepada seseorang untuk maksud memperoleh balasan lebih. Balasan lebih itu di antaranya terhadap pengembalian utang. Itulah yang disebut riba dalam ayat di atas, dan banyak ulama membolehkannya berdasarkan hadis: كَانَ رَسُوْلُ اللهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ يَقْبَلُ الْهَدِيَّةَ وَيُثِيْبُ عَلَيْهَا وَاَثَابَ عَلَى لِقْحَةٍ وَلَمْ يُنْكِرْ عَلَى صَاحِبِهَا حِيْنَ طَلَبَ الثَّوَابَ وَاِنَّمَا اَنْكَرَ سُخْطَهُ لِلثَّوَابِ وَكَانَ زَائِدًا عَلَى الْقيْمَةِ. (رواه البخاري عن عائشة) Rasulullah menerima hadiah dan memberi balasan atas hadiah itu. Beliau memberikan balasan atas hadiah seekor unta perahan yang diberikan kepadanya, dan beliau tidak menyangkal pemiliknya ketika dia meminta balasan. Beliau hanya mengingkari kemarahan pemberian hadiah itu karena pembalasan itu nilainya lebih dari nilai hadiah. (Riwayat al-Bukh±ri dari 'Aisyah);Akan tetapi, berdasarkan hadis itu, yang dibenarkan sesungguhnya adalah membalas dengan lebih suatu pemberian, bukan membayar utang lebih dari seharusnya. Memberi dengan maksud memperoleh balasan lebih dari yang diberikan menunjukkan ketidakikhlasan yang memberi. Hal ini juga tidak dibenarkan. Firman Allah: ;وَلَا تَمْنُنْ تَسْتَكْثِرُۖ;Dan janganlah engkau (Muhammad) memberi (dengan maksud) memperoleh (balasan) yang lebih banyak. (al-Mudda££ir/74: 6);Salah satu bentuk pemberian yang dimaksudkan untuk memperoleh balasan lebih adalah memberi dengan maksud agar orang itu patuh pada yang memberi, mau membantunya, dan sebagainya. Itu juga tidak dibenarkan, karena tidak ikhlas. Secara lahiriah, larangan dalam ayat itu ditujukan kepada Nabi saw. Akan tetapi, juga dimaksudkan untuk seluruh umatnya. Adapun yang akan dilipatgandakan oleh Allah baik pahalanya maupun harta itu sendiri adalah pemberian secara tulus, yang dalam ayat ini diungkapkan dengan istilah zakat (secara harfiah berarti suci). Zakat di sini maksudnya sedekah yang hukumnya sunah, bukan zakat yang hukumnya wajib. Orang yang bersedekah karena mengharapkan pahala dari Allah, pasti akan dilipatgandakan pahala atau balasannya oleh Allah minimal tujuh ratus kali lipat, sebagaimana difirmankan-Nya dalam al-Baqarah/2: 261:;مَثَلُ الَّذِيْنَ يُنْفِقُوْنَ اَمْوَالَهُمْ فِيْ سَبِيْلِ اللّٰهِ كَمَثَلِ حَبَّةٍ اَنْۢبَتَتْ سَبْعَ سَنَابِلَ فِيْ كُلِّ سُنْۢبُلَةٍ مِّائَةُ حَبَّةٍ ۗ وَاللّٰهُ يُضٰعِفُ لِمَنْ يَّشَاۤءُ ۗوَاللّٰهُ وَاسِعٌ عَلِيْمٌ ;Perumpamaan orang yang menginfakkan hartanya di jalan Allah seperti sebutir biji yang menumbuhkan tujuh tangkai, pada setiap tangkai ada seratus biji. Allah melipatgandakan bagi siapa yang Dia kehendaki, dan Allah Mahaluas, Maha Mengetahui. (al-Baqarah/2: 261);Di samping itu, sedekah juga akan melipatgandakan kekayaan pemilik modal, karena memperkuat daya beli masyarakat secara luas. Kuatnya daya beli masyarakat akan meminta pertambahan produksi. Pertambahan produksi akan meminta pertambahan lembaga-lembaga produksi (pabrik, perusahaan, dan sebagainya). Pertambahan lembaga-lembaga produksi akan membuka lapangan kerja sehingga dengan sendirinya akan meminta pertambahan tenaga kerja. Pertambahan tenaga kerja akan meningkatkan pendapatan masyarakat sehingga meningkatkan daya beli mereka, dan seterusnya. Demikianlah terjadi siklus peningkatan daya beli, produksi, tenaga kerja, dan sebagainya, sehingga ekonomi yang didasarkan atas pemberdayaan masyarakat luas itu akan selalu meningkatkan kemajuan perekonomian. Sedangkan perekonomian yang didasarkan atas riba, yaitu pengembalian lebih dari utang, selalu mengandung eksploitasi, yang lambat laun akan memundurkan perekonomian."
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Ali Imran:130?",
+      "clarification_options": [
+        "Fokus hukum inti berdasarkan rujukan Ali Imran:130.",
+        "Fokus hikmah utama dari rujukan Ali Imran:130.",
+        "Fokus penerapan praktis yang paling relevan saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Ali Imran:130): Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba.",
+      "skor_tertinggi": 0.8795
+    }
+  },
+  {
+    "idx": 20,
+    "label": "followup_apply_history",
+    "question": "Bagaimana penerapannya sekarang?",
+    "status_code": 200,
+    "elapsed": 17.42,
+    "error": null,
+    "referensi_event_count": 3,
+    "final": {
+      "status": "success",
+      "pertanyaan": "Bagaimana penerapannya sekarang?",
+      "jawaban_llm": "Penerapan larangan riba dalam kehidupan sekarang dapat dilihat dari cara masyarakat memahami dan menghindari praktik riba dalam transaksi ekonomi. Dalam Surah Ali Imran:130, Allah SWT berfirman, \"Wahai orang-orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda dan bertakwalah kepada Allah agar kamu beruntung.\" Ini menunjukkan bahwa riba tidak hanya dilarang, tetapi juga dapat membawa dampak negatif bagi kehidupan spiritual dan material seseorang.\n\nDalam tafsir, Surah Al-Baqarah:275 menjelaskan bahwa orang-orang yang memakan riba tidak dapat berdiri dengan tegak, melainkan seperti orang yang berdiri sempoyongan karena kesurupan setan. Ini menekankan bahwa riba dapat membawa kekacauan dan ketidakstabilan dalam kehidupan seseorang.\n\nSementara itu, Surah Ar-Rum:39 mengingatkan bahwa riba yang diberikan untuk memperoleh keuntungan lebih dari harta orang lain tidak akan berkembang dalam pandangan Allah. Ini menunjukkan bahwa praktik riba tidak hanya merugikan orang lain, tetapi juga tidak mendatangkan manfaat yang sebenarnya bagi diri sendiri.\n\nDalam penerapannya, masyarakat dapat menghindari praktik riba dengan memilih transaksi yang adil dan transparan, serta memilih investasi yang halal dan tidak melibatkan riba. Dengan demikian, mereka dapat menjaga kehidupan ekonomi yang seimbang dan sesuai dengan nilai-nilai Islam. Bagaimana Anda memahami konsep riba dalam kehidupan sehari-hari?\n\n**Rujukan ayat:**\n- Ali Imran:130\n- Ar-Rum:39\n- Al-Baqarah:275",
+      "referensi": [
+        {
+          "skor_kemiripan": 0.878,
+          "surah": "Ali Imran",
+          "ayat": 130,
+          "teks_arab": "يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوْا لَا تَأْكُلُوا الرِّبٰوٓا اَضْعَافًا مُّضٰعَفَةً ۖوَّاتَّقُوا اللّٰهَ لَعَلَّكُمْ تُفْلِحُوْنَۚ",
+          "terjemahan": "Wahai orang-orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda118) dan bertakwalah kepada Allah agar kamu beruntung.",
+          "transliterasi": "Ya ayyuhal-lazina amanu la takulur-riba ad‘afam muda‘afah(tan), wattaqullaha la‘allakum tuflihun(a).",
+          "tafsir_wajiz": "Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba. Oleh karena itu Allah mengingatkan, “Wahai orang-orang yang beriman! Janganlah kamu memakan riba, yaitu mengambil nilai tambah dari pihak yang berutang dengan berlipat ganda sebagaimana yang terjadi pada masyarakat Jahiliah, maupun penambahan dari pokok harta walau tidak berlipat ganda, dan bertakwalah kepada Allah, antara lain dengan meninggalkan riba, agar kamu beruntung di dunia dan di akhirat” (Lihat: Surah al-Baqarah/2: 279).",
+          "tafsir_tahlili": "(130) Ayat ini adalah yang pertama diturunkan tentang haramnya riba. Ayat-ayat mengenai haramnya riba dalam Surah al-Baqarah ayat 275, 276 dan 278 diturunkan sesudah ayat ini. Riba dalam ayat ini, ialah riba nasi'ah yang juga disebut riba jahiliah yang biasa dilakukan orang pada masa itu. Ibnu Jarir berkata, “bahwa yang dimaksud Allah dalam ayat ini ialah: Hai, orang-orang yang beriman kepada Allah dan Rasul-Nya, janganlah kamu memakan riba berlipat ganda, sebagaimana kamu lakukan pada masa jahiliah sesudah kamu masuk Islam, padahal kamu telah diberi petunjuk oleh-Nya.” Pada masa itu bila seseorang meminjam uang sebagaimana disepakati waktu meminjam, maka orang yang punya uang menuntut agar utang itu dilunasi menurut waktu yang dijanjikan. Orang yang berutang (karena belum ada uang untuk membayar) meminta penangguhan dan menjanjikan akan membayar dengan tambahan yang ditentukan. Setiap kali pembayaran tertunda ditambah lagi bunganya. Inilah yang dinamakan riba berlipat ganda, dan Allah melarang, kaum Muslimin melakukan hal yang seperti itu. Ar-R±zi memberikan penjelasan sebagai berikut, “Bila seseorang berutang kepada orang lain sebesar seratus dirham dan telah tiba waktu membayar utang itu sedang orang yang berutang belum sanggup membayarnya, maka orang yang berpiutang membolehkan penangguhan pembayaran utang itu asal saja yang berutang mau menjadikan utangnya menjadi dua ratus dirham atau dua kali lipat. Kemudian apabila tiba waktu pembayaran tersebut dan yang berutang belum juga sanggup membayarnya, maka pembayaran itu dapat ditangguhkan dengan ketentuan utangnya dilipatgandakan lagi, demikianlah seterusnya sehingga utang itu menjadi bertumpuk-tumpuk. Inilah yang dimaksud dengan kata “berlipat ganda” dalam firman Allah. Riba semacam ini dinamakan juga rib± nasi'ah karena adanya penangguhan dalam pembayaran bukan tunai. Selain rib± nasi'ah ada pula riba yang dinamakan rib± fa«al yaitu menukar barang dengan barang yang sejenis sedang mutunya berlainan, umpamanya menukar 1 liter beras yang mutunya tinggi dengan 1½ liter beras yang bermutu rendah. Haramnya riba fadal ini, didasarkan pada hadis-hadis Rasul, dan hanya berlaku pada emas, perak dan makanan-makanan pokok, atau yang diistilahkan dengan “barang-barang ribawi.” Karena beratnya hukum riba ini dan amat besar bahayanya maka Allah memerintahkan kepada kaum Muslimin agar menjauhi riba dan selalu memelihara diri dan bertakwa kepada Allah agar jangan terperosok ke dalamnya dan agar mereka dapat hidup berbahagia dan beruntung di dunia dan di akhirat."
+        },
+        {
+          "skor_kemiripan": 0.8658,
+          "surah": "Ar-Rum",
+          "ayat": 39,
+          "teks_arab": "وَمَآ اٰتَيْتُمْ مِّنْ رِّبًا لِّيَرْبُوَا۟ فِيْٓ اَمْوَالِ النَّاسِ فَلَا يَرْبُوْا عِنْدَ اللّٰهِ ۚوَمَآ اٰتَيْتُمْ مِّنْ زَكٰوةٍ تُرِيْدُوْنَ وَجْهَ اللّٰهِ فَاُولٰۤىِٕكَ هُمُ الْمُضْعِفُوْنَ",
+          "terjemahan": "Riba yang kamu berikan agar berkembang pada harta orang lain, tidaklah berkembang dalam pandangan Allah. Adapun zakat yang kamu berikan dengan maksud memperoleh keridaan Allah, (berarti) merekalah orang-orang yang melipatgandakan (pahalanya).",
+          "transliterasi": "Wa ma ataitum mir ribal liyarbuwa fi amwalin-nasi fala yarbu ‘indallah(i), wa ma ataitum min zakatin turiduna wajhallahi faulaika humul-mud‘ifun(a).",
+          "tafsir_wajiz": "Setelah menginformasikan cara membantu orang lain dengan benar melalui zakat, infak, dan sedekah yang dilandasi keikhlasan, melalui ayat ini Allah memperingatkan para pemakan riba dan orang yang menyembunyikan tujuan buruk di balik bantuannya. Dan sesuatu riba yang kamu berikan kepada orang yang terbiasa memakan riba agar harta manusia yang diberi itu semakin bertambah, maka sesungguhnya harta tersebut tidak bertambah dalam pandangan Allah dan tidak pula diberkahi. Dan apa yang kamu berikan kepada orang lain berupa zakat, infak, dan sedekah yang kamu maksudkan untuk memperoleh keridaan Allah, maka itulah orang-orang yang melipatgandakan pahalanya dengan cara yang benar dan bermartabat.",
+          "tafsir_tahlili": "(39) Ayat ini menerangkan riba yang dimaksudkan sebagai hadiah atau memberi untuk memperoleh lebih. Riba adalah pengembalian lebih dari utang. Kelebihan itu adakalanya dimaksudkan sebagai hadiah, dengan harapan bahwa hadiah itu akan berkembang di tangan orang yang menghutangi, lalu orang itu akan balik memberi orang yang membayar utangnya itu dengan lebih banyak daripada yang dihadiahkan kepadanya. Riba seperti itu sering dipraktekkan pada zaman jahiliah. Dalam ayat ini ditegaskan bahwa perilaku bisnis seperti itu tidak memperoleh berkah dari Allah. Ia tidak memperoleh pahala dari-Nya karena pemberian itu tidak ikhlas. Oleh karena itu, para ulama memandang ayat ini sebagai ayat pertama dalam tahap pengharaman riba sampai pengharamannya secara tegas. (Tahap keduanya adalah pada Surah an-Nis±'/4: 161, yang berisi isyarat tentang keharaman riba; tahap ketiga adalah ²li 'Imr±n/3: 130, bahwa yang diharamkan itu hanyalah riba yang berlipat ganda; tahap keempat adalah al-Baqarah/2: 278, yang mengharamkan riba sama sekali dalam bentuk apa pun). Ada pula yang memahami ayat ini berkenaan dengan pemberian kepada seseorang untuk maksud memperoleh balasan lebih. Balasan lebih itu di antaranya terhadap pengembalian utang. Itulah yang disebut riba dalam ayat di atas, dan banyak ulama membolehkannya berdasarkan hadis: كَانَ رَسُوْلُ اللهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ يَقْبَلُ الْهَدِيَّةَ وَيُثِيْبُ عَلَيْهَا وَاَثَابَ عَلَى لِقْحَةٍ وَلَمْ يُنْكِرْ عَلَى صَاحِبِهَا حِيْنَ طَلَبَ الثَّوَابَ وَاِنَّمَا اَنْكَرَ سُخْطَهُ لِلثَّوَابِ وَكَانَ زَائِدًا عَلَى الْقيْمَةِ. (رواه البخاري عن عائشة) Rasulullah menerima hadiah dan memberi balasan atas hadiah itu. Beliau memberikan balasan atas hadiah seekor unta perahan yang diberikan kepadanya, dan beliau tidak menyangkal pemiliknya ketika dia meminta balasan. Beliau hanya mengingkari kemarahan pemberian hadiah itu karena pembalasan itu nilainya lebih dari nilai hadiah. (Riwayat al-Bukh±ri dari 'Aisyah);Akan tetapi, berdasarkan hadis itu, yang dibenarkan sesungguhnya adalah membalas dengan lebih suatu pemberian, bukan membayar utang lebih dari seharusnya. Memberi dengan maksud memperoleh balasan lebih dari yang diberikan menunjukkan ketidakikhlasan yang memberi. Hal ini juga tidak dibenarkan. Firman Allah: ;وَلَا تَمْنُنْ تَسْتَكْثِرُۖ;Dan janganlah engkau (Muhammad) memberi (dengan maksud) memperoleh (balasan) yang lebih banyak. (al-Mudda££ir/74: 6);Salah satu bentuk pemberian yang dimaksudkan untuk memperoleh balasan lebih adalah memberi dengan maksud agar orang itu patuh pada yang memberi, mau membantunya, dan sebagainya. Itu juga tidak dibenarkan, karena tidak ikhlas. Secara lahiriah, larangan dalam ayat itu ditujukan kepada Nabi saw. Akan tetapi, juga dimaksudkan untuk seluruh umatnya. Adapun yang akan dilipatgandakan oleh Allah baik pahalanya maupun harta itu sendiri adalah pemberian secara tulus, yang dalam ayat ini diungkapkan dengan istilah zakat (secara harfiah berarti suci). Zakat di sini maksudnya sedekah yang hukumnya sunah, bukan zakat yang hukumnya wajib. Orang yang bersedekah karena mengharapkan pahala dari Allah, pasti akan dilipatgandakan pahala atau balasannya oleh Allah minimal tujuh ratus kali lipat, sebagaimana difirmankan-Nya dalam al-Baqarah/2: 261:;مَثَلُ الَّذِيْنَ يُنْفِقُوْنَ اَمْوَالَهُمْ فِيْ سَبِيْلِ اللّٰهِ كَمَثَلِ حَبَّةٍ اَنْۢبَتَتْ سَبْعَ سَنَابِلَ فِيْ كُلِّ سُنْۢبُلَةٍ مِّائَةُ حَبَّةٍ ۗ وَاللّٰهُ يُضٰعِفُ لِمَنْ يَّشَاۤءُ ۗوَاللّٰهُ وَاسِعٌ عَلِيْمٌ ;Perumpamaan orang yang menginfakkan hartanya di jalan Allah seperti sebutir biji yang menumbuhkan tujuh tangkai, pada setiap tangkai ada seratus biji. Allah melipatgandakan bagi siapa yang Dia kehendaki, dan Allah Mahaluas, Maha Mengetahui. (al-Baqarah/2: 261);Di samping itu, sedekah juga akan melipatgandakan kekayaan pemilik modal, karena memperkuat daya beli masyarakat secara luas. Kuatnya daya beli masyarakat akan meminta pertambahan produksi. Pertambahan produksi akan meminta pertambahan lembaga-lembaga produksi (pabrik, perusahaan, dan sebagainya). Pertambahan lembaga-lembaga produksi akan membuka lapangan kerja sehingga dengan sendirinya akan meminta pertambahan tenaga kerja. Pertambahan tenaga kerja akan meningkatkan pendapatan masyarakat sehingga meningkatkan daya beli mereka, dan seterusnya. Demikianlah terjadi siklus peningkatan daya beli, produksi, tenaga kerja, dan sebagainya, sehingga ekonomi yang didasarkan atas pemberdayaan masyarakat luas itu akan selalu meningkatkan kemajuan perekonomian. Sedangkan perekonomian yang didasarkan atas riba, yaitu pengembalian lebih dari utang, selalu mengandung eksploitasi, yang lambat laun akan memundurkan perekonomian."
+        },
+        {
+          "skor_kemiripan": 0.8618,
+          "surah": "Al-Baqarah",
+          "ayat": 275,
+          "teks_arab": "اَلَّذِيْنَ يَأْكُلُوْنَ الرِّبٰوا لَا يَقُوْمُوْنَ اِلَّا كَمَا يَقُوْمُ الَّذِيْ يَتَخَبَّطُهُ الشَّيْطٰنُ مِنَ الْمَسِّۗ ذٰلِكَ بِاَنَّهُمْ قَالُوْٓا اِنَّمَا الْبَيْعُ مِثْلُ الرِّبٰواۘ وَاَحَلَّ اللّٰهُ الْبَيْعَ وَحَرَّمَ الرِّبٰواۗ فَمَنْ جَاۤءَهٗ مَوْعِظَةٌ مِّنْ رَّبِّهٖ فَانْتَهٰى فَلَهٗ مَا سَلَفَۗ وَاَمْرُهٗٓ اِلَى اللّٰهِ ۗ وَمَنْ عَادَ فَاُولٰۤىِٕكَ اَصْحٰبُ النَّارِ ۚ هُمْ فِيْهَا خٰلِدُوْنَ",
+          "terjemahan": "Orang-orang yang memakan (bertransaksi dengan) riba tidak dapat berdiri, kecuali seperti orang yang berdiri sempoyongan karena kesurupan setan. Demikian itu terjadi karena mereka berkata bahwa jual beli itu sama dengan riba. Padahal, Allah telah menghalalkan jual beli dan mengharamkan riba. Siapa pun yang telah sampai kepadanya peringatan dari Tuhannya (menyangkut riba), lalu dia berhenti sehingga apa yang telah diperolehnya dahulu menjadi miliknya dan urusannya (terserah) kepada Allah. Siapa yang mengulangi (transaksi riba), mereka itulah penghuni neraka. Mereka kekal di dalamnya.",
+          "transliterasi": "Allazina yakulunar-riba la yaqumuna illa kama yaqumul-lazi yatakhabbatuhusy-syaitanu minal-mass(i), zalika biannahum qalu innamal-bai‘u mislur-riba, wa ahallallahul-bai‘a wa harramar-riba, faman jaahu mau‘izatum mir rabbihi fantaha falahu ma salaf(a), wa amruhu ilallah(i), wa man ‘ada fa ulaika ashabun-nar(i), hum fiha khalidun(a).",
+          "tafsir_wajiz": "Orang-orang yang memakan riba yakni melakukan transaksi riba dengan mengambil atau menerima kelebihan di atas modal dari orang yang butuh dengan mengeksploitasi atau memanfaatkan kebutuhannya, tidak dapat berdiri, yakni melakukan aktivitas, melainkan seperti berdirinya orang yang kemasukan setan karena gila. Mereka hidup dalam kegelisahan; tidak tenteram jiwanya, selalu bingung, dan berada dalam ketidakpastian, sebab pikiran dan hati mereka selalu tertuju pada materi dan penambahannya. Itu yang akan mereka alami di dunia, sedangkan di akhirat mereka akan dibangkitkan dari kubur dalam keadaan sempoyongan, tidak tahu arah yang akan mereka tuju dan akan mendapat azab yang pedih. Yang demikian itu karena mereka berkata dengan bodohnya bahwa jual beli sama dengan riba dengan logika bahwa keduanya sama-sama menghasilkan keuntungan. Mereka beranggapan seper-ti itu, padahal Allah telah menghalalkan jual beli dan mengharamkan riba. Substansi keduanya berbeda, sebab jual beli menguntungkan kedua belah pihak (pembeli dan penjual), sedangkan riba sangat merugikan salah satu pihak. Barang siapa mendapat peringatan dari Tuhannya, setelah sebelumnya dia melakukan transaksi riba, lalu dia berhenti dan tidak melakukannya lagi, maka apa yang telah diperolehnya dahulu sebelum datang larangan menjadi miliknya, yakni riba yang sudah diambil atau diterima sebelum turun ayat ini, boleh tidak dikembalikan, dan urusannya kembali kepada Allah. Barang siapa mengulangi transaksi riba setelah peringatan itu datang maka mereka itu penghuni neraka. Mereka kekal di dalamnya untuk selama-lamanya.",
+          "tafsir_tahlili": "(275). Ada dua macam riba yang dikenal, yaitu: 1. Riba nasi'ah 2. Riba fa«al Riba nasi'ah ialah tambahan pembayaran utang yang diberikan oleh pihak yang berutang, karena adanya permintaan penundaan pembayaran pihak yang berutang. Tambahan pembayaran itu diminta oleh pihak yang berpiutang setiap kali yang berutang meminta penundaan pembayaran utangnya. Contoh: A berutang kepada B sebanyak Rp 1.000,- dan akan dikembalikan setelah habis masa sebulan. Setelah habis masa sebulan, A belum sanggup membayar utangnya karena itu A meminta kepada B agar bersedia menerima penundaan pembayaran. B bersedia menunda waktu pembayaran dengan syarat A menambah pembayaran, sehingga menjadi Rp 1.300,- Tambahan pembayaran dengan penundaan waktu serupa ini disebut riba nasi'ah. Tambahan pembayaran ini mungkin berkali-kali dilakukan karena pihak yang berutang selalu meminta penundaan pembayaran, sehingga akhirnya A tidak sanggup lagi membayarnya, bahkan kadang-kadang dirinya sendiri terpaksa dijual untuk membayar utangnya. Inilah yang dimaksud dengan firman Allah: يٰٓاَيُّهَا الَّذِيْنَ اٰمَنُوْا لَا تَأْكُلُوا الرِّبٰوٓا اَضْعَافًا مُّضٰعَفَةً ۖوَّاتَّقُوا اللّٰهَ لَعَلَّكُمْ تُفْلِحُوْنَۚ “Hai orang yang beriman, janganlah kamu memakan riba dengan berlipat ganda dan bertakwalah kamu kepada Allah, agar kamu mendapat keberuntungan. (²li 'Imr±n/3:130).;Riba nasi'ah seperti yang disebutkan di atas banyak berlaku di kalangan orang Arab jahiliah. Inilah riba yang dimaksud Al-Qur'an. Bila dipelajari dan diikuti sistem riba dalam ayat ini dan yang berlaku di masa jahiliah, ada beberapa hal yang perlu diperhatikan: 1. Sistem bunga merupakan sistem yang menguntungkan bagi yang meminjamkan dan sangat merugikan si peminjam. Bahkan ada kalanya si peminjam terpaksa menjual dirinya untuk dijadikan budak agar dia dapat melunasi pinjamannya. 2. Perbuatan itu pada zaman jahiliah termasuk usaha untuk mencari kekayaan dan untuk menumpuk harta bagi yang meminjamkan.;Menurut Umar Ibnu Kha¯¯ab, ayat Al-Qur'an tentang riba, termasuk ayat yang terakhir diturunkan. Sampai Rasulullah wafat tanpa menerangkan apa yang dimaksud dengan riba. Maka tetaplah riba dalam pengertian yang umum, seperti sistem bunga yang diberlakukan orang Arab pada zaman jahiliah. Keterangan Umar ini berarti bahwa Rasulullah sengaja tidak menerangkan apa yang dimaksud dengan riba karena orang-orang Arab telah mengetahui benar apa yang dimaksud dengan riba. Bila disebut riba kepada mereka, maka di dalam pikiran mereka telah ada pengertian yang jelas dan pengertian itu telah mereka sepakati maksudnya. Pengertian mereka tentang riba ialah riba nasi'ah. Dengan perkataan lain bahwa sebenarnya Al-Qur'an telah menjelaskan dan menerangkan apa yang dimaksud dengan riba. Hal ini sesuai dengan sabda Rasulullah saw mengenai dua peninggalannya yang harus ditaati: تَرَكْتُ فِيْكُمْ أَمْرَيْنِ مَا تَمَسَّكْتُمْ بِهِمَا لَنْ تَضِلُّوْا بَعْدِي كِتَابَ اللهِ وَسُنَّةَ رَسُوْلِهِ (رواه ابن ماجه) Aku telah meninggalkan padamu dua hal, yang kalau kamu berpegang teguh dengannya, kamu tidak akan sesat sepeninggalku ialah Kitabullah dan Sunah Rasul. (Riwayat Ibnu M±jah);Agama yang dibawa Nabi Muhammad saw adalah agama yang telah sempurna dan lengkap diterima beliau dari Allah, tidak ada yang belum diturunkan kepada beliau. اَلْيَوْمَ اَكْمَلْتُ لَكُمْ دِيْنَكُمْ وَاَتْمَمْتُ عَلَيْكُمْ نِعْمَتِيْ وَرَضِيْتُ لَكُمُ الْاِسْلَامَ دِيْنًاۗ ….Pada hari ini telah Aku sempurnakan agamamu untukmu, dan telah Aku cukupkan nikmat-Ku bagimu, dan telah Aku ridai Islam sebagai agamamu…. (al-M±'idah/5:3);Riba fa«al yaitu menjual sejenis barang dengan jenis barang yang sama dengan katentuan memberi tambahan sebagai imbalan bagi jenis yang baik mutunya, seperti menjual emas 20 karat dengan emas 24 karat dengan tambahan emas 1 gram sebagai imbalan bagi emas 24 karat. Riba fa«al ini diharamkan juga. Dasar hukum haramnya riba fa«al ialah sabda Rasulullah saw: لاَ تَبِيْعُوْا الذَّهَبَ بِالذَّهَبِ وَالْفِضَّةَ بِالْفَضَّةِ وَالْبُرَّ بِالْبُرِّ وَالشَّعِيْرَ بِالشَّعِيْرِ وَالتَّمَرَ بِالتَّمَرِ وَالْمِلْحَ بِالْمِلْحِ إِلاَّ مِثْلاً بِمِثلٍ فَمَنْ زَادَ اَوِ ازْدَادَ فَقَدْ أَرْبىَ (رواه البخاري وأحمد) Janganlah kamu jual emas dengan emas, perak dengan perak, gandum dengan gandum, sya'ir (padi ladang) dengan sya'ir, tamar dengan tamar (kurma), garam dengan garam, kecuali sama jenis dan kadarnya dan sama-sama tunai. Barang siapa yang menambah atau meminta tambah, maka sesungguhnya dia telah melakukan riba. (Riwayat al-Bukh±ri dan A¥mad);Sama jenis dan kadarnya dan sama-sama tunai maksudnya ialah jangan merugikan salah satu pihak dari 2 orang yang melakukan barter. Ayat di atas menerangkan akibat yang akan dialami oleh orang yang makan riba, yaitu jiwa dan hati mereka tidak tenteram, pikiran mereka tidak menentu. Keadaan mereka seperti orang yang kemasukan setan atau seperti orang gila. Orang Arab jahiliah percaya bahwa setan dapat mempengaruhi jiwa manusia, demikian pula jin. Bila setan atau jin telah mempengaruhi jiwa seseorang, maka ia seperti orang kesurupan. Al-Qur'an menyerupakan pengaruh riba pada seseorang yang melakukannya, dengan pengaruh setan yang telah masuk ke dalam jiwa seseorang menurut kepercayaan orang Arab jahiliah. Maksud perumpamaan pada ayat ini untuk memudahkan pemahaman, bukan untuk menerangkan bahwa Al-Qur'an menganut kepercayaan seperti kepercayaan orang Arab jahiliah. Menurut jumhur mufasir, ayat ini menerangkan keadaan pemakan riba waktu dibangkitkan pada hari kiamat, yaitu seperti orang yang kemasukan setan. Pendapat ini mengikuti pendapat Ibnu 'Abb±s dan Ibnu Mas'ud. Juga berdasarkan sabda Rasulullah saw: إِيَّاكَ وَالذُّنُوْبَ الَّتِي لاَ تُغْفَرُ: اَلْغُلُوْلُ، فَمَنْ غَلَّ شَيْئاً أَتَى بِهِ يَوْمَ الْقِيَامَةِ، وَا ٰكِلُ الرِّبَا، فَمَنْ اَكَلَ الرِّبَا بُعِثَ يَوْمَ الْقِيَامَةِ مَجْنُوْنًا يَتَخَبَّطُ (رواه الطبراني عن عوف بن مالك) Jauhilah olehmu dosa yang tidak diampuni, yaitu: gulul (ialah menyembunyikan harta rampasan dalam peperangan dan lainnya), maka barang siapa melakukan gulul, nanti barang yang disembunyikan itu akan dibawanya pada hari kiamat. Dan pemakan riba, barang siapa yang memakan riba, dia akan dibangkitkan pada hari kiamat dalam keadaan gila, lagi kemasukan (setan). (Riwayat a¯-°abr±ni dari 'Auf bin M±lik);Dalam kenyataan yang terdapat di dalam kehidupan manusia di dunia ini, banyak pemakan riba kehidupannya benar-benar tidak tenang, selalu gelisah, tak ubahnya bagai orang yang kemasukan setan. Para mufasir berpendapat, bahwa ayat ini menggambarkan keadaan pemakan riba di dunia. Pendapat ini dapat dikompromikan dengan pendapat pertama, yaitu keadaan mereka nanti di akhirat sama dengan keadaan mereka di dunia, tidak ada ketenteraman bagi mereka. Dari kelanjutan ayat dapat dipahami, bahwa keadaan pemakan riba itu sedemikian rupa sehingga mereka tidak dapat lagi membedakan antara yang halal dan yang haram, antara yang bermanfaat dengan mudarat, antara yang dibolehkan Allah dengan yang dilarang, sehingga mereka mengatakan jual beli itu sama dengan riba. Selanjutnya Allah menegaskan bahwa Dia menghalalkan jual-beli dan mengharamkan riba. Allah tidak menerangkan sebabnya. Allah tidak menerangkan hal itu agar mudah dipahami oleh pemakan riba, sebab mereka sendiri telah mengetahui, mengalami dan merasakan akibat riba itu. Dari penegasan itu dipahami bahwa seakan-akan Allah memberikan suatu perbandingan antara jual-beli dengan riba. Hendaklah manusia mengetahui, memikirkan dan memahami perbandingan itu. Pada jual-beli ada pertukaran dan penggantian yang seimbang yang dilakukan oleh pihak penjual dengan pihak pembeli, ada manfaat dan keuntungan yang diperoleh dari kedua belah pihak, dan ada pula kemungkinan mendapat keuntungan yang wajar sesuai dengan usaha yang telah dilakukan oleh mereka. Pada riba tidak ada penukaran dan penggantian yang seimbang. Hanya ada semacam pemerasan yang tidak langsung, yang dilakukan oleh pihak yang mempunyai barang terhadap pihak yang sedang memerlukan, yang meminjam dalam keadaan terpaksa. Setelah Allah menerangkan akibat yang dialami oleh pemakan riba, perkataan yang diucapkan oleh pemakan riba, pikiran yang sedang mempengaruhi keadaan pemakan riba, dan penegasan Allah tentang hukum jual beli dan riba, maka Allah mengajak para pemakan riba dengan ajakan yang lemah lembut, yang langsung meresap ke dalam hati nurani mereka, sebagaimana lanjutan ayat di atas. Allah swt menyebut larangan tentang riba itu dengan cara mau'i§ah (pengajaran), maksudnya larangan memakan riba adalah larangan yang bertujuan untuk kebaikan manusia itu sendiri, agar hidup bahagia di dunia dan akhirat, hidup dalam lingkungan rasa cinta dan kasih sesama manusia dan hidup penuh ketenteraman dan kedamaian. Barang siapa memahami larangan Allah tersebut dan mematuhi larangan tersebut, hendaklah dia menghentikan perbuatan riba itu dengan segera. Mereka tidak dihukum Allah terhadap perbuatan yang mereka lakukan sebelum ayat ini diturunkan. Mereka tidak diwajibkan mengembalikan riba pada waktu ayat ini diturunkan. Mereka boleh mengambil pokok pinjaman mereka saja, tanpa bunga yang mereka setujui sebelumnya. Dalam ayat ini terkandung suatu pelajaran yang dapat dijadikan dasar untuk menetapkan undang-undang, peraturan atau hukum, yaitu: suatu undang-undang, peraturan atau hukum yang akan ditetapkan tidak boleh berlaku surut jika berakibat merugikan pihak-pihak yang dikenai atau yang dibebani undang-undang, peraturan atau hukum itu, sebaliknya boleh berlaku surut bila menguntungkan pihak-pihak yang dikenai atau dibebani olehnya. Akhir ayat ini menegaskan bahwa orang-orang yang telah melakukan riba, dan orang-orang yang telah berhenti melakukan riba, kemudian mengerjakannya kembali setelah turunnya larangan ini, mereka termasuk penghuni neraka, mereka kekal di dalamnya. Menurut sebagian mufasir, dosa besar yang ditimpakan kepada pemakan riba ini disebabkan karena di dalam hati pemakannya itu telah tertanam rasa cinta harta, lebih mengutamakan kepentingan diri sendiri, mengerjakan sesuatu karena kepentingan diri sendiri bukan karena Allah. Orang yang demikian adalah orang yang tidak mungkin tumbuh dalam jiwanya iman yang sebenarnya, yaitu iman yang didasarkan pada perasaan, pengakuan dan ketundukan kepada Allah. Seandainya pemakan riba yang demikian masih mengaku beriman kepada Allah, maka imannya itu adalah iman di bibir saja, iman yang sangat tipis dan tidak sampai ke dalam lubuk hati sanubarinya. Hasan al-Basri berkata, “Iman itu bukanlah perhiasan mulut dan angan-angan kosong, tetapi iman itu adalah ikrar yang kuat di dalam hati dan dibuktikan oleh amal perbuatan. Barang siapa yang mengatakan kebaikan dengan lidahnya, sedang perbuatannya tidak pantas, Allah menolak pengakuannya itu. Barang siapa mengatakan kebaikan sedangkan perbuatannya baik pula, amalnya itu akan mengangkat derajatnya,” Rasulullah saw bersabda: إِنَّ الله َلاَ يَنْظُرُ إِلَى صُوَرِكُمْ وَأَمْوَالِكُمْ وَلٰكِنْ يَنْظُرُ إِلَى قُلُوْبِكُمْ وَ أَعْمَالِكُمْ (رواه مسلم و أحمد) “Allah tidak memandang kepada bentuk jasmani dan harta bendamu, akan tetapi Allah memandang kepada hati dan amalmu.” (Riwayat Muslim dan A¥mad)"
+        }
+      ],
+      "follow_up": "Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan Ali Imran:130?",
+      "clarification_options": [
+        "Fokus hukum inti berdasarkan rujukan Ali Imran:130.",
+        "Fokus hikmah utama dari rujukan Ali Imran:130.",
+        "Fokus penerapan praktis yang paling relevan saat ini."
+      ],
+      "pesan_moral_grounded": "Pesan moral (berdasarkan Ali Imran:130): Kaum kafir membiayai perang, termasuk Perang Uhud, dengan harta yang mereka peroleh dengan cara riba.",
+      "skor_tertinggi": 0.878
+    }
+  }
+]

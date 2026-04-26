@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../config/api_config.dart';
 import '../models/message_model.dart';
 import '../services/nlp_service.dart';
 import '../services/firestore_service.dart';
@@ -8,10 +9,9 @@ import '../services/firestore_service.dart';
 // ViewModel ini mengorkestrasi multi-sesi, kirim pesan, cancellation,
 // serta sinkronisasi Firestore tanpa membebani layer widget.
 class ChatViewModel extends ChangeNotifier {
-  static const int _sessionCharBudget = 9000;
   static const String _sessionBudgetExceededMessage =
-      'Percakapan pada sesi ini telah mencapai batas kapasitas. '
-      'Silakan mulai sesi obrolan baru.';
+      'Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. '
+      'Silakan lanjutkan dengan membuat sesi obrolan baru.';
 
   final TextEditingController textController = TextEditingController();
   final ScrollController scrollController = ScrollController();
@@ -134,6 +134,7 @@ class ChatViewModel extends ChangeNotifier {
   // Backend hanya memproses 8 pesan riwayat terakhir dan memangkas konteks
   // berdasarkan budget karakter internalnya.
   static const int _maxHistoryMessages = 8;
+  static const double _charsPerTokenEstimate = 4.0;
 
   int _estimateSessionChars(
     Iterable<MessageModel> messages, {
@@ -151,6 +152,19 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
     return total;
+  }
+
+  int _estimateSessionTokens(
+    Iterable<MessageModel> messages, {
+    String incomingText = '',
+    bool includeIncomingText = true,
+  }) {
+    final totalChars = _estimateSessionChars(
+      messages,
+      incomingText: incomingText,
+      includeIncomingText: includeIncomingText,
+    );
+    return (totalChars / _charsPerTokenEstimate).ceil();
   }
 
   // WHY: Menandai titik truncation saat user men-submit hasil edit.
@@ -297,7 +311,13 @@ class ChatViewModel extends ChangeNotifier {
       incomingText: text,
       includeIncomingText: !isRegenerate,
     );
-    if (projectedSessionChars > _sessionCharBudget) {
+    final projectedSessionTokens = _estimateSessionTokens(
+      projectedMessages,
+      incomingText: text,
+      includeIncomingText: !isRegenerate,
+    );
+    if (projectedSessionChars > ApiConfig.sessionCharBudget ||
+        projectedSessionTokens > ApiConfig.sessionTokenBudget) {
       lastError = _sessionBudgetExceededMessage;
       sessions[sessionIndex].messages.add(
         MessageModel(
@@ -376,6 +396,7 @@ class ChatViewModel extends ChangeNotifier {
         client: _activeClient,
         chatHistory: chatHistory,
         sessionTotalChars: projectedSessionChars,
+        sessionTotalTokens: projectedSessionTokens,
       );
 
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);

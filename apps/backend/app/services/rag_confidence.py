@@ -55,8 +55,7 @@ def build_mid_confidence_message(
         f"Rujukan terdekat saat ini adalah Surah {lead.surah}:{lead.ayat}, "
         f"dengan cuplikan terjemahan: \"{snippet}\".\n\n"
         "Agar jawaban tetap akurat dan tidak bersifat asumsi, mohon perjelas fokus Anda "
-        f"(misalnya aspek hukum, hikmah, atau penerapan praktis dari topik \"{_clip_text(pertanyaan, 90)}\").\n"
-        f"Info teknis: skor retrieval {score:.4f} masih di bawah ambang {threshold:.4f}."
+        f"(misalnya aspek hukum, hikmah, atau penerapan praktis dari topik \"{_clip_text(pertanyaan, 90)}\")."
     )
 
 
@@ -97,12 +96,10 @@ def build_low_confidence_message(
             "menjawab pertanyaan Anda secara akurat.\n\n"
             f"Temuan terdekat saat ini: Surah {lead.surah}:{lead.ayat} "
             f"(\"{snippet}\").\n\n"
-            f"Agar tetap grounded, mohon perjelas {focus_hint}.\n"
-            f"Info teknis: skor retrieval {score:.4f} di bawah ambang {threshold:.4f}."
+            f"Agar tetap grounded, mohon perjelas {focus_hint}."
         )
     return (
         "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup relevan "
         "untuk menjawab secara aman.\n\n"
-        f"Silakan perjelas {focus_hint} agar saya dapat melakukan pencarian yang lebih tepat.\n"
-        f"Info teknis: skor retrieval {score:.4f} di bawah ambang {threshold:.4f}."
+        f"Silakan perjelas {focus_hint} agar saya dapat melakukan pencarian yang lebih tepat."
     )

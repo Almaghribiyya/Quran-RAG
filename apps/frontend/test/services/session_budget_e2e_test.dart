@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/services/backend_endpoint_service.dart';
 import 'package:frontend/services/nlp_service.dart';
 
 const _smokeBaseUrl = String.fromEnvironment(
@@ -12,19 +11,11 @@ const _smokeIdToken = String.fromEnvironment(
   defaultValue: '',
 );
 
-class FixedEndpointService extends BackendEndpointService {
-  final String url;
-  FixedEndpointService(this.url);
-
-  @override
-  Future<String> getBaseUrl() async => url;
-}
-
 void main() {
-  test('real request >9000 chars returns session budget message', () async {
+  test('real request above session budget returns session budget message', () async {
     final service = NlpService(
+      baseUrl: _smokeBaseUrl,
       authTokenProvider: () async => _smokeIdToken.isEmpty ? null : _smokeIdToken,
-      endpointService: FixedEndpointService(_smokeBaseUrl),
     );
 
     final longText = 'x' * 950;

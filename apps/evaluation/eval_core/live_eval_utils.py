@@ -125,6 +125,8 @@ def build_contexts_from_references(
     return [
         (
             f"Surah {ref['surah']} Ayat {ref['ayat']}: "
+            f"{('Juz ' + str(ref.get('juz')) + ', ') if ref.get('juz') else ''}"
+            f"{('Halaman ' + str(ref.get('halaman')) + '. ') if ref.get('halaman') else ''}"
             f"{clip_text(ref.get('terjemahan', ''), int(terjemahan_chars))} "
             f"({wajiz_label}: {clip_text(ref.get('tafsir_wajiz', ''), int(tafsir_wajiz_chars))}; "
             f"{tahlili_label}: {clip_text(ref.get('tafsir_tahlili', ''), int(tafsir_tahlili_chars))})"

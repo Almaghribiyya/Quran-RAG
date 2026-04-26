@@ -12,6 +12,8 @@ from app.services.rag_context import (
     balance_multi_surah_chunks,
     build_clarification_options,
     build_context,
+    build_direct_quran_metadata_answer,
+    build_direct_surah_metadata_answer,
     build_follow_up,
     build_pesan_moral_grounded,
     build_reference_signature,
@@ -29,6 +31,7 @@ from app.services.rag_context import (
 )
 from app.services.rag_history import (
     build_history_anchor,
+    extract_history_topic_keywords,
     build_recent_history_window,
     build_riwayat,
     extract_last_reference,
@@ -65,8 +68,8 @@ LOW_RELEVANCE_MESSAGE = (
     "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih mendasar."
 )
 SESSION_BUDGET_EXCEEDED_MESSAGE = (
-    "Percakapan pada sesi ini telah mencapai batas kapasitas. "
-    "Silakan mulai sesi obrolan baru."
+    "Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. "
+    "Silakan lanjutkan dengan membuat sesi obrolan baru."
 )
 
 

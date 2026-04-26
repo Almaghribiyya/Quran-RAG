@@ -8,6 +8,7 @@ from app.services.surah_constants import (
     COMMON_QUERY_WORDS_REGEX,
     LATIN_VARIANT_REPLACEMENTS,
     SURAH_CANONICAL_NAMES,
+    SURAH_TOTAL_AYAT,
 )
 
 COMMON_QUERY_WORDS_PATTERN = re.compile(COMMON_QUERY_WORDS_REGEX)
@@ -24,7 +25,7 @@ def normalize_alias(text: str) -> str:
 
 def strip_query_markers(text: str) -> str:
     cleaned = normalize_alias(text)
-    cleaned = cleaned.replace("'", " ").replace("-", " ").replace("_", " ")
+    cleaned = cleaned.replace("'", "").replace("-", " ").replace("_", " ")
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -112,9 +113,19 @@ def resolve_surah_number(surah_name: str) -> Optional[int]:
     return None
 
 
+def resolve_total_ayat(surah_name: str) -> Optional[int]:
+    surah_number = resolve_surah_number(surah_name)
+    if surah_number is None:
+        return None
+    return SURAH_TOTAL_AYAT.get(surah_number)
+
+
 def story_target_surah_hints(query: str) -> set[str]:
     normalized = normalize_alias_cached(query or "")
     hints: set[str] = set()
+
+    if "musa" in normalized or "moses" in normalized:
+        hints.update({"qasas", "taha", "araf", "yunus", "shuara", "baqarah"})
 
     if (
         "yunus" in normalized

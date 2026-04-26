@@ -44,6 +44,18 @@ services:
       # Dependency tetap memakai image hasil build, sehingga restart backend jauh lebih cepat.
       - ./apps/backend/app:/app/app
       - ./apps/backend/tests:/app/tests
+      # Mount file konfigurasi runtime agar perubahan .env langsung terbaca
+      # setelah container di-recreate tanpa perlu build ulang image.
+      - ./apps/backend/.env:/app/.env:ro
+      # Mount requirements untuk visibilitas/inspeksi runtime. Perubahan file ini
+      # TIDAK meng-install dependency baru secara otomatis; tetap perlu rebuild image
+      # bila isi requirements berubah dan memengaruhi paket yang terpasang.
+      - ./apps/backend/requirements.txt:/app/requirements.txt:ro
+      - ./apps/backend/requirements-core.txt:/app/requirements-core.txt:ro
+      - ./apps/backend/requirements-ml.txt:/app/requirements-ml.txt:ro
+      # Catatan penting: perubahan Dockerfile tidak bisa diaktifkan lewat mount.
+      # Dockerfile hanya dipakai saat proses build image, jadi perubahan Dockerfile
+      # tetap mewajibkan docker compose build / up --build.
       # mount firebase credentials (opsional, kalau ada)
       - ./apps/backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
       - huggingface_cache:/root/.cache/huggingface

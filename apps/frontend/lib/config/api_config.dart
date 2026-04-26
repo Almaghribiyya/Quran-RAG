@@ -1,11 +1,10 @@
-// WHY: Satu sumber konfigurasi endpoint agar perpindahan dev/staging/prod
-// WARNING: Pastikan build release tidak memakai host lokal.
+// WHY: Satu sumber konfigurasi endpoint backend untuk seluruh aplikasi.
+// WARNING: Pastikan build release memakai URL backend yang benar.
 library;
 
 abstract final class ApiConfig {
   /// Alamat server backend.
-  /// Gunakan IP Lokal (192.168.x.x) untuk uji coba via LAN/Hotspot.
-  /// Ganti ke URL Ngrok/Localtunnel untuk uji coba jarak jauh dengan pakar/dosen.
+  /// Diatur saat build melalui --dart-define=API_BASE_URL.
   static const String _definedBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
@@ -23,6 +22,10 @@ abstract final class ApiConfig {
 
   /// Timeout 60 detik menyesuaikan latensi LLM.
   static const int timeoutSeconds = 60;
+
+  /// Guard sesi lintas frontend/backend.
+  static const int sessionCharBudget = 36000;
+  static const int sessionTokenBudget = 9000;
 
   /// Konfigurasi Retry & Delay (TA-Safe)
   static const int maxRetries = 2;

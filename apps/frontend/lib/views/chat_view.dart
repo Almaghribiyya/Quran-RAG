@@ -4,11 +4,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../config/app_theme.dart';
 import '../models/message_model.dart';
+import '../services/app_intro_service.dart';
 import '../viewmodels/chat_viewmodel.dart';
 import 'widgets/chat/chat_app_bar.dart';
 import 'widgets/chat/user_message_bubble.dart';
 import 'widgets/chat/ai_message_bubble.dart';
 import 'widgets/chat/chat_input_composer.dart';
+import 'widgets/app_about_dialog.dart';
 import 'widgets/sidebar_menu.dart';
 
 // layar chat utama dengan tampilan percakapan ai.
@@ -23,6 +25,29 @@ class ChatView extends StatefulWidget {
 
 class _ChatViewState extends State<ChatView> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final AppIntroService _appIntroService = AppIntroService();
+  bool _hasCheckedIntro = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasCheckedIntro) return;
+    _hasCheckedIntro = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showIntroIfNeeded();
+    });
+  }
+
+  Future<void> _showIntroIfNeeded() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !mounted) return;
+
+    final shouldShow = await _appIntroService.shouldShowIntro(user.uid);
+    if (!shouldShow || !mounted) return;
+
+    await AppAboutDialog.show(context, isFirstLogin: true);
+    await _appIntroService.markIntroAsSeen(user.uid);
+  }
 
   @override
   Widget build(BuildContext context) {

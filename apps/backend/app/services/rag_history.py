@@ -59,6 +59,13 @@ _SHORT_ACK_FOLLOWUPS = {
     "jelaskan lagi",
     "rincikan",
 }
+_TOPIC_HINT_STOPWORDS = {
+    "apa", "yang", "dan", "atau", "dalam", "pada", "tentang", "menurut",
+    "jelaskan", "lanjutkan", "lanjut", "bagaimana", "sekarang", "kehidupan",
+    "lagi", "ayat", "surah", "surat", "tafsir", "ringkas", "lebih", "detail",
+    "hukum", "tema", "maksud", "praktis", "praktik", "penerapan", "hikmah",
+    "quran", "alquran",
+}
 
 
 def looks_like_followup_query(normalized_query: str) -> bool:
@@ -178,6 +185,31 @@ def build_recent_history_window(
             parts.append(line)
             consumed_chars = projected
     return "\n".join(parts)
+
+
+def extract_history_topic_keywords(
+    riwayat_percakapan,
+    *,
+    max_items: int = 6,
+    max_keywords: int = 4,
+) -> list[str]:
+    counts: dict[str, int] = {}
+    for item in list(riwayat_percakapan or [])[-max_items:]:
+        konten = (getattr(item, "konten", "") or "").strip().lower()
+        if not konten:
+            continue
+        normalized = re.sub(r"[^\w\s:']", " ", konten)
+        for token in normalized.split():
+            clean = token.strip(": ").strip()
+            if len(clean) < 4 or clean in _TOPIC_HINT_STOPWORDS:
+                continue
+            counts[clean] = counts.get(clean, 0) + 1
+
+    ranked = sorted(
+        counts.items(),
+        key=lambda item: (-item[1], -len(item[0]), item[0]),
+    )
+    return [token for token, _ in ranked[: max(1, max_keywords)]]
 
 
 def build_riwayat(

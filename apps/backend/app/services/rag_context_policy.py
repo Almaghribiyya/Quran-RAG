@@ -20,6 +20,8 @@ def query_requests_verse_reference(normalized_query: str) -> bool:
 
 def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
     safe_top_k = max(1, min(requested_top_k, 5))
+    if intent.explicit_ayat_range:
+        return max(safe_top_k, min(len(intent.explicit_ayat_range), 5))
     if intent.kind in {QueryIntentKind.ASK_SYSTEM_IDENTITY, QueryIntentKind.ASK_AYAT_SPESIFIK}:
         return 1
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
@@ -39,6 +41,8 @@ def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
     normalized = normalize_query_text(pertanyaan)
     if intent.kind in {QueryIntentKind.ASK_CONVERSATION_SUMMARY, QueryIntentKind.ASK_SYSTEM_IDENTITY}:
         return 0
+    if intent.explicit_ayat_range:
+        return min(len(intent.explicit_ayat_range), 5)
 
     metadata_intents = {
         QueryIntentKind.ASK_SURAH_METADATA,
@@ -103,6 +107,9 @@ def filter_chunks_by_intent(chunks, intent: QueryIntent):
     if intent.explicit_surah:
         allowed_surahs = set(intent.explicit_surahs or [intent.explicit_surah])
         filtered = [c for c in filtered if c.nama_surah in allowed_surahs]
+    if intent.explicit_ayat_range:
+        allowed_ayat = set(intent.explicit_ayat_range)
+        filtered = [c for c in filtered if c.ayat in allowed_ayat]
     if intent.explicit_ayat is not None:
         filtered = [c for c in filtered if c.ayat == intent.explicit_ayat]
     return filtered
@@ -174,6 +181,8 @@ def build_referensi(chunks) -> list[ReferensiItem]:
             skor_kemiripan=round(c.score, 4),
             surah=c.nama_surah,
             ayat=c.ayat,
+            juz=getattr(c, "juz", 0),
+            halaman=getattr(c, "halaman", 0),
             teks_arab=c.teks_arab,
             terjemahan=c.terjemahan,
             transliterasi=c.transliterasi,

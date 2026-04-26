@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.services.surah_utils import (
     detect_surah_from_query as _detect_surah_from_query,
     detect_surahs_from_query as _detect_surahs_from_query,
+    resolve_total_ayat,
 )
 
 
@@ -30,6 +31,7 @@ class QueryIntent(BaseModel):
     explicit_surah: Optional[str] = None
     explicit_surahs: list[str] = Field(default_factory=list)
     explicit_ayat: Optional[int] = None
+    explicit_ayat_range: list[int] = Field(default_factory=list)
     requested_metadata_fields: list[str] = Field(default_factory=list)
     full_scope_requested: bool = False
 
@@ -58,6 +60,159 @@ def extract_ayat_number(text: str) -> Optional[int]:
         return number if 1 <= number <= 286 else None
 
     return None
+
+
+def extract_ayat_range(query: str, explicit_surah: Optional[str]) -> list[int]:
+    if not query or not explicit_surah:
+        return []
+
+    total_ayat = resolve_total_ayat(explicit_surah)
+    if total_ayat is None or total_ayat < 1:
+        return []
+
+    lowered = (query or "").lower()
+    normalized = normalize_query_text(query)
+    direct_range_match = re.search(
+        r"\bayat\s+(\d{1,3})\s*-\s*(\d{1,3})\b",
+        lowered,
+    ) or re.search(
+        r"\bayat\s+(\d{1,3})\s*(?:-|sampai|sd|s d|s\/d)\s*(\d{1,3})\b",
+        normalized,
+    )
+    if direct_range_match:
+        start = int(direct_range_match.group(1))
+        end = int(direct_range_match.group(2))
+        if start > end:
+            start, end = end, start
+        start = max(1, min(start, total_ayat))
+        end = max(1, min(end, total_ayat))
+        return list(range(start, end + 1))
+
+    first_match = re.search(r"\b(\d{1,3})\s+ayat\s+pertama\b", normalized)
+    if first_match:
+        count = max(1, min(int(first_match.group(1)), total_ayat))
+        return list(range(1, count + 1))
+
+    range_match = re.search(r"\b(\d{1,3})\s+ayat\s+terakhir\b", normalized)
+    if range_match:
+        count = max(1, min(int(range_match.group(1)), total_ayat))
+        start = max(1, total_ayat - count + 1)
+        return list(range(start, total_ayat + 1))
+
+    if re.search(r"\bayat\s+awal\b", normalized):
+        return [1]
+    if re.search(r"\bayat\s+terakhir\b", normalized):
+        return [total_ayat]
+    if re.search(r"\bawal\s+surah\b", normalized):
+        return [1]
+    if re.search(r"\bakhir\s+surah\b", normalized):
+        return [total_ayat]
+
+    return []
+
+
+def is_greeting_query(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+    return normalized in {
+        "halo",
+        "hai",
+        "hi",
+        "assalamualaikum",
+        "asalamualaikum",
+        "salam",
+        "p",
+    }
+
+
+def is_gratitude_query(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+    return normalized in {
+        "terima kasih",
+        "makasih",
+        "makasih ya",
+        "thanks",
+        "thank you",
+        "syukran",
+    }
+
+
+def is_acknowledgement_query(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+    return normalized in {
+        "ok",
+        "oke",
+        "baik",
+        "siap",
+        "sip",
+        "ya",
+        "yap",
+    }
+
+
+def is_help_query(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+    return bool(
+        re.search(
+            r"\b(bantu saya|tolong bantu|contoh pertanyaan|apa yang bisa kamu bantu|"
+            r"bisa bantu apa|cara pakai|bagaimana cara bertanya|menu bantuan)\b",
+            normalized,
+        )
+    )
+
+
+def is_context_dependent_followup(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+    return bool(
+        re.search(
+            r"\b(lanjutkan|jelaskan lagi|teruskan|yang terakhir|ayatnya|surahnya|"
+            r"maksudnya|bagaimana penerapannya|apa hikmahnya|ringkasnya|lebih detail)\b",
+            normalized,
+        )
+    )
+
+
+def is_strong_out_of_domain_query(query: str) -> bool:
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+
+    quran_domain_signals = (
+        "quran", "surah", "surat", "ayat", "tafsir", "nabi", "rasul",
+        "riba", "zakat", "sabar", "shalat", "puasa", "tauhid", "akhirat",
+        "doa", "iman", "musa", "ibrahim", "ikhlas", "falaq", "nas",
+    )
+    if any(re.search(rf"\b{re.escape(signal)}\b", normalized) for signal in quran_domain_signals):
+        return False
+
+    ood_patterns = (
+        r"\bpython\b",
+        r"\bweb\s+scraping\b",
+        r"\bprogram\b",
+        r"\bcoding\b",
+        r"\bhtml\b",
+        r"\bjavascript\b",
+        r"\bpresiden\b",
+        r"\bindonesia\b",
+        r"\bibu\s+kota\b",
+        r"\bmatematika\b",
+        r"\bfisika\b",
+        r"\bkimia\b",
+        r"\bresep\b",
+        r"\bcuaca\b",
+        r"\bsaham\b",
+        r"\bpolitik\b",
+    )
+    return any(re.search(pattern, normalized) for pattern in ood_patterns)
 
 
 def _contains_tafsir_signal(normalized: str) -> bool:
@@ -100,7 +255,7 @@ def _contains_system_identity_signal(normalized: str) -> bool:
         re.search(
             r"\b(siapa\s+kamu|apa\s+itu\s+qur[' ]?an\s+rag|identitas\s+sistem|"
             r"kamu\s+bisa\s+apa|fitur(?:nya)?\s+apa|fungsi(?:nya)?\s+apa|"
-            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa)\b",
+            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa|apa\s+yang\s+bisa\s+kamu\s+bantu)\b",
             normalized,
         )
     )
@@ -110,12 +265,23 @@ def _extract_requested_metadata_fields(normalized: str) -> list[str]:
     metadata_signals: dict[str, tuple[str, ...]] = {
         # Hindari sinyal terlalu generik seperti "surah"/"ayat" tunggal
         # agar query tematik multi-surah tidak salah diklasifikasi metadata.
-        "surah": ("nama surah", "nama surat", "nomor surah", "nomor surat"),
+        "surah": (
+            "nama surah",
+            "nama surat",
+            "nomor surah",
+            "nomor surat",
+            "surah ke berapa",
+            "surat ke berapa",
+            "berapa nomor surah",
+            "berapa nomor surat",
+            "nomor berapa",
+        ),
         "ayat": ("nomor ayat", "ayatnya"),
         "juz": ("juz", "juz ke"),
         "halaman": ("halaman", "page"),
         "arti_surah": ("arti surah", "makna surah", "arti surat"),
         "kategori_surah": ("makkiyah", "madaniyah", "kategori surah"),
+        "jumlah_ayat": ("jumlah ayat", "berapa ayat", "total ayat", "jumlah ayatnya"),
         "transliterasi": ("transliterasi", "latin"),
         "terjemahan": ("terjemahan", "terjemah"),
         "catatan_kaki": ("catatan kaki", "footnote"),
@@ -148,6 +314,11 @@ def classify_query_intent(query: str) -> QueryIntent:
     explicit_surahs = detect_surahs_from_query(query)
     explicit_surah = explicit_surahs[0] if explicit_surahs else None
     explicit_ayat = extract_ayat_number(query)
+    explicit_ayat_range = extract_ayat_range(query, explicit_surah)
+    if len(explicit_ayat_range) > 1:
+        explicit_ayat = None
+    elif explicit_ayat is None and len(explicit_ayat_range) == 1:
+        explicit_ayat = explicit_ayat_range[0]
     has_alias_signal = _contains_alias_signal(normalized)
     has_full_scope_signal = _contains_full_scope_signal(normalized)
     has_summary_signal = _contains_summary_signal(normalized)
@@ -193,8 +364,9 @@ def classify_query_intent(query: str) -> QueryIntent:
         explicit_surah=explicit_surah,
         explicit_surahs=explicit_surahs,
         explicit_ayat=explicit_ayat,
+        explicit_ayat_range=explicit_ayat_range,
         requested_metadata_fields=requested_metadata_fields,
-        full_scope_requested=has_full_scope_signal,
+        full_scope_requested=has_full_scope_signal or len(explicit_ayat_range) > 1,
     )
 
 

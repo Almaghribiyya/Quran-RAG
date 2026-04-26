@@ -96,6 +96,22 @@ class RetrievalCoordinator:
         exact_search: bool = False,
     ) -> list[RetrievedChunk]:
         overfetch_k = max(top_k * 3, 15)
+        if len(intent.explicit_ayat_range) > 1 and intent.explicit_surah:
+            raw: list[RetrievedChunk] = []
+            for ayat_number in intent.explicit_ayat_range:
+                scoped = await self._embedding.retrieve(
+                    query=f"{query_text} surah {intent.explicit_surah} ayat {ayat_number}".strip(),
+                    top_k=max(3, top_k),
+                    surah_name=intent.explicit_surah,
+                    ayat_number=ayat_number,
+                    auto_detect_surah=False,
+                    search_hnsw_ef=search_hnsw_ef,
+                    exact_search=exact_search,
+                    per_query_limit=6,
+                )
+                raw.extend(scoped)
+            return raw
+
         if len(intent.explicit_surahs) > 1 and intent.explicit_ayat is None:
             raw: list[RetrievedChunk] = []
             per_surah_k = max(6, overfetch_k // len(intent.explicit_surahs))
@@ -193,6 +209,13 @@ class RetrievalCoordinator:
         rewritten = rewritten.strip()
         if rewritten and rewritten != base_query:
             return rewritten
+        topic_keywords = helpers.extract_history_topic_keywords(
+            riwayat_percakapan,
+            max_items=self._cfg.followup_history_turn_limit,
+            max_keywords=4,
+        )
+        if topic_keywords:
+            return f"{base_query} {' '.join(topic_keywords)}".strip()
         return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
 
     async def _refine_retrieval_query_if_needed(

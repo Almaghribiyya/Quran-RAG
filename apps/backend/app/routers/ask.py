@@ -60,10 +60,18 @@ def _user_or_ip_rate_key(request: Request) -> str:
     return f"ip:{get_remote_address(request)}"
 
 
-def _resolve_profile_limit(request: Request) -> str:
+def _user_or_ip_profile_rate_key(request: Request) -> str:
+    """Rate-limit key yang menyertakan profil agar limit dinamis stabil."""
+    base_key = _user_or_ip_rate_key(request)
     profile_header = settings.rate_limit_profile_header
     profile = (request.headers.get(profile_header, "") or "").strip().lower()
-    if profile == "eval":
+    profile_tag = "eval" if profile == "eval" else "chat"
+    return f"{base_key}|profile:{profile_tag}"
+
+
+def _resolve_profile_limit(key: str) -> str:
+    """SlowAPI memanggil limit provider dengan argumen `key`, bukan `request`."""
+    if "|profile:eval" in (key or ""):
         return settings.rate_limit_eval_per_user
     return settings.rate_limit_chat_per_user
 
@@ -85,7 +93,7 @@ limiter = Limiter(key_func=_user_or_ip_rate_key)
         429: {"description": "Rate limit exceeded."},
     },
 )
-@limiter.limit(_resolve_profile_limit, key_func=_user_or_ip_rate_key)
+@limiter.limit(_resolve_profile_limit, key_func=_user_or_ip_profile_rate_key)
 @limiter.limit(settings.rate_limit_ip_fallback, key_func=get_remote_address)
 async def ask_quran_stream(
     request: Request,
@@ -104,6 +112,7 @@ async def ask_quran_stream(
             pertanyaan=payload.pertanyaan,
             riwayat_percakapan=payload.riwayat_percakapan or None,
             session_total_chars=payload.session_total_chars,
+            session_total_tokens=payload.session_total_tokens,
         )
     except SessionBudgetExceededError as exc:
         raise HTTPException(

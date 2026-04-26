@@ -25,6 +25,7 @@ def test_query_request_accepts_history_alias_and_session_alias():
             {"role": "assistant", "content": "Riba dilarang."},
         ],
         "sessionTotalChars": 1234,
+        "sessionTotalTokens": 321,
     }
 
     req = QueryRequest(**payload)
@@ -32,6 +33,7 @@ def test_query_request_accepts_history_alias_and_session_alias():
     assert req.pertanyaan == "Apa hukum riba menurut Al-Qur'an?"
     assert req.top_k == 3
     assert req.session_total_chars == 1234
+    assert req.session_total_tokens == 321
     assert req.riwayat_percakapan[1].peran == "ai"
 
 
@@ -64,8 +66,17 @@ def test_extract_uid_from_auth_header_reads_sub_claim():
 
 
 def test_resolve_profile_limit_distinguishes_eval_and_chat():
-    req_eval = type("Req", (), {"headers": {ask_router.settings.rate_limit_profile_header: "eval"}})()
-    req_chat = type("Req", (), {"headers": {ask_router.settings.rate_limit_profile_header: "chat"}})()
+    key_eval = "user:user-123|profile:eval"
+    key_chat = "user:user-123|profile:chat"
 
-    assert ask_router._resolve_profile_limit(req_eval) == ask_router.settings.rate_limit_eval_per_user
-    assert ask_router._resolve_profile_limit(req_chat) == ask_router.settings.rate_limit_chat_per_user
+    assert ask_router._resolve_profile_limit(key_eval) == ask_router.settings.rate_limit_eval_per_user
+    assert ask_router._resolve_profile_limit(key_chat) == ask_router.settings.rate_limit_chat_per_user
+
+
+def test_user_or_ip_profile_rate_key_appends_profile_tag(monkeypatch):
+    monkeypatch.setattr(ask_router, "_user_or_ip_rate_key", lambda _request: "user:user-123")
+    req_eval = type("Req", (), {"headers": {ask_router.settings.rate_limit_profile_header: "eval"}})()
+    req_default = type("Req", (), {"headers": {}})()
+
+    assert ask_router._user_or_ip_profile_rate_key(req_eval).endswith("|profile:eval")
+    assert ask_router._user_or_ip_profile_rate_key(req_default).endswith("|profile:chat")

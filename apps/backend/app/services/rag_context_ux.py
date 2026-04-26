@@ -4,7 +4,7 @@ from app.models.schemas import ReferensiItem
 from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_query_text
 from app.services.rag_context_policy import query_requests_verse_reference
 from app.services.rag_text import clip_text
-from app.services.surah_utils import sanitize_runtime_text
+from app.services.surah_utils import resolve_surah_number, resolve_total_ayat, sanitize_runtime_text
 
 
 def build_system_identity_answer() -> str:
@@ -37,6 +37,97 @@ def build_surah_alias_metadata_answer(intent: QueryIntent, pertanyaan: str) -> s
         f"Dalam data sistem yang tersedia saat ini, saya belum menemukan metadata alias resmi "
         f"untuk Surah {surah_label}. Karena itu, saya tidak akan menebak nama lainnya."
     )
+
+
+def build_direct_surah_metadata_answer(intent: QueryIntent, pertanyaan: str) -> str:
+    surah_label = sanitize_runtime_text(intent.explicit_surah or "")
+    if not surah_label:
+        return ""
+
+    requested = set(intent.requested_metadata_fields or [])
+    if not requested:
+        return ""
+
+    lines: list[str] = []
+
+    if "surah" in requested:
+        surah_number = resolve_surah_number(surah_label)
+        if surah_number is not None:
+            lines.append(f"Surah {surah_label} adalah surah ke-{surah_number}.")
+
+    if "jumlah_ayat" in requested:
+        total_ayat = resolve_total_ayat(surah_label)
+        if total_ayat is not None:
+            lines.append(f"Surah {surah_label} terdiri dari {total_ayat} ayat.")
+
+    if not lines:
+        return ""
+
+    normalized_query = normalize_query_text(pertanyaan)
+    if "surah" in requested and "jumlah_ayat" in requested and len(lines) == 2:
+        return " ".join(lines)
+    if "jumlah ayat" in normalized_query and len(lines) == 1:
+        return lines[0]
+    return " ".join(lines)
+
+
+def build_direct_quran_metadata_answer(
+    intent: QueryIntent,
+    pertanyaan: str,
+    referensi: list[ReferensiItem] | None = None,
+) -> str:
+    refs = referensi or []
+    if not refs:
+        return ""
+
+    requested = set(intent.requested_metadata_fields or [])
+    if not requested:
+        return ""
+
+    lines: list[str] = []
+    normalized_query = normalize_query_text(pertanyaan)
+    max_refs = min(3, len(refs))
+
+    for ref in refs[:max_refs]:
+        parts: list[str] = []
+        if "juz" in requested and ref.juz:
+            parts.append(f"juz {ref.juz}")
+        if "halaman" in requested and ref.halaman:
+            parts.append(f"halaman {ref.halaman}")
+        if not parts:
+            continue
+        lines.append(
+            f"Surah {ref.surah} ayat {ref.ayat} berada pada {' dan '.join(parts)}."
+        )
+
+    if lines:
+        return " ".join(lines)
+
+    if "juz" in requested or "halaman" in requested:
+        return (
+            "Saya belum menemukan metadata juz atau halaman yang cukup jelas dari rujukan "
+            "yang terambil untuk pertanyaan ini."
+        )
+
+    if "kategori_surah" in requested and intent.explicit_surah:
+        return (
+            f"Saya belum menemukan metadata kategori surah yang cukup jelas untuk Surah {intent.explicit_surah}."
+        )
+
+    if "jumlah_ayat" in requested and intent.explicit_surah:
+        total_ayat = resolve_total_ayat(intent.explicit_surah)
+        if total_ayat is not None:
+            return f"Surah {intent.explicit_surah} terdiri dari {total_ayat} ayat."
+
+    if "surah" in requested and intent.explicit_surah:
+        surah_number = resolve_surah_number(intent.explicit_surah)
+        if surah_number is not None:
+            return f"Surah {intent.explicit_surah} adalah surah ke-{surah_number}."
+
+    if "ayat" in requested and "ayat tentang" in normalized_query:
+        return ""
+
+    return ""
 
 
 def build_follow_up(intent: QueryIntent, referensi: list[ReferensiItem] | None = None) -> str:

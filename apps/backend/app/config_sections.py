@@ -43,7 +43,7 @@ class LLMSettings:
     llm_primary_model: str = Field("gemini-2.5-flash", alias="LLM_PRIMARY_MODEL")
     llm_fallback_model: str = Field("gemini-2.0-flash", alias="LLM_FALLBACK_MODEL")
     llm_temperature: float = Field(0.1, alias="LLM_TEMPERATURE")
-    llm_max_output_tokens: int = Field(900, alias="LLM_MAX_OUTPUT_TOKENS")
+    llm_max_output_tokens: int = Field(1536, alias="LLM_MAX_OUTPUT_TOKENS")
 
 
 class DenseRetrievalSettings:
@@ -192,7 +192,10 @@ class RAGPromptSettings:
         6200, alias="RAG_MAX_HISTORY_TOTAL_CHARS"
     )
     rag_session_char_budget: int = Field(
-        18000, alias="RAG_SESSION_CHAR_BUDGET"
+        36000, alias="RAG_SESSION_CHAR_BUDGET"
+    )
+    rag_session_token_budget: int = Field(
+        9000, alias="RAG_SESSION_TOKEN_BUDGET"
     )
     rag_history_turn_limit: int = Field(
         12, alias="RAG_HISTORY_TURN_LIMIT"

@@ -9,6 +9,7 @@ from app.services.query_intent import (
     QueryIntent,
     QueryIntentKind,
     classify_query_intent,
+    is_greeting_query,
 )
 from app.services.rag_service import RAGService, SessionBudgetExceededError
 
@@ -71,6 +72,18 @@ def test_build_recent_history_window_keeps_relevant_turns():
 
     assert "Apa hukum riba?" in window
     assert "Bagaimana penerapannya di era modern?" in window
+
+
+def test_extract_history_topic_keywords_prioritizes_domain_topic():
+    history = [
+        type("Item", (), {"peran": "user", "konten": "Apa hukum riba menurut Al-Qur'an?"})(),
+        type("Item", (), {"peran": "ai", "konten": "Riba dilarang dan terkait keadilan muamalah."})(),
+        type("Item", (), {"peran": "user", "konten": "Bagaimana penerapannya sekarang?"})(),
+    ]
+
+    keywords = helpers.extract_history_topic_keywords(history, max_items=6, max_keywords=4)
+
+    assert "riba" in keywords
 
 
 @pytest.mark.asyncio
@@ -230,6 +243,32 @@ def test_classify_query_intent_identity_and_summary_routes():
     assert summary.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY
 
 
+def test_greeting_query_is_detected_without_forcing_quran_retrieval():
+    assert is_greeting_query("halo")
+    assert is_greeting_query("assalamualaikum")
+    assert not is_greeting_query("apa hukum riba")
+
+
+def test_classify_query_intent_detects_al_ala_variants_and_last_ayat_requests():
+    ayat_spesifik = classify_query_intent("berikan saya surah al-a'la ayat 1")
+    ayat_terakhir = classify_query_intent("Berikan saya tafsir ayat terakhir al-a'la")
+    lima_ayat_terakhir = classify_query_intent(
+        "coba tafsirkan 5 ayat terakhir dari surah Al-A'la"
+    )
+
+    assert ayat_spesifik.kind == QueryIntentKind.ASK_AYAT_SPESIFIK
+    assert ayat_spesifik.explicit_surah == "Al-Ala"
+    assert ayat_spesifik.explicit_ayat == 1
+
+    assert ayat_terakhir.kind == QueryIntentKind.ASK_AYAT_SPESIFIK
+    assert ayat_terakhir.explicit_surah == "Al-Ala"
+    assert ayat_terakhir.explicit_ayat == 19
+
+    assert lima_ayat_terakhir.kind == QueryIntentKind.ASK_TAFSIR_SURAH
+    assert lima_ayat_terakhir.explicit_surah == "Al-Ala"
+    assert lima_ayat_terakhir.explicit_ayat_range == [15, 16, 17, 18, 19]
+
+
 def test_alias_metadata_answer_stays_honest_when_data_absent():
     intent = QueryIntent(
         kind=QueryIntentKind.ASK_SURAH_METADATA,
@@ -259,6 +298,18 @@ def test_ensure_session_budget_raises_when_client_total_exceeds_limit():
         )
 
 
+def test_ensure_session_budget_raises_when_client_token_total_exceeds_limit():
+    service = build_service()
+
+    with pytest.raises(SessionBudgetExceededError):
+        service.ensure_session_budget(
+            pertanyaan="Jelaskan riba",
+            riwayat_percakapan=[],
+            session_total_chars=0,
+            session_total_tokens=service._session_token_budget + 1,
+        )
+
+
 def test_ensure_session_budget_uses_estimation_when_client_total_missing():
     service = build_service()
     history = [
@@ -270,6 +321,7 @@ def test_ensure_session_budget_uses_estimation_when_client_total_missing():
         pertanyaan="Jelaskan lagi",
         riwayat_percakapan=history,
         session_total_chars=0,
+        session_total_tokens=0,
     )
 
 

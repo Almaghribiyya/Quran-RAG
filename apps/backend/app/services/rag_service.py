@@ -1,4 +1,5 @@
 import logging
+import math
 from dataclasses import dataclass
 
 from app.config import Settings
@@ -7,7 +8,18 @@ from app.services import rag_helpers as helpers
 from app.services.embedding_service import EmbeddingService, RetrievedChunk
 from app.services.llm_service import LLMService
 from app.services.rag_retrieval import RetrievalConfig, RetrievalCoordinator
-from app.services.query_intent import QueryIntent, QueryIntentKind, classify_query_intent, normalize_query_text
+from app.services.query_intent import (
+    QueryIntent,
+    QueryIntentKind,
+    classify_query_intent,
+    is_acknowledgement_query,
+    is_context_dependent_followup,
+    is_gratitude_query,
+    is_greeting_query,
+    is_help_query,
+    is_strong_out_of_domain_query,
+    normalize_query_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +54,23 @@ class RAGService:
     _build_surah_alias_metadata_answer = staticmethod(helpers.build_surah_alias_metadata_answer)
     _iter_summary_tokens = staticmethod(helpers.iter_summary_tokens)
 
+    @staticmethod
+    def _build_zero_reference_response(
+        pertanyaan: str,
+        jawaban: str,
+        clarification_options: list[str] | None = None,
+    ) -> QueryResponse:
+        return QueryResponse(
+            status="success",
+            pertanyaan=pertanyaan,
+            jawaban_llm=jawaban,
+            referensi=[],
+            follow_up="",
+            clarification_options=clarification_options or [],
+            pesan_moral_grounded="",
+            skor_tertinggi=0.0,
+        )
+
     def __init__(self, embedding_service: EmbeddingService, llm_service: LLMService, settings: Settings) -> None:
         self._embedding = embedding_service
         self._llm = llm_service
@@ -57,6 +86,7 @@ class RAGService:
         self._followup_history_item_chars = settings.rag_followup_history_item_chars
         self._followup_history_total_chars = settings.rag_followup_history_total_chars
         self._session_char_budget = settings.rag_session_char_budget
+        self._session_token_budget = settings.rag_session_token_budget
         self._enable_retrieval_escalation = settings.rag_enable_retrieval_escalation
         self._retrieval_borderline_margin = max(0.0, settings.rag_retrieval_borderline_margin)
         self._enable_context_extractive_compression = settings.rag_enable_context_extractive_compression
@@ -111,11 +141,41 @@ class RAGService:
                 total_chars += len(konten)
         return total_chars
 
-    def ensure_session_budget(self, pertanyaan: str, riwayat_percakapan=None, session_total_chars: int | None = None) -> None:
-        total_chars = session_total_chars if session_total_chars and session_total_chars > 0 else self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
-        if total_chars <= self._session_char_budget:
+    @staticmethod
+    def _estimate_tokens_from_chars(total_chars: int) -> int:
+        # WHY: Heuristik konservatif lintas bahasa; cukup stabil untuk guard sesi.
+        return max(0, math.ceil(total_chars / 4))
+
+    def _estimate_session_token_usage(self, pertanyaan: str, riwayat_percakapan) -> int:
+        total_chars = self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
+        return self._estimate_tokens_from_chars(total_chars)
+
+    def ensure_session_budget(
+        self,
+        pertanyaan: str,
+        riwayat_percakapan=None,
+        session_total_chars: int | None = None,
+        session_total_tokens: int | None = None,
+    ) -> None:
+        total_chars = (
+            session_total_chars
+            if session_total_chars and session_total_chars > 0
+            else self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
+        )
+        total_tokens = (
+            session_total_tokens
+            if session_total_tokens and session_total_tokens > 0
+            else self._estimate_session_token_usage(pertanyaan, riwayat_percakapan)
+        )
+        if total_chars <= self._session_char_budget and total_tokens <= self._session_token_budget:
             return
-        logger.info("Session budget exceeded: total=%d budget=%d", total_chars, self._session_char_budget)
+        logger.info(
+            "Session budget exceeded: chars=%d/%d tokens=%d/%d",
+            total_chars,
+            self._session_char_budget,
+            total_tokens,
+            self._session_token_budget,
+        )
         raise SessionBudgetExceededError(
             helpers.SESSION_BUDGET_EXCEEDED_MESSAGE,
             current_chars=total_chars,
@@ -265,6 +325,59 @@ class RAGService:
         return chunks, skor, intent
 
     def _build_special_response(self, intent: QueryIntent, pertanyaan: str, riwayat_percakapan):
+        if is_greeting_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an. Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
+            )
+        if is_gratitude_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                "Sama-sama. Jika Anda ingin, saya bisa lanjutkan dengan tafsir ayat, ringkasan surah, atau pencarian tema tertentu dalam Al-Qur'an.",
+            )
+        if is_help_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                (
+                    "Saya bisa membantu dalam beberapa bentuk berikut:\n"
+                    "- Mencari ayat dari surah dan nomor ayat tertentu.\n"
+                    "- Menjelaskan tafsir ringkas suatu ayat atau beberapa ayat awal/akhir surah.\n"
+                    "- Merangkum tema seperti sabar, riba, zakat, tauhid, atau akhlak.\n"
+                    "- Menjawab metadata yang tersedia seperti juz, halaman, atau kategori surah.\n\n"
+                    "Contoh pertanyaan:\n"
+                    "- Tafsir Surah Al-A'la ayat 1\n"
+                    "- Sebutkan 5 ayat terakhir Surah Al-A'la\n"
+                    "- Ayat tentang sabar\n"
+                    "- Surah apa yang menjelaskan larangan riba?"
+                ),
+            )
+        if is_strong_out_of_domain_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                "Afwan (mohon maaf), saya adalah asisten tanya jawab khusus domain Al-Qur'an. Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
+            )
+        if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
+            direct_answer = helpers.build_direct_surah_metadata_answer(intent, pertanyaan)
+            if direct_answer:
+                return self._build_zero_reference_response(
+                    pertanyaan,
+                    helpers.postprocess_answer_by_mode(direct_answer, "metadata"),
+                )
+        if not riwayat_percakapan and is_context_dependent_followup(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                "Saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan.",
+                clarification_options=[
+                    "Sebutkan nama surah dan nomor ayat yang ingin dibahas.",
+                    "Sebutkan tema yang ingin dijelaskan, misalnya sabar, zakat, atau riba.",
+                    "Sebutkan apakah Anda ingin tafsir ringkas, ayat terkait, atau metadata ayat.",
+                ],
+            )
+        if not riwayat_percakapan and is_acknowledgement_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                "Baik. Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
+            )
         if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
             answer = helpers.postprocess_answer_by_mode(helpers.build_system_identity_answer(), "identity")
         elif intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
@@ -297,10 +410,27 @@ class RAGService:
         )
         threshold = self._get_threshold(pertanyaan)
         if not chunks:
+            if intent.kind == QueryIntentKind.ASK_QURAN_METADATA and intent.explicit_surah:
+                no_data_message = (
+                    f"Saya belum menemukan metadata yang cukup untuk Surah {intent.explicit_surah} "
+                    "sesuai rincian yang Anda minta. Silakan perjelas apakah Anda ingin nomor surah, jumlah ayat, juz, halaman, atau kategori surah."
+                )
+            elif intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and intent.explicit_surah and intent.explicit_ayat is not None:
+                no_data_message = (
+                    f"Saya belum menemukan konteks yang cukup untuk Surah {intent.explicit_surah} ayat {intent.explicit_ayat}. "
+                    "Silakan pastikan nomor ayatnya benar atau minta tafsir/ringkasan surahnya."
+                )
+            elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and intent.explicit_surah:
+                no_data_message = (
+                    f"Saya belum menemukan rujukan yang cukup untuk menjelaskan Surah {intent.explicit_surah} "
+                    "sesuai fokus pertanyaan Anda. Silakan perjelas ayat, bagian awal/akhir, atau tema yang ingin dibahas."
+                )
+            else:
+                no_data_message = helpers.NO_DATA_MESSAGE
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
-                jawaban_llm=helpers.NO_DATA_MESSAGE,
+                jawaban_llm=no_data_message,
                 referensi=[],
                 follow_up=helpers.build_follow_up(intent, []),
                 clarification_options=helpers.build_clarification_options(intent, []),
@@ -309,6 +439,24 @@ class RAGService:
             )
         referensi_all = helpers.build_referensi(chunks)[:effective_top_k]
         referensi_user = helpers.select_user_references(intent, pertanyaan, referensi_all)
+        if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
+            direct_metadata_answer = helpers.build_direct_quran_metadata_answer(
+                intent,
+                pertanyaan,
+                referensi_user or referensi_all,
+            )
+            if direct_metadata_answer:
+                metadata_refs = referensi_user or referensi_all[: min(3, len(referensi_all))]
+                return QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=helpers.postprocess_answer_by_mode(direct_metadata_answer, "metadata"),
+                    referensi=metadata_refs,
+                    follow_up="",
+                    clarification_options=[],
+                    pesan_moral_grounded="",
+                    skor_tertinggi=round(skor, 4),
+                )
         if skor < threshold:
             if self._can_use_mid_confidence_response(intent, skor, threshold):
                 mid_refs = referensi_user or referensi_all[:1]

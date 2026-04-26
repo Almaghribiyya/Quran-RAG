@@ -6,6 +6,7 @@ import '../../models/message_model.dart';
 import '../../viewmodels/chat_viewmodel.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/auth_service.dart';
+import 'app_about_dialog.dart';
 import 'drawer/drawer_user_profile.dart';
 import 'drawer/drawer_header_new_chat.dart';
 import 'drawer/chat_session_grouped_list.dart';
@@ -167,7 +168,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                         DrawerFooterNavigation(
                           onAbout: () {
                             Navigator.pop(context);
-                            _showAboutDialog(context);
+                            AppAboutDialog.show(context);
                           },
                         ),
                         // profil pengguna dengan logout
@@ -243,174 +244,6 @@ class _SidebarMenuState extends State<SidebarMenu> {
             borderSide: const BorderSide(color: AppColors.primary, width: 1),
           ),
         ),
-      ),
-    );
-  }
-
-  // dialog tentang aplikasi Qur'an RAG
-  void _showAboutDialog(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: isDark ? AppColors.drawerSurface : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.primary.withValues(alpha: 0.20),
-                ),
-                child: const Icon(
-                  Icons.menu_book,
-                  size: 20,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  "Qur'an RAG",
-                  style: GoogleFonts.roboto(
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : AppColors.slate900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sistem Tanya Jawab Al-Qur\'an berbasis AI '
-                  '(Didukung oleh teknologi Retrieval-Augmented Generation).',
-                  style: GoogleFonts.roboto(
-                    fontSize: 14,
-                    height: 1.5,
-                    color: isDark ? AppColors.slate300 : AppColors.slate700,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _aboutSectionTitle('Sumber Dataset', isDark),
-                const SizedBox(height: 6),
-                Text(
-                  'Dataset resmi dari Kementerian Agama RI melalui '
-                  'Lajnah Pentashihan Mushaf Al-Qur\'an (LPMQ).',
-                  style: GoogleFonts.roboto(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: isDark ? AppColors.slate400 : AppColors.slate500,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _aboutSectionTitle('Metadata Yang Tersedia', isDark),
-                const SizedBox(height: 8),
-                _aboutMetadataChip('Teks Arab (Rasm Usmani)', Icons.auto_stories, isDark),
-                _aboutMetadataChip('Terjemahan Bahasa Indonesia', Icons.translate, isDark),
-                _aboutMetadataChip('Transliterasi Latin', Icons.text_fields, isDark),
-                _aboutMetadataChip('Tafsir Wajiz & Tahlili', Icons.menu_book, isDark),
-                _aboutMetadataChip('Catatan Kaki', Icons.sticky_note_2_outlined, isDark),
-                _aboutMetadataChip('Info Surah, Ayat, Juz, Halaman', Icons.info_outline, isDark),
-                _aboutMetadataChip('Kategori Surah (Makkiyyah/Madaniyyah)', Icons.place_outlined, isDark),
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.20),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.verified, size: 18, color: AppColors.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '6.236 ayat',
-                          style: GoogleFonts.roboto(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Versi 1.0.0',
-                  style: GoogleFonts.roboto(
-                    fontSize: 12,
-                    color: isDark ? AppColors.slate500 : AppColors.slate400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                'Tutup',
-                style: GoogleFonts.roboto(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _aboutSectionTitle(String text, bool isDark) {
-    return Text(
-      text,
-      style: GoogleFonts.roboto(
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-        color: isDark ? Colors.white : AppColors.slate900,
-      ),
-    );
-  }
-
-  Widget _aboutMetadataChip(String label, IconData icon, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            size: 16,
-            color: isDark ? AppColors.slate400 : AppColors.slate500,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              style: GoogleFonts.roboto(
-                fontSize: 13,
-                color: isDark ? AppColors.slate300 : AppColors.slate700,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -3,138 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:http/http.dart' as http;
 import '../config/app_theme.dart';
-import '../config/api_config.dart';
 import '../services/auth_service.dart';
-import '../services/backend_endpoint_service.dart';
 import '../viewmodels/chat_viewmodel.dart';
 
 class ProfileView extends StatelessWidget {
   const ProfileView({super.key});
-
-  Future<void> _showBackendEndpointDialog(BuildContext context) async {
-    final endpointService = BackendEndpointService();
-    final current = await endpointService.getBaseUrl();
-    if (!context.mounted) return;
-
-    final controller = TextEditingController(text: current);
-    String statusMessage = '';
-    bool isSaving = false;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setStateDialog) {
-            Future<void> validateAndSave() async {
-              final raw = controller.text.trim();
-              if (raw.isEmpty) {
-                setStateDialog(() => statusMessage = 'URL backend tidak boleh kosong.');
-                return;
-              }
-
-              setStateDialog(() {
-                isSaving = true;
-                statusMessage = 'Memvalidasi endpoint...';
-              });
-
-              final normalized = (raw.startsWith('http://') || raw.startsWith('https://'))
-                  ? raw
-                  : 'http://$raw';
-              final base = normalized.endsWith('/')
-                  ? normalized.substring(0, normalized.length - 1)
-                  : normalized;
-
-              try {
-                final uri = Uri.parse('$base/health');
-                final response = await http
-                    .get(uri)
-                    .timeout(const Duration(seconds: 8));
-
-                if (response.statusCode == 200) {
-                  await endpointService.setBaseUrlOverride(base);
-                  if (!dialogContext.mounted) return;
-                  Navigator.pop(dialogContext);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Endpoint backend disimpan: $base'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                } else {
-                  setStateDialog(() {
-                    isSaving = false;
-                    statusMessage =
-                        'Endpoint merespons ${response.statusCode}. Pastikan backend benar.';
-                  });
-                  return;
-                }
-              } catch (_) {
-                setStateDialog(() {
-                  isSaving = false;
-                  statusMessage =
-                      'Gagal menjangkau /health. Pastikan URL benar dan backend aktif.';
-                });
-                return;
-              }
-            }
-
-            Future<void> resetToDefault() async {
-              await endpointService.clearBaseUrlOverride();
-              controller.text = ApiConfig.baseUrl;
-              setStateDialog(() {
-                statusMessage = 'Endpoint dikembalikan ke default build.';
-              });
-            }
-
-            return AlertDialog(
-              title: const Text('Pengaturan Endpoint Backend'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: controller,
-                    decoration: const InputDecoration(
-                      labelText: 'Base URL backend',
-                      hintText: 'https://xxxx.ngrok-free.dev atau http://192.168.x.x:8000',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      statusMessage,
-                      style: GoogleFonts.roboto(
-                        fontSize: 12,
-                        color: statusMessage.toLowerCase().contains('gagal')
-                            ? Colors.redAccent
-                            : AppColors.slate500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
-                  child: const Text('Tutup'),
-                ),
-                TextButton(
-                  onPressed: isSaving ? null : resetToDefault,
-                  child: const Text('Reset Default'),
-                ),
-                TextButton(
-                  onPressed: isSaving ? null : validateAndSave,
-                  child: Text(isSaving ? 'Menyimpan...' : 'Simpan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -206,11 +80,6 @@ class ProfileView extends StatelessWidget {
             ),
             const SizedBox(height: 48),
             // Actions
-            _ProfileTile(
-              icon: Icons.settings_ethernet,
-              title: 'Endpoint Backend',
-              onTap: () => _showBackendEndpointDialog(context),
-            ),
             _ProfileTile(
               icon: Icons.logout,
               title: 'Keluar dari Akun',

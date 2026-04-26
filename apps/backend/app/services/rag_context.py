@@ -14,6 +14,8 @@ from app.services.rag_context_policy import (
 )
 from app.services.rag_context_ux import (
     build_clarification_options,
+    build_direct_quran_metadata_answer,
+    build_direct_surah_metadata_answer,
     build_follow_up,
     build_pesan_moral_grounded,
     build_surah_alias_metadata_answer,
@@ -24,6 +26,8 @@ __all__ = [
     "ContextLimits",
     "balance_multi_surah_chunks",
     "build_clarification_options",
+    "build_direct_quran_metadata_answer",
+    "build_direct_surah_metadata_answer",
     "build_context",
     "build_follow_up",
     "build_pesan_moral_grounded",

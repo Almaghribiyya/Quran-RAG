@@ -6,7 +6,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from qdrant_client import AsyncQdrantClient, QdrantClient, models
 
 from app.config import Settings
-from app.services.query_intent import QueryIntentKind, classify_query_intent
+from app.services.query_intent import QueryIntentKind, classify_query_intent, normalize_query_text
 from app.services.surah_utils import (
     detect_surah_from_query,
     detect_surahs_from_query,
@@ -19,6 +19,20 @@ from app.services.surah_utils import (
 
 logger = logging.getLogger(__name__)
 
+QUERY_OVERLAP_STOPWORDS = {
+    "apa", "yang", "dan", "atau", "dalam", "pada", "tentang", "tafsir", "surah",
+    "surat", "ayat", "jelaskan", "ringkas", "tema", "menurut", "berikan", "coba",
+    "terakhir", "pertama", "nomor", "berapa", "jumlah", "halaman", "juz",
+}
+QUERY_TERM_SYNONYMS = {
+    "shalat": ("salat", "mendirikan salat", "dirikan salat"),
+    "salat": ("shalat", "mendirikan salat", "dirikan salat"),
+    "riba": ("bunga", "muamalah"),
+    "orang": ("walidain",),
+    "tua": ("walidain",),
+    "musa": ("fir'aun", "bani israil"),
+}
+
 
 @dataclass
 class RetrievedChunk:
@@ -27,6 +41,8 @@ class RetrievedChunk:
     surah: int
     nama_surah: str
     ayat: int
+    juz: int
+    halaman: int
     teks_arab: str
     transliterasi: str
     terjemahan: str
@@ -44,6 +60,8 @@ def _with_score(chunk: RetrievedChunk, score: float) -> RetrievedChunk:
         surah=chunk.surah,
         nama_surah=chunk.nama_surah,
         ayat=chunk.ayat,
+        juz=chunk.juz,
+        halaman=chunk.halaman,
         teks_arab=chunk.teks_arab,
         transliterasi=chunk.transliterasi,
         terjemahan=chunk.terjemahan,
@@ -151,6 +169,8 @@ class EmbeddingService:
                     surah=int(meta.get("surah", 0)),
                     nama_surah=sanitize_runtime_text(meta.get("nama_surah", "Tidak Diketahui")),
                     ayat=int(meta.get("ayat", 0)),
+                    juz=int(meta.get("juz", 0)),
+                    halaman=int(meta.get("halaman", 0)),
                     teks_arab=meta.get("teks_arab", ""),
                     transliterasi=sanitize_runtime_text(meta.get("transliterasi", "")),
                     terjemahan=sanitize_runtime_text(meta.get("terjemahan", "")),
@@ -165,6 +185,46 @@ class EmbeddingService:
                     merged[key] = chunk
 
         chunks = list(merged.values())
+        if chunks and intent.kind in {
+            QueryIntentKind.ASK_TAFSIR_SURAH,
+            QueryIntentKind.ASK_TEMA,
+            QueryIntentKind.ASK_QURAN_METADATA,
+            QueryIntentKind.ASK_KISAH,
+        }:
+            query_tokens = [
+                token for token in normalize_query_text(query).split()
+                if len(token) >= 4 and token not in QUERY_OVERLAP_STOPWORDS
+            ]
+            expanded_query_tokens: list[str] = []
+            seen_tokens: set[str] = set()
+            for token in query_tokens:
+                if token not in seen_tokens:
+                    expanded_query_tokens.append(token)
+                    seen_tokens.add(token)
+                for synonym in QUERY_TERM_SYNONYMS.get(token, ()):
+                    synonym_norm = normalize_query_text(synonym)
+                    if synonym_norm and synonym_norm not in seen_tokens:
+                        expanded_query_tokens.append(synonym_norm)
+                        seen_tokens.add(synonym_norm)
+            reranked: list[RetrievedChunk] = []
+            for chunk in chunks:
+                searchable = normalize_query_text(
+                    " ".join(
+                        [
+                            chunk.nama_surah,
+                            chunk.terjemahan,
+                            chunk.tafsir_wajiz,
+                            chunk.tafsir_tahlili,
+                        ]
+                    )
+                )
+                overlap = sum(1 for token in expanded_query_tokens if token in searchable)
+                if overlap > 0:
+                    boost = min(0.24, overlap * 0.06)
+                    reranked.append(_with_score(chunk, round(chunk.score * (1.0 + boost), 4)))
+                else:
+                    reranked.append(chunk)
+            chunks = reranked
         if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH} and chunks:
             max_score = max(c.score for c in chunks)
             threshold = max(0.12, max_score * 0.45)

@@ -49,7 +49,7 @@ class QueryRequest(BaseModel):
     pertanyaan: str = Field(
         ...,
         validation_alias=AliasChoices("pertanyaan", "question", "query"),
-        min_length=3,
+        min_length=1,
         max_length=500,
         examples=["Apa itu hari pembalasan?"],
         description="Pertanyaan berbahasa Indonesia tentang Al-Qur'an.",
@@ -80,6 +80,16 @@ class QueryRequest(BaseModel):
             "Dipakai untuk sinkronisasi guard limit sesi lintas backend/frontend."
         ),
     )
+    session_total_tokens: int = Field(
+        0,
+        validation_alias=AliasChoices("session_total_tokens", "sessionTotalTokens"),
+        ge=0,
+        le=50000,
+        description=(
+            "Estimasi total token dalam sesi obrolan saat ini dari sisi klien. "
+            "Dipakai untuk guard multi-turn agar sesi panjang tetap stabil."
+        ),
+    )
 
     @field_validator("pertanyaan", mode="before")
     @classmethod
@@ -103,6 +113,8 @@ class ReferensiItem(BaseModel):
     )
     surah: str = Field(..., description="Nama surah.")
     ayat: int = Field(..., description="Nomor ayat.")
+    juz: int = Field(0, description="Nomor juz ayat.")
+    halaman: int = Field(0, description="Nomor halaman mushaf pada data sistem.")
     teks_arab: str = Field(..., description="Teks Arab ayat.")
     terjemahan: str = Field(..., description="Terjemahan bahasa Indonesia.")
     transliterasi: str = Field(

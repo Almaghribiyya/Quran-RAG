@@ -390,6 +390,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenAnswer((_) async => {
             'answer': 'Jawaban AI',
             'references': [],
@@ -411,6 +413,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenAnswer((_) async => {
             'answer': 'Ini jawaban AI',
             'references': [],
@@ -440,6 +444,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenThrow(
               const NlpException('Sesi login berakhir', statusCode: 401));
 
@@ -456,6 +462,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenThrow(const NlpCancelledException());
 
       vm.textController.text = 'Test pertanyaan';
@@ -472,6 +480,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenThrow(Exception('unexpected'));
 
       vm.textController.text = 'Test pertanyaan';
@@ -479,6 +489,50 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 200));
 
       expect(vm.lastError, contains('tidak terduga'));
+    });
+
+    test('sendMessage menahan request saat budget sesi terlampaui', () async {
+      final session = vm.sessions.first;
+      final longAnswer = 'a' * 18000;
+      session.messages.addAll([
+        MessageModel(
+          id: 'u1',
+          text: 'Pertanyaan panjang pertama',
+          sender: MessageSender.user,
+          timestamp: DateTime.now(),
+        ),
+        MessageModel(
+          id: 'a1',
+          text: longAnswer,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+        MessageModel(
+          id: 'u2',
+          text: 'Pertanyaan panjang kedua',
+          sender: MessageSender.user,
+          timestamp: DateTime.now(),
+        ),
+        MessageModel(
+          id: 'a2',
+          text: longAnswer,
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        ),
+      ]);
+
+      vm.textController.text = 'Lanjutkan penjelasannya';
+      vm.sendMessage();
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(vm.lastError, contains('mencapai batas kapasitas'));
+      verifyNever(() => mockNlp.getAnswerFromVectorDB(
+            any(),
+            client: any(named: 'client'),
+            chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
+          ));
     });
   });
 
@@ -505,6 +559,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenAnswer((_) async => {
             'answer': 'Jawaban baru',
             'references': [],
@@ -544,6 +600,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenAnswer((inv) async {
         capturedHistory =
             inv.namedArguments[#chatHistory] as List<Map<String, String>>?;
@@ -588,6 +646,8 @@ void main() {
             any(),
             client: any(named: 'client'),
             chatHistory: any(named: 'chatHistory'),
+            sessionTotalChars: any(named: 'sessionTotalChars'),
+            sessionTotalTokens: any(named: 'sessionTotalTokens'),
           )).thenAnswer((inv) async {
         capturedHistory =
             inv.namedArguments[#chatHistory] as List<Map<String, String>>?;

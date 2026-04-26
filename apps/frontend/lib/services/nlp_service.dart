@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
-import 'backend_endpoint_service.dart';
 
 // WHY: ViewModel butuh tipe error domain agar bisa mapping UI state
 // (snackbar, re-login prompt, retry hint) tanpa parsing string mentah.
@@ -29,20 +28,17 @@ class NlpCancelledException implements Exception {
 // dipusatkan di sini agar ViewModel tetap fokus pada state UI.
 class NlpService {
   static const String _sessionBudgetExceededMessage =
-      'Percakapan pada sesi ini telah mencapai batas kapasitas. '
-      'Silakan mulai sesi obrolan baru.';
+      'Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. '
+      'Silakan lanjutkan dengan membuat sesi obrolan baru.';
 
   final String baseUrl;
   final Future<String?> Function()? _authTokenProvider;
-  final BackendEndpointService _endpointService;
 
   NlpService({
     String? baseUrl,
     Future<String?> Function()? authTokenProvider,
-    BackendEndpointService? endpointService,
   })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
-        _authTokenProvider = authTokenProvider,
-        _endpointService = endpointService ?? BackendEndpointService();
+        _authTokenProvider = authTokenProvider;
 
   // WHY: Injection `authTokenProvider` menjaga testability tanpa Firebase nyata.
   // Ref: docs/commenting-guidelines.md (hindari hard dependency di test unit).
@@ -161,9 +157,12 @@ class NlpService {
     required Map<String, String> headers,
     List<Map<String, String>>? chatHistory,
     int? sessionTotalChars,
+    int? sessionTotalTokens,
   }) async {
-    final resolvedBaseUrl = await _endpointService.getBaseUrl();
-    final url = Uri.parse('$resolvedBaseUrl/api/ask/stream');
+    final normalizedBaseUrl = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final url = Uri.parse('$normalizedBaseUrl/api/ask/stream');
     final bodyMap = <String, dynamic>{'pertanyaan': query, 'top_k': topK};
 
     if (chatHistory != null && chatHistory.isNotEmpty) {
@@ -178,6 +177,9 @@ class NlpService {
     }
     if (sessionTotalChars != null && sessionTotalChars > 0) {
       bodyMap['session_total_chars'] = sessionTotalChars;
+    }
+    if (sessionTotalTokens != null && sessionTotalTokens > 0) {
+      bodyMap['session_total_tokens'] = sessionTotalTokens;
     }
 
     final request = http.Request('POST', url)
@@ -251,6 +253,7 @@ class NlpService {
     http.Client? client,
     List<Map<String, String>>? chatHistory,
     int? sessionTotalChars,
+    int? sessionTotalTokens,
   }) async {
     final effectiveClient = client ?? http.Client();
     final shouldCloseClient = client == null;
@@ -271,6 +274,7 @@ class NlpService {
           headers: headers,
           chatHistory: chatHistory,
           sessionTotalChars: sessionTotalChars,
+          sessionTotalTokens: sessionTotalTokens,
         );
       } on http.ClientException catch (e) {
         final errorMessage = e.message.toLowerCase();

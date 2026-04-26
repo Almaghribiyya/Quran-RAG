@@ -8,6 +8,7 @@ import json
 import time
 import os
 import sys
+import math
 from pathlib import Path
 from typing import List, Dict, Any
 import urllib.error
@@ -52,6 +53,116 @@ REQUIRED_CORE_RAGAS_INTENTS = {
     "ask_kisah",
     "ask_quran_metadata",
 }
+CORE_INTENT_PRIORITY = (
+    "ask_tema",
+    "ask_ayat_spesifik",
+    "ask_tafsir_surah",
+    "ask_quran_metadata",
+    "ask_kisah",
+)
+HIGH_VALUE_TOPICS = (
+    "riba",
+    "shalat",
+    "orang tua",
+    "musa",
+    "al-ikhlas",
+)
+MIN_COST_AWARE_RAGAS_CASES = 7
+
+
+def _estimate_tokens_from_chars(total_chars: int) -> int:
+    return max(0, math.ceil(max(0, total_chars) / 4))
+
+
+def _compute_case_priority(case: Dict[str, Any]) -> tuple[int, int, int, int]:
+    intent = str(case.get("intent_target", "")).strip().lower()
+    topic = str(case.get("topik", "")).strip().lower()
+    requires_history = bool(case.get("requires_history"))
+    top_k = int(case.get("top_k", 3) or 3)
+    question_len = len(str(case.get("pertanyaan", "")).strip())
+
+    try:
+        intent_rank = CORE_INTENT_PRIORITY.index(intent)
+    except ValueError:
+        intent_rank = len(CORE_INTENT_PRIORITY) + 5
+
+    high_value_rank = 0 if any(token in topic for token in HIGH_VALUE_TOPICS) else 1
+    followup_rank = 0 if requires_history else 1
+    cost_rank = max(1, top_k) * max(1, question_len)
+    return (intent_rank, high_value_rank, followup_rank, cost_rank)
+
+
+def _select_ragas_cases(
+    test_cases: List[Dict[str, Any]],
+    max_positive_cases: int,
+) -> List[Dict[str, Any]]:
+    positive_cases = [
+        c
+        for c in test_cases
+        if c.get("should_answer", True)
+        and str(c.get("eval_mode", "ragas")).lower() == "ragas"
+    ]
+
+    if max_positive_cases <= 0 or max_positive_cases >= len(positive_cases):
+        return positive_cases
+
+    selected: list[Dict[str, Any]] = []
+    used_ids: set[Any] = set()
+
+    for intent in CORE_INTENT_PRIORITY:
+        match = next(
+            (
+                case for case in positive_cases
+                if str(case.get("intent_target", "")).strip().lower() == intent
+                and case.get("id") not in used_ids
+            ),
+            None,
+        )
+        if match is None:
+            continue
+        selected.append(match)
+        used_ids.add(match.get("id"))
+        if len(selected) >= max_positive_cases:
+            return selected[:max_positive_cases]
+
+    followup_cases = sorted(
+        [
+            case for case in positive_cases
+            if bool(case.get("requires_history")) and case.get("id") not in used_ids
+        ],
+        key=_compute_case_priority,
+    )
+    for case in followup_cases[:2]:
+        selected.append(case)
+        used_ids.add(case.get("id"))
+        if len(selected) >= max_positive_cases:
+            return selected[:max_positive_cases]
+
+    remaining = sorted(
+        [case for case in positive_cases if case.get("id") not in used_ids],
+        key=_compute_case_priority,
+    )
+    for case in remaining:
+        selected.append(case)
+        used_ids.add(case.get("id"))
+        if len(selected) >= max_positive_cases:
+            break
+
+    return selected[:max_positive_cases]
+
+
+def _resolve_effective_max_positive_cases(raw_value: int) -> int:
+    if raw_value <= 0:
+        return raw_value
+    if raw_value < MIN_COST_AWARE_RAGAS_CASES:
+        logger.info(
+            "EVAL_MAX_POSITIVE_CASES=%d dinaikkan ke %d agar semua intent inti "
+            "dan minimal 2 follow-up ambigu tetap tercakup.",
+            raw_value,
+            MIN_COST_AWARE_RAGAS_CASES,
+        )
+        return MIN_COST_AWARE_RAGAS_CASES
+    return raw_value
 
 
 def _get_firebase_api_key() -> str:
@@ -197,6 +308,12 @@ async def fetch_api_result(
         payload["riwayat_percakapan"] = case["riwayat_percakapan"]
     if case.get("session_total_chars") is not None:
         payload["session_total_chars"] = int(case["session_total_chars"])
+    if case.get("session_total_tokens") is not None:
+        payload["session_total_tokens"] = int(case["session_total_tokens"])
+    elif case.get("session_total_chars") is not None:
+        payload["session_total_tokens"] = _estimate_tokens_from_chars(
+            int(case["session_total_chars"])
+        )
     
     start_time = time.time()
     headers = {
@@ -316,22 +433,24 @@ async def main():
         data = json.load(f)
         test_cases = data.get("test_cases", [])
         
-    # Filter hanya kasus positif + mode ragas agar metrik tetap valid.
-    positive_cases = [
-        c
-        for c in test_cases
-        if c.get("should_answer", True) and str(c.get("eval_mode", "ragas")).lower() == "ragas"
-    ]
-    if eval_settings.max_positive_cases > 0:
-        positive_cases = positive_cases[: eval_settings.max_positive_cases]
+    # Filter kasus RAGAS dengan strategi core-first agar mode hemat token
+    # tetap mempertahankan cakupan intent inti sebelum menambah prioritas lain.
+    effective_max_positive_cases = _resolve_effective_max_positive_cases(
+        int(eval_settings.max_positive_cases)
+    )
+    positive_cases = _select_ragas_cases(test_cases, effective_max_positive_cases)
     expected_cases = int(eval_settings.eval_expected_ragas_cases)
-    if eval_settings.max_positive_cases <= 0 and expected_cases > 0 and len(positive_cases) != expected_cases:
+    if effective_max_positive_cases <= 0 and expected_cases > 0 and len(positive_cases) != expected_cases:
         raise RuntimeError(
             "Jumlah kasus RAGAS tidak sesuai target full-run. "
             f"Expected={expected_cases}, Actual={len(positive_cases)}"
         )
     _validate_core_ragas_coverage(positive_cases)
-    logger.info(f"Loaded {len(positive_cases)} positive test cases.")
+    logger.info("Loaded %d positive RAGAS cases.", len(positive_cases))
+    logger.info(
+        "Selected case IDs (ordered): %s",
+        [case.get("id") for case in positive_cases],
+    )
 
     # 2. Get API Results (queue + concurrency limit untuk profil evaluasi).
     queue_max = max(1, int(eval_settings.eval_api_queue_max_size))

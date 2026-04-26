@@ -83,6 +83,8 @@ def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent:
     allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi if answer_mentions_reference(jawaban, ref)]
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and allowed:
         allowed = allowed[:1]
+    elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2 and len(allowed) < 2:
+        allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(3, len(referensi))]]
     elif not allowed:
         allowed = [f"{referensi[0].surah}:{referensi[0].ayat}"]
 
@@ -110,4 +112,27 @@ def select_answer_aligned_references(
     matched = [ref for ref in referensi if answer_mentions_reference(jawaban, ref)]
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
         return (matched or referensi)[:1]
+    if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}:
+        source = matched if matched else referensi
+        return source[: min(3, len(source))]
+    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2:
+        source = matched if len(matched) >= 2 else referensi
+        selected: list[ReferensiItem] = []
+        seen_surahs: set[str] = set()
+        for ref in source:
+            if ref.surah not in seen_surahs:
+                selected.append(ref)
+                seen_surahs.add(ref.surah)
+            if len(selected) >= min(3, len(intent.explicit_surahs)):
+                break
+        if len(selected) < min(3, len(source)):
+            for ref in source:
+                if ref not in selected:
+                    selected.append(ref)
+                if len(selected) >= min(3, len(source)):
+                    break
+        return selected[: min(3, len(selected))]
+    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+        source = matched if matched else referensi
+        return source[: min(3, len(source))]
     return matched or referensi[:1]
