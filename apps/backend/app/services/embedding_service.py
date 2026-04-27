@@ -31,6 +31,7 @@ QUERY_TERM_SYNONYMS = {
     "orang": ("walidain",),
     "tua": ("walidain",),
     "musa": ("fir'aun", "bani israil"),
+    "yunus": ("nun", "ikan", "ditelan ikan"),
 }
 
 
@@ -71,6 +72,13 @@ def _with_score(chunk: RetrievedChunk, score: float) -> RetrievedChunk:
         chunk_index=chunk.chunk_index,
         total_chunks=chunk.total_chunks,
     )
+
+
+def _count_field_overlap(searchable_text: str, tokens: list[str]) -> int:
+    normalized = normalize_query_text(searchable_text)
+    if not normalized:
+        return 0
+    return sum(1 for token in tokens if token in normalized)
 
 
 class EmbeddingService:
@@ -208,20 +216,39 @@ class EmbeddingService:
                         seen_tokens.add(synonym_norm)
             reranked: list[RetrievedChunk] = []
             for chunk in chunks:
-                searchable = normalize_query_text(
-                    " ".join(
-                        [
-                            chunk.nama_surah,
-                            chunk.terjemahan,
-                            chunk.tafsir_wajiz,
-                            chunk.tafsir_tahlili,
-                        ]
+                verse_overlap = _count_field_overlap(chunk.terjemahan, expanded_query_tokens)
+                wajiz_overlap = _count_field_overlap(chunk.tafsir_wajiz, expanded_query_tokens)
+                tahlili_overlap = _count_field_overlap(chunk.tafsir_tahlili, expanded_query_tokens)
+                surah_overlap = _count_field_overlap(chunk.nama_surah, expanded_query_tokens)
+                if intent.kind == QueryIntentKind.ASK_KISAH:
+                    weighted_overlap = (
+                        (verse_overlap * 3)
+                        + (wajiz_overlap * 2)
+                        + tahlili_overlap
                     )
-                )
-                overlap = sum(1 for token in expanded_query_tokens if token in searchable)
-                if overlap > 0:
-                    boost = min(0.24, overlap * 0.06)
-                    reranked.append(_with_score(chunk, round(chunk.score * (1.0 + boost), 4)))
+                else:
+                    weighted_overlap = (
+                        (verse_overlap * 3)
+                        + (wajiz_overlap * 2)
+                        + tahlili_overlap
+                        + (surah_overlap * 2)
+                    )
+                if weighted_overlap > 0:
+                    boost = min(0.42, weighted_overlap * 0.05)
+                    score = chunk.score * (1.0 + boost)
+                    if intent.kind == QueryIntentKind.ASK_KISAH:
+                        narrative_overlap = verse_overlap + wajiz_overlap + tahlili_overlap
+                        if narrative_overlap == 0 and surah_overlap > 0:
+                            score *= 0.72
+                        elif narrative_overlap >= 2:
+                            score *= 1.12
+                    reranked.append(_with_score(chunk, round(score, 4)))
+                    continue
+
+                # Penalize chunks that miss the thematic focus entirely, especially on
+                # thematic/multi-verse requests where dense similarity alone is often noisy.
+                if intent.kind in {QueryIntentKind.ASK_TAFSIR_SURAH, QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}:
+                    reranked.append(_with_score(chunk, round(chunk.score * 0.78, 4)))
                 else:
                     reranked.append(chunk)
             chunks = reranked
@@ -239,7 +266,19 @@ class EmbeddingService:
                 reranked: list[RetrievedChunk] = []
                 for chunk in chunks:
                     surah_norm = normalize_alias_cached(chunk.nama_surah)
-                    boost = 1.35 if any(hint in surah_norm for hint in hints) else 0.9
+                    narrative_overlap = _count_field_overlap(
+                        f"{chunk.terjemahan} {chunk.tafsir_wajiz} {chunk.tafsir_tahlili}",
+                        [token for token in expanded_query_tokens if token not in {"quran", "alquran"}],
+                    )
+                    has_hint = any(hint in surah_norm for hint in hints)
+                    if has_hint and narrative_overlap > 0:
+                        boost = 1.18
+                    elif has_hint:
+                        boost = 1.0
+                    elif narrative_overlap > 0:
+                        boost = 1.08
+                    else:
+                        boost = 0.88
                     reranked.append(_with_score(chunk, round(chunk.score * boost, 4)))
                 chunks = reranked
 

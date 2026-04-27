@@ -1,6 +1,6 @@
 import re
 
-from app.services.llm_prompts import QURAN_QA_PROMPT, QURAN_QA_PROMPT_WITH_HISTORY
+from app.services.llm_prompts import build_quran_qa_prompt
 
 
 def format_prompt(
@@ -10,17 +10,10 @@ def format_prompt(
     is_first_turn: bool = True,
     answer_mode: str = "tematik",
 ) -> str:
-    if riwayat:
-        return QURAN_QA_PROMPT_WITH_HISTORY.format(
-            konteks=konteks,
-            pertanyaan=pertanyaan,
-            riwayat=riwayat,
-            is_first_turn=str(is_first_turn).lower(),
-            answer_mode=answer_mode,
-        )
-    return QURAN_QA_PROMPT.format(
+    return build_quran_qa_prompt(
         konteks=konteks,
         pertanyaan=pertanyaan,
+        riwayat=riwayat,
         is_first_turn=str(is_first_turn).lower(),
         answer_mode=answer_mode,
     )

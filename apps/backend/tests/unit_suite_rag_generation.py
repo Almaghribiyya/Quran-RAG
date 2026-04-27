@@ -73,7 +73,7 @@ async def test_prepare_generation_returns_low_relevance_response(monkeypatch):
     assert isinstance(prepared, QueryResponse)
     assert "belum cukup kuat" in prepared.jawaban_llm
     assert "skor retrieval" not in prepared.jawaban_llm
-    assert prepared.referensi == []
+    assert prepared.referensi
     assert prepared.clarification_options
     assert prepared.pesan_moral_grounded == ""
 

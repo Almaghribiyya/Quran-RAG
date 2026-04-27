@@ -215,6 +215,9 @@ async def main() -> None:
         logger.warning(
             "EVAL_BEARER_TOKEN belum di-set. Jika auth backend aktif, request evaluasi kemungkinan gagal 401."
         )
+    logger.info("Warming up evaluator metrics (LLM, embeddings, and faithfulness backend)...")
+    evaluator = RagasEvaluator()
+    logger.info("Evaluator warm-up completed.")
 
     dataset_path = Path(eval_settings.eval_dataset_path)
     if not dataset_path.is_absolute():
@@ -245,7 +248,6 @@ async def main() -> None:
     if not success:
         raise RuntimeError("Tidak ada hasil sukses dari endpoint live untuk dievaluasi.")
 
-    evaluator = RagasEvaluator()
     df = evaluator.run_evaluation(success)
     report_name = f"ragas_quick_live_{int(time.time())}.csv"
     report_path = evaluator.save_report(df, report_name)

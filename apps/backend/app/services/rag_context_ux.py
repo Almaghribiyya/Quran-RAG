@@ -7,6 +7,83 @@ from app.services.rag_text import clip_text
 from app.services.surah_utils import resolve_surah_number, resolve_total_ayat, sanitize_runtime_text
 
 
+_STATIC_RESPONSE_PROFILES: dict[str, tuple[str, ...]] = {
+    "greeting": (
+        "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an.",
+        "Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
+    ),
+    "gratitude": (
+        "Sama-sama.",
+        "Jika Anda ingin, saya bisa lanjutkan dengan tafsir ayat, ringkasan surah, atau pencarian tema tertentu dalam Al-Qur'an.",
+    ),
+    "acknowledgement": (
+        "Baik.",
+        "Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
+    ),
+    "out_of_domain": (
+        "Afwan (mohon maaf), saya adalah asisten tanya jawab khusus domain Al-Qur'an.",
+        "Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
+    ),
+}
+
+_HELP_CAPABILITIES: tuple[str, ...] = (
+    "Mencari ayat dari surah dan nomor ayat tertentu.",
+    "Menjelaskan tafsir ringkas suatu ayat atau beberapa ayat awal/akhir surah.",
+    "Merangkum tema seperti sabar, riba, zakat, tauhid, atau akhlak.",
+    "Menjawab metadata yang tersedia seperti juz, halaman, atau kategori surah.",
+)
+
+_HELP_EXAMPLES: tuple[str, ...] = (
+    "Tafsir Surah Al-A'la ayat 1",
+    "Sebutkan 5 ayat terakhir Surah Al-A'la",
+    "Ayat tentang sabar",
+    "Surah apa yang menjelaskan larangan riba?",
+)
+
+
+def build_static_response(kind: str) -> str:
+    parts = _STATIC_RESPONSE_PROFILES.get(kind, ())
+    return " ".join(part.strip() for part in parts if part.strip()).strip()
+
+
+def build_help_response() -> str:
+    capability_lines = "\n".join(f"- {item}" for item in _HELP_CAPABILITIES)
+    example_lines = "\n".join(f"- {item}" for item in _HELP_EXAMPLES)
+    return (
+        "Saya bisa membantu dalam beberapa bentuk berikut:\n"
+        f"{capability_lines}\n\n"
+        "Contoh pertanyaan:\n"
+        f"{example_lines}"
+    )
+
+
+def build_missing_surah_response(explicit_ayat: int) -> tuple[str, list[str]]:
+    ayat_label = max(1, int(explicit_ayat))
+    answer = (
+        "Saya membutuhkan nama surah terlebih dahulu agar bisa menjelaskan ayat yang Anda maksud. "
+        f"Silakan sebutkan nama surah untuk ayat {ayat_label} tersebut."
+    )
+    clarification_options = [
+        f"Sebutkan nama surah untuk ayat {ayat_label}.",
+        "Sebutkan apakah Anda ingin tafsir ringkas atau penjelasan tematik ayatnya.",
+        "Jika ini lanjutan obrolan, lanjutkan pada sesi yang masih memuat surah sebelumnya.",
+    ]
+    return answer, clarification_options
+
+
+def build_missing_context_response() -> tuple[str, list[str]]:
+    answer = (
+        "Saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. "
+        "Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan."
+    )
+    clarification_options = [
+        "Sebutkan nama surah dan nomor ayat yang ingin dibahas.",
+        "Sebutkan tema yang ingin dijelaskan, misalnya sabar, zakat, atau riba.",
+        "Sebutkan apakah Anda ingin tafsir ringkas, ayat terkait, atau metadata ayat.",
+    ]
+    return answer, clarification_options
+
+
 def build_system_identity_answer() -> str:
     return (
         "Qur'an RAG adalah asisten tanya jawab khusus domain Al-Qur'an yang "
@@ -83,6 +160,18 @@ def build_direct_quran_metadata_answer(
     requested = set(intent.requested_metadata_fields or [])
     if not requested:
         return ""
+    explicit_surah = sanitize_runtime_text(intent.explicit_surah or "")
+
+    # Prefer deterministic metadata completion when user explicitly requests
+    # surah number + total ayat to avoid partial LLM answers.
+    if explicit_surah and {"surah", "jumlah_ayat"}.issubset(requested):
+        surah_number = resolve_surah_number(explicit_surah)
+        total_ayat = resolve_total_ayat(explicit_surah)
+        if surah_number is not None and total_ayat is not None:
+            return (
+                f"Surah {explicit_surah} adalah surah ke-{surah_number} "
+                f"dan terdiri dari {total_ayat} ayat."
+            )
 
     lines: list[str] = []
     normalized_query = normalize_query_text(pertanyaan)
@@ -114,20 +203,137 @@ def build_direct_quran_metadata_answer(
             f"Saya belum menemukan metadata kategori surah yang cukup jelas untuk Surah {intent.explicit_surah}."
         )
 
-    if "jumlah_ayat" in requested and intent.explicit_surah:
-        total_ayat = resolve_total_ayat(intent.explicit_surah)
+    if "jumlah_ayat" in requested and explicit_surah:
+        total_ayat = resolve_total_ayat(explicit_surah)
         if total_ayat is not None:
-            return f"Surah {intent.explicit_surah} terdiri dari {total_ayat} ayat."
+            return f"Surah {explicit_surah} terdiri dari {total_ayat} ayat."
 
-    if "surah" in requested and intent.explicit_surah:
-        surah_number = resolve_surah_number(intent.explicit_surah)
+    if "surah" in requested and explicit_surah:
+        surah_number = resolve_surah_number(explicit_surah)
         if surah_number is not None:
-            return f"Surah {intent.explicit_surah} adalah surah ke-{surah_number}."
+            return f"Surah {explicit_surah} adalah surah ke-{surah_number}."
 
     if "ayat" in requested and "ayat tentang" in normalized_query:
         return ""
 
     return ""
+
+
+def build_reference_metadata_summary(
+    intent: QueryIntent,
+    referensi: list[ReferensiItem] | None = None,
+) -> str:
+    refs = referensi or []
+    if not refs:
+        return ""
+    if intent.kind in {
+        QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+        QueryIntentKind.ASK_SYSTEM_IDENTITY,
+        QueryIntentKind.ASK_SURAH_METADATA,
+        QueryIntentKind.ASK_ENTITY_ALIAS,
+    }:
+        return ""
+
+    lead = refs[0]
+    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+        parts = [f"nama surah {lead.surah}"]
+        surah_number = resolve_surah_number(lead.surah)
+        if surah_number is not None:
+            parts.append(f"nomor surah {surah_number}")
+        parts.append(f"nomor ayat {lead.ayat}")
+        if lead.juz:
+            parts.append(f"juz {lead.juz}")
+        if lead.halaman:
+            parts.append(f"halaman {lead.halaman}")
+        return "Metadata rujukan utama: " + ", ".join(parts) + "."
+
+    parts = [f"Surah {lead.surah} ayat {lead.ayat}"]
+    if lead.juz:
+        parts.append(f"juz {lead.juz}")
+    if lead.halaman:
+        parts.append(f"halaman {lead.halaman}")
+
+    return "Metadata rujukan utama: " + ", ".join(parts) + "."
+
+
+def _first_sentence(text: str) -> str:
+    normalized = sanitize_runtime_text(text)
+    if not normalized:
+        return ""
+    match = re.search(r"^(.+?[.!?])(?:\s|$)", normalized)
+    sentence = match.group(1) if match else normalized
+    return clip_text(sentence.strip(), 230)
+
+
+def _normalize_sentence_start(text: str) -> str:
+    value = (text or "").strip()
+    if not value:
+        return ""
+    return value[0].lower() + value[1:] if len(value) > 1 else value.lower()
+
+
+def build_grounded_answer_override(
+    intent: QueryIntent,
+    referensi: list[ReferensiItem] | None = None,
+) -> str:
+    refs = referensi or []
+    if not refs:
+        return ""
+
+    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
+        lead = refs[0]
+        verse_summary = clip_text(sanitize_runtime_text(lead.terjemahan), 260)
+        tafsir_sentence = _first_sentence(lead.tafsir_wajiz or lead.tafsir_tahlili)
+        parts = [
+            (
+                f"Berdasarkan rujukan yang tersedia, Surah {lead.surah} ayat {lead.ayat} "
+                f"menegaskan: {verse_summary}"
+            ).strip()
+        ]
+        if tafsir_sentence:
+            parts.append(
+                "Tafsir ringkasnya menekankan bahwa "
+                + _normalize_sentence_start(tafsir_sentence).rstrip(".")
+                + "."
+            )
+        return "\n\n".join(part for part in parts if part).strip()
+
+    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and intent.explicit_ayat_range:
+        allowed = set(intent.explicit_ayat_range)
+        selected = [ref for ref in refs if ref.ayat in allowed]
+        selected.sort(key=lambda ref: ref.ayat)
+        if not selected:
+            selected = refs[: min(3, len(refs))]
+        lines = [
+            "Berdasarkan rujukan yang tersedia, ringkasan tafsir ayat yang diminta adalah:"
+        ]
+        for ref in selected[: min(5, len(selected))]:
+            snippet = _first_sentence(ref.tafsir_wajiz or ref.terjemahan)
+            lines.append(f"- Surah {ref.surah}:{ref.ayat} - {snippet}")
+        return "\n".join(lines).strip()
+
+    return ""
+
+
+def merge_answer_with_metadata_summary(
+    answer_text: str,
+    intent: QueryIntent,
+    referensi: list[ReferensiItem] | None = None,
+) -> str:
+    answer = (answer_text or "").strip()
+    if not answer:
+        return answer
+
+    metadata_summary = build_reference_metadata_summary(intent, referensi)
+    if not metadata_summary:
+        return answer
+
+    normalized_answer = normalize_query_text(answer)
+    normalized_summary = normalize_query_text(metadata_summary)
+    if normalized_summary and normalized_summary in normalized_answer:
+        return answer
+
+    return f"{metadata_summary}\n\n{answer}"
 
 
 def build_follow_up(intent: QueryIntent, referensi: list[ReferensiItem] | None = None) -> str:
@@ -205,26 +411,27 @@ def build_clarification_options(
 
     lead = refs[0]
     label = f"{lead.surah}:{lead.ayat}"
-    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
-        return [
+
+    option_profiles: dict[QueryIntentKind | str, tuple[str, str, str]] = {
+        QueryIntentKind.ASK_AYAT_SPESIFIK: (
             f"Fokus tafsir ringkas dari {label}.",
             f"Fokus kaitan {label} dengan ayat tema terkait.",
             f"Fokus penerapan nilai utama dari {label} dalam kondisi saat ini.",
-        ]
-    if intent.kind == QueryIntentKind.ASK_KISAH:
-        return [
+        ),
+        QueryIntentKind.ASK_KISAH: (
             f"Fokus urutan peristiwa utama pada rujukan {label}.",
             f"Fokus hikmah/ibrah yang paling menonjol dari {label}.",
             "Fokus penerapan pelajaran kisah pada kondisi saat ini.",
-        ]
-    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
-        return [
+        ),
+        QueryIntentKind.ASK_TAFSIR_SURAH: (
             "Fokus perbandingan poin utama antar ayat rujukan.",
             "Fokus hikmah utama yang paling relevan untuk pengguna.",
             "Fokus penerapan praktis berdasarkan tafsir rujukan.",
-        ]
-    return [
-        f"Fokus hukum inti berdasarkan rujukan {label}.",
-        f"Fokus hikmah utama dari rujukan {label}.",
-        "Fokus penerapan praktis yang paling relevan saat ini.",
-    ]
+        ),
+        "default": (
+            f"Fokus hukum inti berdasarkan rujukan {label}.",
+            f"Fokus hikmah utama dari rujukan {label}.",
+            "Fokus penerapan praktis yang paling relevan saat ini.",
+        ),
+    }
+    return list(option_profiles.get(intent.kind, option_profiles["default"]))

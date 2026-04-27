@@ -1,4 +1,5 @@
 import logging
+import re
 from dataclasses import dataclass
 
 from app.services import rag_helpers as helpers
@@ -65,6 +66,33 @@ class RetrievalCoordinator:
         token_count = len([token for token in intent.normalized_query.split() if token])
         return token_count <= 4 and bool(riwayat_percakapan)
 
+    @staticmethod
+    def _has_deictic_surah_marker(normalized_query: str) -> bool:
+        return bool(
+            re.search(
+                r"\b(?:surah|surat|ayat)\s+(?:ini|itu|tersebut)\b",
+                normalized_query or "",
+            )
+        )
+
+    def _resolve_contextual_surah_name(
+        self,
+        intent: QueryIntent,
+        riwayat_percakapan,
+    ) -> str | None:
+        if intent.explicit_surah or intent.explicit_ayat is None or not riwayat_percakapan:
+            return None
+        if not (
+            self._has_deictic_surah_marker(intent.normalized_query)
+            or helpers.should_use_history_for_query(intent.normalized_query)
+        ):
+            return None
+        surah_name = helpers.extract_last_surah_mention(
+            riwayat_percakapan,
+            scan_items=self._cfg.followup_history_turn_limit,
+        )
+        return surah_name or None
+
     async def _collect_candidate_queries(
         self,
         pertanyaan: str,
@@ -91,11 +119,13 @@ class RetrievalCoordinator:
         query_text: str,
         top_k: int,
         intent: QueryIntent,
+        contextual_surah_name: str | None = None,
         *,
         search_hnsw_ef: int | None = None,
         exact_search: bool = False,
     ) -> list[RetrievedChunk]:
         overfetch_k = max(top_k * 3, 15)
+        effective_surah_name = intent.explicit_surah or contextual_surah_name
         if len(intent.explicit_ayat_range) > 1 and intent.explicit_surah:
             raw: list[RetrievedChunk] = []
             for ayat_number in intent.explicit_ayat_range:
@@ -131,7 +161,7 @@ class RetrievalCoordinator:
         return await self._embedding.retrieve(
             query=query_text,
             top_k=overfetch_k,
-            surah_name=intent.explicit_surah,
+            surah_name=effective_surah_name,
             ayat_number=intent.explicit_ayat,
             auto_detect_surah=False,
             search_hnsw_ef=search_hnsw_ef,
@@ -180,10 +210,17 @@ class RetrievalCoordinator:
         self,
         intent: QueryIntent,
         riwayat_percakapan,
+        contextual_surah_name: str | None = None,
     ) -> str:
         base_query = intent.retrieval_query.strip()
-        if not riwayat_percakapan or intent.explicit_surah or intent.explicit_ayat is not None:
+        if (
+            not riwayat_percakapan
+            or intent.explicit_surah
+            or (intent.explicit_ayat is not None and not contextual_surah_name)
+        ):
             return base_query
+        if contextual_surah_name and intent.explicit_ayat is not None:
+            return f"{base_query} surah {contextual_surah_name} ayat {intent.explicit_ayat}".strip()
         if not helpers.should_use_history_for_query(intent.normalized_query):
             return base_query
 
@@ -207,15 +244,20 @@ class RetrievalCoordinator:
             max_history_chars=self._cfg.followup_rewrite_max_chars,
         )
         rewritten = rewritten.strip()
-        if rewritten and rewritten != base_query:
-            return rewritten
         topic_keywords = helpers.extract_history_topic_keywords(
             riwayat_percakapan,
             max_items=self._cfg.followup_history_turn_limit,
             max_keywords=4,
         )
+        if rewritten and rewritten != base_query:
+            if topic_keywords and not any(token in rewritten for token in topic_keywords[:2]):
+                rewritten = f"{rewritten} {' '.join(topic_keywords[:2])}".strip()
+            return rewritten
         if topic_keywords:
-            return f"{base_query} {' '.join(topic_keywords)}".strip()
+            return (
+                f"{base_query} {' '.join(topic_keywords)} "
+                f"konteks percakapan sebelumnya: {anchor}"
+            ).strip()
         return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
 
     async def _refine_retrieval_query_if_needed(
@@ -244,7 +286,12 @@ class RetrievalCoordinator:
         intent: QueryIntent,
         threshold: float,
     ) -> tuple[list[RetrievedChunk], float]:
-        retrieval_query = await self._build_history_aware_retrieval_query(intent, riwayat_percakapan)
+        contextual_surah_name = self._resolve_contextual_surah_name(intent, riwayat_percakapan)
+        retrieval_query = await self._build_history_aware_retrieval_query(
+            intent,
+            riwayat_percakapan,
+            contextual_surah_name=contextual_surah_name,
+        )
         candidate_queries = await self._collect_candidate_queries(
             pertanyaan,
             intent,
@@ -253,13 +300,23 @@ class RetrievalCoordinator:
         )
         raw: list[RetrievedChunk] = []
         for query_text in candidate_queries:
-            retrieved = await self._retrieve_with_query(query_text, top_k, intent)
+            retrieved = await self._retrieve_with_query(
+                query_text,
+                top_k,
+                intent,
+                contextual_surah_name=contextual_surah_name,
+            )
             raw = self._merge_chunks_by_key(raw, retrieved)
 
         if not raw:
             refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, 0.0, threshold)
             if refined_query and refined_query != retrieval_query:
-                refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+                refined_raw = await self._retrieve_with_query(
+                    refined_query,
+                    top_k,
+                    intent,
+                    contextual_surah_name=contextual_surah_name,
+                )
                 raw = self._merge_chunks_by_key(raw, refined_raw)
         if not raw:
             return [], 0.0
@@ -267,7 +324,12 @@ class RetrievalCoordinator:
         top_score = max(chunk.score for chunk in raw)
         refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, top_score, threshold)
         if refined_query and refined_query != retrieval_query:
-            refined_raw = await self._retrieve_with_query(refined_query, top_k, intent)
+            refined_raw = await self._retrieve_with_query(
+                refined_query,
+                top_k,
+                intent,
+                contextual_surah_name=contextual_surah_name,
+            )
             raw = self._merge_chunks_by_key(raw, refined_raw)
             top_score = max(chunk.score for chunk in raw)
 
@@ -276,6 +338,7 @@ class RetrievalCoordinator:
                 candidate_queries[0],
                 top_k,
                 intent,
+                contextual_surah_name=contextual_surah_name,
                 search_hnsw_ef=self._cfg.retrieval_escalation_hnsw_ef or None,
                 exact_search=self._cfg.retrieval_escalation_exact,
             )
@@ -296,6 +359,7 @@ class RetrievalCoordinator:
                     retry_query,
                     top_k,
                     intent,
+                    contextual_surah_name=contextual_surah_name,
                     search_hnsw_ef=self._cfg.retrieval_escalation_hnsw_ef or None,
                     exact_search=False,
                 )

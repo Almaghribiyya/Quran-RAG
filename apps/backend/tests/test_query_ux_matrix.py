@@ -1,7 +1,7 @@
 import pytest
 
 from unit_suite_support import build_service
-from app.services.query_intent import QueryIntentKind, classify_query_intent
+from app.services.query_intent import QueryIntentKind, autocorrect_query_text, classify_query_intent
 
 
 @pytest.mark.parametrize(
@@ -47,6 +47,10 @@ from app.services.query_intent import QueryIntentKind, classify_query_intent
         ("bagaimana penerapannya di kehidupan sekarang", QueryIntentKind.ASK_TEMA, None, None, []),
         ("yang terakhir", QueryIntentKind.ASK_TEMA, None, None, []),
         ("ok", QueryIntentKind.ASK_TEMA, None, None, []),
+        ("berikan saya tafsir surah ini ayat 5", QueryIntentKind.ASK_AYAT_SPESIFIK, None, 5, []),
+        ("jelaskan tafsiq surah ini ayat 7", QueryIntentKind.ASK_AYAT_SPESIFIK, None, 7, []),
+        ("berikan penjelasan tentang tafsir surah ini ayat 3", QueryIntentKind.ASK_AYAT_SPESIFIK, None, 3, []),
+        ("berikan penjasan tafsiq surh al ikhlas ayt 3", QueryIntentKind.ASK_AYAT_SPESIFIK, "Al-Ikhlas", 3, []),
     ],
 )
 def test_query_intent_matrix(query, kind, surah, ayat, ayat_range):
@@ -59,6 +63,17 @@ def test_query_intent_matrix(query, kind, surah, ayat, ayat_range):
 
 
 @pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("jelaskan tafsiq surh al ikhlas ayt 3", "jelaskan tafsir surah al ikhlas ayat 3"),
+        ("berikan penjasan ttg alquran", "berikan penjelasan tentang al quran"),
+    ],
+)
+def test_autocorrect_query_text_fixes_common_typos(query, expected):
+    assert autocorrect_query_text(query) == expected
+
+
+@pytest.mark.parametrize(
     ("query", "expected_snippet"),
     [
         ("halo", "Halo, saya siap membantu"),
@@ -67,6 +82,7 @@ def test_query_intent_matrix(query, kind, surah, ayat, ayat_range):
         ("cara pakai", "Saya bisa membantu"),
         ("ok", "Baik. Silakan lanjutkan"),
         ("jelaskan lagi maksud ayat tersebut", "Saya membutuhkan konteks yang lebih spesifik"),
+        ("berikan saya tafsir surah ini ayat 5", "Saya membutuhkan nama surah terlebih dahulu"),
     ],
 )
 def test_special_response_matrix_without_history(query, expected_snippet):
@@ -105,23 +121,17 @@ def test_help_response_stays_reference_free_and_user_friendly():
 
 
 @pytest.mark.parametrize(
-    ("query", "expected_parts"),
+    "query",
     [
-        ("berapa jumlah ayat surah al-mulk", ["Surah Al-Mulk terdiri dari 30 ayat."]),
-        ("surah al-mulk nomor berapa", ["Surah Al-Mulk adalah surah ke-67."]),
-        (
-            "surah al-mulk nomor berapa dan jumlah ayatnya",
-            ["Surah Al-Mulk adalah surah ke-67.", "Surah Al-Mulk terdiri dari 30 ayat."],
-        ),
+        "berapa jumlah ayat surah al-mulk",
+        "surah al-mulk nomor berapa",
+        "surah al-mulk nomor berapa dan jumlah ayatnya",
     ],
 )
-def test_direct_surah_metadata_answers_without_retrieval(query, expected_parts):
+def test_direct_surah_metadata_queries_fall_through_to_retrieval_pipeline(query):
     service = build_service()
     intent = classify_query_intent(query)
 
     response = service._build_special_response(intent, query, [])
 
-    assert response is not None
-    assert response.referensi == []
-    for part in expected_parts:
-        assert part in response.jawaban_llm
+    assert response is None

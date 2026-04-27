@@ -122,14 +122,35 @@ def build_contexts_from_references(
     wajiz_label: str = "Tafsir Wajiz",
     tahlili_label: str = "Tafsir Tahlili",
 ) -> list[str]:
+    def _render_segment(label: str, value: str, max_chars: int) -> str:
+        if max_chars <= 0:
+            return ""
+        clipped = clip_text(value or "", int(max_chars))
+        if not clipped or clipped == "...":
+            return ""
+        return f"{label}: {clipped}"
+
     return [
-        (
-            f"Surah {ref['surah']} Ayat {ref['ayat']}: "
-            f"{('Juz ' + str(ref.get('juz')) + ', ') if ref.get('juz') else ''}"
-            f"{('Halaman ' + str(ref.get('halaman')) + '. ') if ref.get('halaman') else ''}"
-            f"{clip_text(ref.get('terjemahan', ''), int(terjemahan_chars))} "
-            f"({wajiz_label}: {clip_text(ref.get('tafsir_wajiz', ''), int(tafsir_wajiz_chars))}; "
-            f"{tahlili_label}: {clip_text(ref.get('tafsir_tahlili', ''), int(tafsir_tahlili_chars))})"
+        " ".join(
+            segment for segment in [
+                (
+                    f"Surah {ref['surah']} Ayat {ref['ayat']}: "
+                    f"{('Juz ' + str(ref.get('juz')) + ', ') if ref.get('juz') else ''}"
+                    f"{('Halaman ' + str(ref.get('halaman')) + '. ') if ref.get('halaman') else ''}"
+                    f"{clip_text(ref.get('terjemahan', ''), int(terjemahan_chars))}"
+                ).strip(),
+                _render_segment(
+                    wajiz_label,
+                    ref.get("tafsir_wajiz", ""),
+                    int(tafsir_wajiz_chars),
+                ),
+                _render_segment(
+                    tahlili_label,
+                    ref.get("tafsir_tahlili", ""),
+                    int(tafsir_tahlili_chars),
+                ),
+            ]
+            if segment
         )
         for ref in references
     ]

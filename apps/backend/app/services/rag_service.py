@@ -52,6 +52,7 @@ class RAGService:
     _align_answer_citations = staticmethod(helpers.align_answer_citations)
     _select_answer_aligned_references = staticmethod(helpers.select_answer_aligned_references)
     _build_surah_alias_metadata_answer = staticmethod(helpers.build_surah_alias_metadata_answer)
+    _merge_answer_with_metadata_summary = staticmethod(helpers.merge_answer_with_metadata_summary)
     _iter_summary_tokens = staticmethod(helpers.iter_summary_tokens)
 
     @staticmethod
@@ -277,8 +278,24 @@ class RAGService:
     ) -> str:
         """Kompatibilitas private API untuk test; mempertahankan behavior lama."""
         base_query = intent.retrieval_query.strip()
-        if not riwayat_percakapan or intent.explicit_surah or intent.explicit_ayat is not None:
+        contextual_surah_name = None
+        if (
+            riwayat_percakapan
+            and intent.explicit_ayat is not None
+            and not intent.explicit_surah
+        ):
+            contextual_surah_name = helpers.extract_last_surah_mention(
+                riwayat_percakapan,
+                scan_items=self._followup_history_turn_limit,
+            )
+        if (
+            not riwayat_percakapan
+            or intent.explicit_surah
+            or (intent.explicit_ayat is not None and not contextual_surah_name)
+        ):
             return base_query
+        if contextual_surah_name and intent.explicit_ayat is not None:
+            return f"{base_query} surah {contextual_surah_name} ayat {intent.explicit_ayat}".strip()
         if not helpers.should_use_history_for_query(intent.normalized_query):
             return base_query
 
@@ -302,8 +319,20 @@ class RAGService:
             max_history_chars=self._followup_history_total_chars,
         )
         rewritten = rewritten.strip()
+        topic_keywords = helpers.extract_history_topic_keywords(
+            riwayat_percakapan,
+            max_items=self._followup_history_turn_limit,
+            max_keywords=4,
+        )
         if rewritten and rewritten != base_query:
+            if topic_keywords and not any(token in rewritten for token in topic_keywords[:2]):
+                rewritten = f"{rewritten} {' '.join(topic_keywords[:2])}".strip()
             return rewritten
+        if topic_keywords:
+            return (
+                f"{base_query} {' '.join(topic_keywords)} "
+                f"konteks percakapan sebelumnya: {anchor}"
+            ).strip()
         return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
 
     def _build_answer_cache_key(self, pertanyaan: str, referensi: list[ReferensiItem], riwayat: str) -> str:
@@ -328,55 +357,50 @@ class RAGService:
         if is_greeting_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
-                "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an. Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
+                helpers.build_static_response("greeting"),
             )
         if is_gratitude_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
-                "Sama-sama. Jika Anda ingin, saya bisa lanjutkan dengan tafsir ayat, ringkasan surah, atau pencarian tema tertentu dalam Al-Qur'an.",
+                helpers.build_static_response("gratitude"),
             )
         if is_help_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
-                (
-                    "Saya bisa membantu dalam beberapa bentuk berikut:\n"
-                    "- Mencari ayat dari surah dan nomor ayat tertentu.\n"
-                    "- Menjelaskan tafsir ringkas suatu ayat atau beberapa ayat awal/akhir surah.\n"
-                    "- Merangkum tema seperti sabar, riba, zakat, tauhid, atau akhlak.\n"
-                    "- Menjawab metadata yang tersedia seperti juz, halaman, atau kategori surah.\n\n"
-                    "Contoh pertanyaan:\n"
-                    "- Tafsir Surah Al-A'la ayat 1\n"
-                    "- Sebutkan 5 ayat terakhir Surah Al-A'la\n"
-                    "- Ayat tentang sabar\n"
-                    "- Surah apa yang menjelaskan larangan riba?"
-                ),
+                helpers.build_help_response(),
             )
         if is_strong_out_of_domain_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
-                "Afwan (mohon maaf), saya adalah asisten tanya jawab khusus domain Al-Qur'an. Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
+                helpers.build_static_response("out_of_domain"),
             )
-        if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
-            direct_answer = helpers.build_direct_surah_metadata_answer(intent, pertanyaan)
-            if direct_answer:
-                return self._build_zero_reference_response(
-                    pertanyaan,
-                    helpers.postprocess_answer_by_mode(direct_answer, "metadata"),
-                )
-        if not riwayat_percakapan and is_context_dependent_followup(pertanyaan):
+        if (
+            not riwayat_percakapan
+            and intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK
+            and intent.explicit_ayat is not None
+            and not intent.explicit_surah
+        ):
+            answer, clarification_options = helpers.build_missing_surah_response(intent.explicit_ayat)
             return self._build_zero_reference_response(
                 pertanyaan,
-                "Saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan.",
-                clarification_options=[
-                    "Sebutkan nama surah dan nomor ayat yang ingin dibahas.",
-                    "Sebutkan tema yang ingin dijelaskan, misalnya sabar, zakat, atau riba.",
-                    "Sebutkan apakah Anda ingin tafsir ringkas, ayat terkait, atau metadata ayat.",
-                ],
+                answer,
+                clarification_options=clarification_options,
+            )
+        if (
+            not riwayat_percakapan
+            and intent.kind != QueryIntentKind.ASK_QURAN_METADATA
+            and is_context_dependent_followup(pertanyaan)
+        ):
+            answer, clarification_options = helpers.build_missing_context_response()
+            return self._build_zero_reference_response(
+                pertanyaan,
+                answer,
+                clarification_options=clarification_options,
             )
         if not riwayat_percakapan and is_acknowledgement_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
-                "Baik. Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
+                helpers.build_static_response("acknowledgement"),
             )
         if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
             answer = helpers.postprocess_answer_by_mode(helpers.build_system_identity_answer(), "identity")
@@ -493,9 +517,9 @@ class RAGService:
                     score=skor,
                     threshold=threshold,
                 ),
-                referensi=[],
-                follow_up=helpers.build_follow_up(intent, []),
-                clarification_options=helpers.build_clarification_options(intent, []),
+                referensi=low_refs,
+                follow_up=helpers.build_follow_up(intent, low_refs),
+                clarification_options=helpers.build_clarification_options(intent, low_refs),
                 pesan_moral_grounded="",
                 skor_tertinggi=round(skor, 4),
             )
@@ -507,69 +531,6 @@ class RAGService:
             skor=skor,
             threshold=threshold,
             answer_mode=helpers.detect_answer_mode(intent, pertanyaan),
-        )
-
-    async def answer(self, pertanyaan: str, top_k: int = 5, riwayat_percakapan: list | None = None) -> QueryResponse:
-        prepared = await self._prepare_generation(pertanyaan, top_k, riwayat_percakapan)
-        if isinstance(prepared, QueryResponse):
-            return prepared
-
-        konteks = helpers.build_context(
-            prepared.chunks,
-            self._context_limits,
-            query_text=pertanyaan,
-            enable_extractive_compression=self._enable_context_extractive_compression,
-            evidence_sentences_per_field=self._context_evidence_sentences_per_field,
-            reorder_for_lost_middle=self._context_reorder_for_lost_middle,
-        )
-        riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
-        cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
-        cached_answer = self._answer_cache.get(cache_key)
-        if cached_answer:
-            cached_refs = prepared.referensi_user
-            return QueryResponse(
-                status="success",
-                pertanyaan=pertanyaan,
-                jawaban_llm=cached_answer,
-                referensi=cached_refs,
-                follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
-                clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
-                pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
-                skor_tertinggi=round(prepared.skor, 4),
-            )
-
-        jawaban = await self._llm.generate(
-            konteks=konteks,
-            pertanyaan=pertanyaan,
-            riwayat=riwayat,
-            is_first_turn=not bool(riwayat_percakapan),
-            answer_mode=prepared.answer_mode,
-        )
-        jawaban = helpers.postprocess_answer_by_mode(
-            helpers.sanitize_llm_output(jawaban),
-            prepared.answer_mode,
-        ) or helpers.NO_DATA_MESSAGE
-        jawaban = await self._apply_style_rewrite_if_enabled(
-            pertanyaan=pertanyaan,
-            answer_mode=prepared.answer_mode,
-            jawaban=jawaban,
-            referensi=prepared.referensi_user,
-            stream_mode=False,
-        )
-        referensi = [] if helpers.is_refusal_answer(jawaban) else prepared.referensi_user
-        referensi = helpers.select_answer_aligned_references(jawaban, referensi, prepared.intent)
-        jawaban = helpers.align_answer_citations(jawaban, referensi, prepared.intent)
-        self._answer_cache[cache_key] = jawaban
-
-        return QueryResponse(
-            status="success",
-            pertanyaan=pertanyaan,
-            jawaban_llm=jawaban,
-            referensi=referensi,
-            follow_up=helpers.build_follow_up(prepared.intent, referensi),
-            clarification_options=helpers.build_clarification_options(prepared.intent, referensi),
-            pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, referensi),
-            skor_tertinggi=round(prepared.skor, 4),
         )
 
     async def stream_answer(self, pertanyaan: str, top_k: int = 5, riwayat_percakapan: list | None = None):
@@ -597,6 +558,26 @@ class RAGService:
             reorder_for_lost_middle=self._context_reorder_for_lost_middle,
         )
         riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
+        cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
+        cached_answer = self._answer_cache.get(cache_key)
+        if cached_answer:
+            cached_refs = prepared.referensi_user
+            for token in helpers.iter_summary_tokens(cached_answer):
+                yield {"type": "token", "content": token}
+            yield {
+                "type": "complete",
+                "response": QueryResponse(
+                    status="success",
+                    pertanyaan=pertanyaan,
+                    jawaban_llm=cached_answer,
+                    referensi=cached_refs,
+                    follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
+                    clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
+                    pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
+                    skor_tertinggi=round(prepared.skor, 4),
+                ).model_dump(),
+            }
+            return
         answer_buffer = []
         async for token in self._llm.stream(
             konteks=konteks,
@@ -619,9 +600,43 @@ class RAGService:
             referensi=prepared.referensi_user,
             stream_mode=True,
         )
-        referensi = [] if helpers.is_refusal_answer(final_answer) else prepared.referensi_user
+        grounded_override = helpers.build_grounded_answer_override(
+            prepared.intent,
+            prepared.referensi_user,
+        )
+        if grounded_override:
+            final_answer = helpers.postprocess_answer_by_mode(
+                helpers.sanitize_llm_output(grounded_override),
+                prepared.answer_mode,
+            )
+
+        if (
+            not grounded_override
+            and helpers.is_refusal_answer(final_answer)
+            and prepared.referensi_user
+            and prepared.intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}
+        ):
+            final_answer = helpers.build_low_confidence_message(
+                intent=prepared.intent,
+                pertanyaan=pertanyaan,
+                referensi=prepared.referensi_user,
+                score=prepared.skor,
+                threshold=prepared.threshold,
+            )
+            final_answer = helpers.postprocess_answer_by_mode(
+                helpers.sanitize_llm_output(final_answer),
+                prepared.answer_mode,
+            )
+        final_answer = helpers.merge_answer_with_metadata_summary(
+            final_answer,
+            prepared.intent,
+            prepared.referensi_user,
+        )
+
+        referensi = prepared.referensi_user
         referensi = helpers.select_answer_aligned_references(final_answer, referensi, prepared.intent)
         final_answer = helpers.align_answer_citations(final_answer, referensi, prepared.intent)
+        self._answer_cache[cache_key] = final_answer
         yield {
             "type": "complete",
             "response": QueryResponse(

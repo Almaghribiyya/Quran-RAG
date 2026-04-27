@@ -61,10 +61,16 @@ def remove_unsupported_reference_mentions(text: str, unsupported: set[str]) -> s
             rf"\b(?:surah\s+)?{surah_pattern}\s+{re.escape(ayat)}\b",
         )
         for pattern in patterns:
+            cleaned = re.sub(
+                rf"(?im)^[ \t]*(?:[-*]|\d+\.)\s*.*{pattern}.*(?:\n|$)",
+                "",
+                cleaned,
+            )
             cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE)
 
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    cleaned = re.sub(r"(?im)^[ \t]*(?:[-*]|\d+\.)\s*(?:$|\n)", "", cleaned)
     return cleaned.strip()
 
 
@@ -81,9 +87,13 @@ def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent:
     if not referensi:
         return jawaban
     allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi if answer_mentions_reference(jawaban, ref)]
-    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and allowed:
+    if intent.explicit_ayat_range:
+        allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(5, len(referensi))]]
+    elif intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and allowed:
         allowed = allowed[:1]
     elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2 and len(allowed) < 2:
+        allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(3, len(referensi))]]
+    elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and (intent.full_scope_requested or not allowed):
         allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(3, len(referensi))]]
     elif not allowed:
         allowed = [f"{referensi[0].surah}:{referensi[0].ayat}"]
@@ -110,6 +120,8 @@ def select_answer_aligned_references(
     if not referensi:
         return []
     matched = [ref for ref in referensi if answer_mentions_reference(jawaban, ref)]
+    if intent.explicit_ayat_range:
+        return referensi[: min(5, len(referensi))]
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
         return (matched or referensi)[:1]
     if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}:
@@ -133,6 +145,6 @@ def select_answer_aligned_references(
                     break
         return selected[: min(3, len(selected))]
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
-        source = matched if matched else referensi
+        source = referensi if intent.full_scope_requested or not matched else matched
         return source[: min(3, len(source))]
     return matched or referensi[:1]

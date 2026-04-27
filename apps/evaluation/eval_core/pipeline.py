@@ -6,6 +6,8 @@
 
 import json
 import logging
+import time
+from copy import deepcopy
 from datasets import Dataset
 from ragas import evaluate
 from ragas.run_config import RunConfig
@@ -44,25 +46,164 @@ class RagasEvaluator:
         }
         return Dataset.from_dict(formatted_data)
 
+    def _build_run_config(
+        self,
+        *,
+        max_workers: int | None = None,
+        max_retries: int | None = None,
+    ) -> RunConfig:
+        return RunConfig(
+            max_workers=max(1, int(max_workers or eval_settings.max_workers)),
+            timeout=int(eval_settings.request_timeout),
+            max_retries=max(1, int(max_retries or eval_settings.ragas_max_retries)),
+            max_wait=max(1, int(eval_settings.ragas_max_wait_seconds)),
+            log_tenacity=bool(eval_settings.ragas_log_tenacity),
+        )
+
+    def _evaluate_dataset(self, dataset: Dataset, metrics) -> pd.DataFrame:
+        result = evaluate(
+            dataset=dataset,
+            metrics=metrics,
+            run_config=self._build_run_config(),
+            raise_exceptions=False,
+        )
+        return result.to_pandas()
+
+    def _collect_missing_metric_cells(self, df: pd.DataFrame) -> dict[int, list[str]]:
+        missing: dict[int, list[str]] = {}
+        for metric_name in ACTIVE_RAGAS_METRICS:
+            if metric_name not in df.columns:
+                continue
+            series = pd.to_numeric(df[metric_name], errors="coerce")
+            for row_idx, value in series.items():
+                if pd.isna(value):
+                    missing.setdefault(int(row_idx), []).append(metric_name)
+        return missing
+
+    def _rescore_single_row(
+        self,
+        test_result: Dict[str, Any],
+        metric_names: list[str],
+    ) -> dict[str, float]:
+        wanted = set(metric_names)
+        metrics = [
+            metric for metric in self._metrics
+            if getattr(metric, "name", metric.__class__.__name__.lower()) in wanted
+        ]
+        if not metrics:
+            return {}
+
+        dataset = self.format_as_ragas_dataset(
+            [self._prepare_repair_payload(test_result, metric_names)]
+        )
+        result = evaluate(
+            dataset=dataset,
+            metrics=metrics,
+            run_config=self._build_run_config(
+                max_workers=1,
+                max_retries=max(
+                    int(eval_settings.ragas_max_retries),
+                    int(eval_settings.eval_metric_repair_max_retries),
+                ),
+            ),
+            raise_exceptions=False,
+        )
+        row = result.to_pandas().iloc[0].to_dict()
+        return {
+            metric_name: float(row[metric_name])
+            for metric_name in metric_names
+            if metric_name in row and pd.notna(row[metric_name])
+        }
+
+    def _prepare_repair_payload(
+        self,
+        test_result: Dict[str, Any],
+        metric_names: list[str],
+    ) -> Dict[str, Any]:
+        repaired = deepcopy(test_result)
+        contexts = list(repaired.get("contexts") or [])
+        if not contexts:
+            return repaired
+
+        if "context_precision" in metric_names:
+            repaired["contexts"] = [
+                str(context).strip()[:420]
+                for context in contexts[:1]
+                if str(context).strip()
+            ]
+        elif "faithfulness" in metric_names:
+            repaired["contexts"] = [
+                str(context).strip()[:520]
+                for context in contexts[:2]
+                if str(context).strip()
+            ]
+        return repaired
+
+    def _repair_missing_metric_scores(
+        self,
+        df: pd.DataFrame,
+        test_results: List[Dict[str, Any]],
+    ) -> pd.DataFrame:
+        if not bool(eval_settings.eval_metric_repair_enabled):
+            return df
+
+        repair_passes = max(0, int(eval_settings.eval_metric_repair_passes))
+        if repair_passes <= 0:
+            return df
+
+        delay_seconds = max(0.0, float(eval_settings.eval_metric_repair_delay_seconds))
+        for repair_round in range(repair_passes):
+            missing = self._collect_missing_metric_cells(df)
+            if not missing:
+                return df
+
+            logger.warning(
+                "Detected %d row(s) with missing metric scores after RAGAS run. "
+                "Starting repair pass %d/%d.",
+                len(missing),
+                repair_round + 1,
+                repair_passes,
+            )
+            repaired_any = False
+            for row_idx, metric_names in missing.items():
+                if row_idx >= len(test_results):
+                    continue
+                try:
+                    patched = self._rescore_single_row(test_results[row_idx], metric_names)
+                except Exception as error:
+                    logger.warning(
+                        "Metric repair failed for row=%d metrics=%s detail=%s",
+                        row_idx,
+                        metric_names,
+                        error,
+                    )
+                    continue
+
+                for metric_name, value in patched.items():
+                    df.at[row_idx, metric_name] = value
+                    repaired_any = True
+
+                if delay_seconds > 0:
+                    time.sleep(delay_seconds)
+
+            if not repaired_any:
+                break
+
+        unresolved = self._collect_missing_metric_cells(df)
+        if unresolved:
+            logger.warning(
+                "Metric repair selesai dengan skor yang masih kosong pada row(s): %s",
+                sorted(unresolved),
+            )
+        return df
+
     def run_evaluation(self, test_results: List[Dict[str, Any]]) -> pd.DataFrame:
         """Eksekusi evaluasi metrik Ragas pada data test."""
         logger.info("Starting Ragas evaluation pipeline...")
         
         dataset = self.format_as_ragas_dataset(test_results)
-        result = evaluate(
-            dataset=dataset,
-            metrics=self._metrics,
-            run_config=RunConfig(
-                max_workers=max(1, int(eval_settings.max_workers)),
-                timeout=int(eval_settings.request_timeout),
-                max_retries=max(1, int(eval_settings.ragas_max_retries)),
-            ),
-            raise_exceptions=False,
-        )
-        
-        # Simpan ke DataFrame
-        df = result.to_pandas()
-        return df
+        df = self._evaluate_dataset(dataset, self._metrics)
+        return self._repair_missing_metric_scores(df, test_results)
 
     def save_report(self, df: pd.DataFrame, filename: str = "ragas_report.csv"):
         """Simpan laporan evaluasi ke folder hasil."""

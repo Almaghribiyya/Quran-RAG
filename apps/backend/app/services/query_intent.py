@@ -1,11 +1,14 @@
 import re
 import unicodedata
+from difflib import get_close_matches
 from enum import Enum
 from functools import lru_cache
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
 from app.services.surah_utils import (
+    SURAH_NAME_MAP,
     detect_surah_from_query as _detect_surah_from_query,
     detect_surahs_from_query as _detect_surahs_from_query,
     resolve_total_ayat,
@@ -36,24 +39,98 @@ class QueryIntent(BaseModel):
     full_scope_requested: bool = False
 
 
-def normalize_query_text(text: str) -> str:
-    lowered = (text or "").lower().replace("’", "'")
+QUERY_PHRASE_AUTOCORRECT: tuple[tuple[str, str], ...] = (
+    (r"\bbgmn\b", "bagaimana"),
+    (r"\bttg\b", "tentang"),
+    (r"\bdgn\b", "dengan"),
+    (r"\bdr\b", "dari"),
+    (r"\balqur['\s]*an\b", "al quran"),
+)
+
+# WHY: Kosakata domain dibuat dari korpus kecil + alias surah agar autocorrect
+# tidak bergantung pada daftar typo hardcoded per-token yang sulit dipelihara.
+DOMAIN_LANGUAGE_CORPUS = """
+tafsir tafsirkan jelaskan penjelasan kandungan makna arti ayat surah surat kisah nabi rasul
+tema hukum hikmah ibrah penerapan ringkas rangkuman lanjutkan detail riba zakat sabar shalat
+puasa tauhid doa iman juz halaman transliterasi terjemahan makkiyah madaniyah jumlah nomor
+tafsir wajiz tafsir tahlili nama lain alias metadata quran ayatnya surahnya
+"""
+
+
+def _normalize_loose_text(text: str) -> str:
+    lowered = (text or "").lower().replace("â€™", "'").replace("Ã¢â‚¬â„¢", "'")
     decomposed = unicodedata.normalize("NFKD", lowered)
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     clean = re.sub(r"[^\w\s:']", " ", stripped)
     return re.sub(r"\s+", " ", clean).strip()
 
 
+@lru_cache(maxsize=1)
+def _build_autocorrect_vocabulary() -> tuple[str, ...]:
+    vocab: set[str] = set()
+    for token in _normalize_loose_text(DOMAIN_LANGUAGE_CORPUS).split():
+        if len(token) >= 3:
+            vocab.add(token)
+    for alias in SURAH_NAME_MAP:
+        for token in alias.split():
+            if len(token) >= 2:
+                vocab.add(token)
+    return tuple(sorted(vocab))
+
+
+def _should_attempt_fuzzy_correction(token: str, vocabulary: set[str]) -> bool:
+    if len(token) < 3 or token.isdigit():
+        return False
+    if token in vocabulary:
+        return False
+    return token[:1].isalpha()
+
+
+def _fuzzy_correct_token(token: str, vocabulary: tuple[str, ...]) -> str:
+    candidate_pool = [
+        candidate for candidate in vocabulary
+        if candidate[:1] == token[:1] and abs(len(candidate) - len(token)) <= 2
+    ]
+    if not candidate_pool:
+        return token
+    match = get_close_matches(token, candidate_pool, n=1, cutoff=0.82)
+    return match[0] if match else token
+
+
+def autocorrect_query_text(text: str) -> str:
+    normalized = _normalize_loose_text(text)
+    if not normalized:
+        return ""
+
+    for pattern, replacement in QUERY_PHRASE_AUTOCORRECT:
+        normalized = re.sub(pattern, replacement, normalized)
+
+    vocabulary = _build_autocorrect_vocabulary()
+    vocabulary_set = set(vocabulary)
+    corrected_tokens: list[str] = []
+    for token in normalized.split():
+        if _should_attempt_fuzzy_correction(token, vocabulary_set):
+            corrected_tokens.append(_fuzzy_correct_token(token, vocabulary))
+        else:
+            corrected_tokens.append(token)
+    return " ".join(corrected_tokens).strip()
+
+
+def normalize_query_text(text: str) -> str:
+    corrected = autocorrect_query_text(text)
+    if corrected:
+        return corrected
+    return _normalize_loose_text(text)
+
+
 def extract_ayat_number(text: str) -> Optional[int]:
     lowered = (text or "").lower()
 
-    # Format umum: "ayat 39", "ayat ke 39", "ayat nomor 39"
     match = re.search(r"\bayat\s*(?:(?:ke|nomor|no)\s*[-:]?\s*)?(\d{1,3})\b", lowered)
     if match:
         number = int(match.group(1))
         return number if 1 <= number <= 286 else None
 
-    # Format ringkas: "ar-rum:39" atau "arrum:39"
     match_colon = re.search(r"\b[a-z'\-\s]{2,}:\s*(\d{1,3})\b", lowered)
     if match_colon:
         number = int(match_colon.group(1))
@@ -175,6 +252,7 @@ def is_context_dependent_followup(query: str) -> bool:
     return bool(
         re.search(
             r"\b(lanjutkan|jelaskan lagi|teruskan|yang terakhir|ayatnya|surahnya|"
+            r"surah ini|surah itu|surah tersebut|ayat ini|ayat itu|ayat tersebut|"
             r"maksudnya|bagaimana penerapannya|apa hikmahnya|ringkasnya|lebih detail)\b",
             normalized,
         )
@@ -261,10 +339,12 @@ def _contains_system_identity_signal(normalized: str) -> bool:
     )
 
 
+def _contains_deictic_surah_signal(normalized: str) -> bool:
+    return bool(re.search(r"\b(?:surah|surat|ayat)\s+(?:ini|itu|tersebut)\b", normalized))
+
+
 def _extract_requested_metadata_fields(normalized: str) -> list[str]:
     metadata_signals: dict[str, tuple[str, ...]] = {
-        # Hindari sinyal terlalu generik seperti "surah"/"ayat" tunggal
-        # agar query tematik multi-surah tidak salah diklasifikasi metadata.
         "surah": (
             "nama surah",
             "nama surat",
@@ -305,24 +385,35 @@ def _build_retrieval_query(normalized: str, explicit_surah: Optional[str], expli
 
 
 def detect_surahs_from_query(query: str) -> list[str]:
-    return _detect_surahs_from_query(query)
+    corrected_query = autocorrect_query_text(query) or query
+    return _detect_surahs_from_query(corrected_query)
 
 
 @lru_cache(maxsize=2048)
 def classify_query_intent(query: str) -> QueryIntent:
     normalized = normalize_query_text(query)
-    explicit_surahs = detect_surahs_from_query(query)
+    corrected_query = normalized or query
+    explicit_surahs = detect_surahs_from_query(corrected_query)
     explicit_surah = explicit_surahs[0] if explicit_surahs else None
+
     explicit_ayat = extract_ayat_number(query)
+    if explicit_ayat is None:
+        explicit_ayat = extract_ayat_number(corrected_query)
+
     explicit_ayat_range = extract_ayat_range(query, explicit_surah)
+    if not explicit_ayat_range:
+        explicit_ayat_range = extract_ayat_range(corrected_query, explicit_surah)
+
     if len(explicit_ayat_range) > 1:
         explicit_ayat = None
     elif explicit_ayat is None and len(explicit_ayat_range) == 1:
         explicit_ayat = explicit_ayat_range[0]
+
     has_alias_signal = _contains_alias_signal(normalized)
     has_full_scope_signal = _contains_full_scope_signal(normalized)
     has_summary_signal = _contains_summary_signal(normalized)
     has_identity_signal = _contains_system_identity_signal(normalized)
+    has_deictic_surah_signal = _contains_deictic_surah_signal(normalized)
     requested_metadata_fields = _extract_requested_metadata_fields(normalized)
 
     if has_identity_signal and not explicit_surah and explicit_ayat is None:
@@ -330,6 +421,8 @@ def classify_query_intent(query: str) -> QueryIntent:
     elif has_summary_signal and not explicit_surah and explicit_ayat is None:
         kind = QueryIntentKind.ASK_CONVERSATION_SUMMARY
     elif explicit_surah and explicit_ayat is not None:
+        kind = QueryIntentKind.ASK_AYAT_SPESIFIK
+    elif explicit_ayat is not None and has_deictic_surah_signal:
         kind = QueryIntentKind.ASK_AYAT_SPESIFIK
     elif has_alias_signal and explicit_surah:
         kind = QueryIntentKind.ASK_SURAH_METADATA
@@ -350,8 +443,6 @@ def classify_query_intent(query: str) -> QueryIntent:
 
     retrieval_query = _build_retrieval_query(normalized, explicit_surah, explicit_ayat)
 
-    # Untuk query kisah, hindari hard filter agar retrieval tetap menemukan
-    # ayat lintas-surah yang relevan secara semantik.
     if kind == QueryIntentKind.ASK_KISAH:
         explicit_surah = None
         explicit_surahs = []
@@ -371,4 +462,5 @@ def classify_query_intent(query: str) -> QueryIntent:
 
 
 def detect_surah_from_query(query: str) -> Optional[str]:
-    return _detect_surah_from_query(query)
+    corrected_query = autocorrect_query_text(query) or query
+    return _detect_surah_from_query(corrected_query)

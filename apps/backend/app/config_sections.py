@@ -86,7 +86,7 @@ class DenseRetrievalSettings:
 
 class RateLimitSettings:
     # Rate limiting per-IP untuk proteksi abuse dasar.
-    rate_limit: str = Field("10/minute", alias="RATE_LIMIT")
+    rate_limit: str = Field("24/minute", alias="RATE_LIMIT")
     rate_limit_profile_header: str = Field(
         "X-Client-Profile",
         alias="RATE_LIMIT_PROFILE_HEADER",
@@ -95,21 +95,23 @@ class RateLimitSettings:
         ),
     )
     rate_limit_chat_per_user: str = Field(
-        "18/minute",
+        "30/minute",
         alias="RATE_LIMIT_CHAT_PER_USER",
         description=(
-            "Batas request per pengguna untuk endpoint chat live."
+            "Batas request per pengguna untuk endpoint chat live. "
+            "Disetel cukup longgar agar sesi eksplorasi normal tidak cepat terkena 429."
         ),
     )
     rate_limit_eval_per_user: str = Field(
-        "6/minute",
+        "24/minute",
         alias="RATE_LIMIT_EVAL_PER_USER",
         description=(
-            "Batas request per pengguna untuk endpoint evaluasi."
+            "Batas request per pengguna untuk endpoint evaluasi. "
+            "Lebih longgar daripada mode awal agar pengujian live multi-case tidak sering 429."
         ),
     )
     rate_limit_ip_fallback: str = Field(
-        "24/minute",
+        "60/minute",
         alias="RATE_LIMIT_IP_FALLBACK",
         description=(
             "Batas fallback berbasis IP ketika identitas pengguna tidak tersedia."

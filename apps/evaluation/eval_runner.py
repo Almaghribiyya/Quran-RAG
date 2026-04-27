@@ -424,6 +424,9 @@ async def fetch_api_result(
 
 async def main():
     bearer_token = _resolve_bearer_token()
+    logger.info("Warming up evaluator metrics (LLM, embeddings, and faithfulness backend)...")
+    evaluator = RagasEvaluator()
+    logger.info("Evaluator warm-up completed.")
 
     logger.info(f"Starting Evaluation using API: {eval_settings.target_api_url}")
     
@@ -457,11 +460,9 @@ async def main():
     concurrency = max(1, int(eval_settings.eval_api_concurrency))
     case_queue: asyncio.Queue[Dict[str, Any] | None] = asyncio.Queue(maxsize=queue_max)
     results: list[Dict[str, Any]] = []
-
-    for case in positive_cases:
-        await case_queue.put(case)
-    for _ in range(concurrency):
-        await case_queue.put(None)
+    case_order = {
+        case.get("id"): idx for idx, case in enumerate(positive_cases)
+    }
 
     timeout_seconds = max(30.0, float(eval_settings.eval_http_timeout_seconds))
     timeout = httpx.Timeout(timeout=timeout_seconds, connect=min(20.0, timeout_seconds))
@@ -488,19 +489,39 @@ async def main():
                     )
                     res = await fetch_api_result(client, item, bearer_token)
                     results.append(res)
+                    logger.info(
+                        "Worker-%d completed Case ID %s with status=%s latency=%.2fs",
+                        worker_idx,
+                        item.get("id", "N/A"),
+                        res.get("status", "unknown"),
+                        float(res.get("latency", 0.0) or 0.0),
+                    )
                     await asyncio.sleep(max(0.0, float(eval_settings.eval_request_interval_seconds)))
                 finally:
                     case_queue.task_done()
 
         workers = [asyncio.create_task(_worker(idx + 1)) for idx in range(concurrency)]
+        logger.info(
+            "Dispatching %d cases with queue_max=%d and concurrency=%d",
+            len(positive_cases),
+            queue_max,
+            concurrency,
+        )
+        for case in positive_cases:
+            await case_queue.put(case)
+        for _ in range(concurrency):
+            await case_queue.put(None)
         await case_queue.join()
         for worker in workers:
             await worker
 
     # 3. Run Ragas Evaluation
-    evaluator = RagasEvaluator()
+    logger.info("Finished live fetch phase: total_results=%d", len(results))
     # Filter sukses saja
-    success_results = [r for r in results if r["status"] == "success"]
+    success_results = sorted(
+        [r for r in results if r["status"] == "success"],
+        key=lambda item: case_order.get(item.get("id"), len(case_order)),
+    )
     
     if not success_results:
         logger.error("No successful API results to evaluate.")
@@ -508,6 +529,7 @@ async def main():
 
     logger.info(f"Running Ragas on {len(success_results)} records...")
     report_df = evaluator.run_evaluation(success_results)
+    logger.info("Ragas scoring phase completed.")
     
     # 4. Save hasil dulu (meski guardrail gagal) agar artefak evaluasi tetap tersedia.
     report_path = evaluator.save_report(report_df, f"ragas_full_{int(time.time())}.csv")

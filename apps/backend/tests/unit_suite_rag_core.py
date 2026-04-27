@@ -198,6 +198,31 @@ async def test_history_aware_retrieval_query_skips_rewrite_for_explicit_referenc
     rag._llm.rewrite_followup_query.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_history_aware_retrieval_query_uses_contextual_surah_for_deictic_ayat():
+    rag = RAGService.__new__(RAGService)
+    rag._followup_history_turn_limit = 8
+    rag._followup_history_item_chars = 320
+    rag._followup_history_total_chars = 2800
+    rag._llm = type("LLMStub", (), {})()
+    rag._llm.rewrite_followup_query = AsyncMock(return_value="tafsir surah ini ayat 2")
+
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_AYAT_SPESIFIK,
+        normalized_query="tafsir surah ini ayat 2",
+        retrieval_query="tafsir surah ini ayat 2",
+        explicit_ayat=2,
+    )
+    history = [
+        type("Item", (), {"peran": "user", "konten": "Jelaskan tafsir Surah Al-Ikhlas."})(),
+        type("Item", (), {"peran": "ai", "konten": "Rujukan utama: Al-Ikhlas:1."})(),
+    ]
+
+    rewritten = await rag._build_history_aware_retrieval_query(intent, history)
+
+    assert "surah Al-Ikhlas ayat 2" in rewritten
+
+
 def test_followup_prioritizes_references_from_history():
     rag = RAGService.__new__(RAGService)
     intent = QueryIntent(
@@ -285,6 +310,109 @@ def test_alias_metadata_answer_stays_honest_when_data_absent():
 
     assert "belum menemukan metadata alias resmi" in answer.lower()
     assert "al-bara" not in answer.lower()
+
+
+def test_merge_answer_with_metadata_summary_prepends_reference_metadata():
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_AYAT_SPESIFIK,
+        normalized_query="tafsir al baqarah ayat 275",
+        retrieval_query="tafsir al baqarah ayat 275",
+        explicit_surah="Al-Baqarah",
+        explicit_surahs=["Al-Baqarah"],
+        explicit_ayat=275,
+    )
+    referensi = [
+        type(
+            "Ref",
+            (),
+            {
+                "surah": "Al-Baqarah",
+                "ayat": 275,
+                "juz": 3,
+                "halaman": 47,
+            },
+        )(),
+    ]
+
+    merged = RAGService._merge_answer_with_metadata_summary(
+        "Ayat ini menegaskan perbedaan antara jual beli dan riba.",
+        intent,
+        referensi,
+    )
+
+    assert "Metadata rujukan utama:" in merged
+    assert "nama surah Al-Baqarah" in merged
+    assert "nomor surah 2" in merged
+    assert "nomor ayat 275" in merged
+    assert "juz 3" in merged
+    assert "halaman 47" in merged
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_includes_reference_metadata_before_elaboration():
+    service = build_service()
+    chunk = type(
+        "Chunk",
+        (),
+        {
+            "score": 0.93,
+            "nama_surah": "Al-Baqarah",
+            "surah": "Al-Baqarah",
+            "ayat": 275,
+            "juz": 3,
+            "halaman": 47,
+            "teks_arab": "...",
+            "terjemahan": "Allah menghalalkan jual beli dan mengharamkan riba.",
+            "transliterasi": "",
+            "tafsir_wajiz": "Larangan riba ditegaskan.",
+            "tafsir_tahlili": "Penjelasan panjang larangan riba.",
+        },
+    )()
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_AYAT_SPESIFIK,
+        normalized_query="tafsir al baqarah ayat 275",
+        retrieval_query="tafsir al baqarah ayat 275",
+        explicit_surah="Al-Baqarah",
+        explicit_surahs=["Al-Baqarah"],
+        explicit_ayat=275,
+    )
+    referensi = helpers.build_referensi([chunk])
+    prepared = type(
+        "Prepared",
+        (),
+        {
+            "intent": intent,
+            "chunks": [chunk],
+            "referensi_all": referensi,
+            "referensi_user": referensi,
+            "skor": 0.93,
+            "threshold": 0.7,
+            "answer_mode": "ayat",
+        },
+    )()
+
+    async def fake_prepare_generation(*args, **kwargs):
+        return prepared
+
+    service._prepare_generation = fake_prepare_generation
+    async def fake_stream(*args, **kwargs):
+        yield "Ayat ini menegaskan bahwa riba tidak disamakan dengan jual beli yang halal."
+
+    service._llm.stream = fake_stream
+
+    events = []
+    async for event in service.stream_answer("tafsir al baqarah ayat 275"):
+        events.append(event)
+
+    response = events[-1]["response"]
+    assert "Metadata rujukan utama:" in response["jawaban_llm"]
+    assert "nama surah Al-Baqarah" in response["jawaban_llm"]
+    assert "nomor surah 2" in response["jawaban_llm"]
+    assert "nomor ayat 275" in response["jawaban_llm"]
+    assert "juz 3" in response["jawaban_llm"]
+    assert "halaman 47" in response["jawaban_llm"]
+    assert "Berdasarkan rujukan yang tersedia" in response["jawaban_llm"]
+    assert "Surah Al-Baqarah ayat 275 menegaskan" in response["jawaban_llm"]
 
 
 def test_ensure_session_budget_raises_when_client_total_exceeds_limit():

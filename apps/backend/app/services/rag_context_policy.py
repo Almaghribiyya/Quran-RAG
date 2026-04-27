@@ -7,6 +7,7 @@ from app.services.rag_references import (
     extract_allowed_history_reference_keys,
     normalize_reference_surah_key,
 )
+from app.services.surah_utils import resolve_total_ayat
 
 
 def query_requests_verse_reference(normalized_query: str) -> bool:
@@ -25,6 +26,10 @@ def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
     if intent.kind in {QueryIntentKind.ASK_SYSTEM_IDENTITY, QueryIntentKind.ASK_AYAT_SPESIFIK}:
         return 1
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+        if intent.explicit_surah and not intent.explicit_ayat_range and len(intent.explicit_surahs) <= 1:
+            total_ayat = resolve_total_ayat(intent.explicit_surah)
+            if total_ayat is not None and total_ayat <= 10:
+                return max(safe_top_k, total_ayat)
         if len(intent.explicit_surahs) >= 2:
             return max(safe_top_k, 8 if intent.full_scope_requested else 4)
         return max(safe_top_k, 3)

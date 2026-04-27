@@ -77,7 +77,7 @@ Konfigurasi dijalankan melalui environment variable dengan prefix `EVAL_`, misal
 
 Default terbaru:
 - `EVAL_MAX_POSITIVE_CASES=0` (full-run semua kasus RAGAS eligible)
-- `EVAL_EXPECTED_RAGAS_CASES=10` (guardrail jumlah kasus full-run)
+- `EVAL_EXPECTED_RAGAS_CASES=17` (guardrail jumlah kasus full-run)
 - Evaluator default: `gemini-2.5-flash`
 
 ## Dataset

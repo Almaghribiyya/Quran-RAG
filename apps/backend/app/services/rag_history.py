@@ -1,4 +1,5 @@
 import re
+from app.services.surah_utils import detect_surah_from_query
 
 
 def _clip_text(text: str, max_chars: int) -> str:
@@ -127,6 +128,22 @@ def extract_last_reference(riwayat_percakapan, scan_items: int = 6) -> str:
         if matches:
             surah, ayat = matches[-1]
             return f"{surah.strip()}:{ayat}"
+    return ""
+
+
+def extract_last_surah_mention(riwayat_percakapan, scan_items: int = 6) -> str:
+    recent_items = list(riwayat_percakapan or [])[-scan_items:]
+    for item in reversed(recent_items):
+        konten = (getattr(item, "konten", "") or "").strip()
+        if not konten:
+            continue
+        detected = detect_surah_from_query(konten)
+        if detected:
+            return detected
+
+    last_reference = extract_last_reference(riwayat_percakapan, scan_items=scan_items)
+    if ":" in last_reference:
+        return last_reference.split(":", 1)[0].strip()
     return ""
 
 
