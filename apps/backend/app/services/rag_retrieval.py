@@ -1,3 +1,11 @@
+"""
+Why: File ini berfungsi sebagai koordinator khusus untuk fase "Retrieval" (pengambilan dokumen). Memisahkan logika pencarian yang kompleks (escalation, query rewriting, quality gate) dari RAGService.
+Kegunaan & Manfaat: Membuat sistem pengambilan ayat lebih cerdas dan tahan banting (resilient) dengan mencoba berbagai strategi (fuzzy search, exact match) ketika hasil pencarian awal kurang memuaskan, guna meminimalkan false-negative.
+
+Referensi & Dependensi:
+- Qdrant Search API: https://qdrant.tech/documentation/concepts/search/
+"""
+
 import logging
 import re
 from dataclasses import dataclass
@@ -35,6 +43,10 @@ class RetrievalCoordinator:
         llm_service: LLMService,
         config: RetrievalConfig,
     ) -> None:
+        """
+        Inisialisasi sub-sistem retrieval.
+        Tujuan: Membawa dependency model dan batas parameter pencarian agar tidak tercampur dengan logic endpoint.
+        """
         self._embedding = embedding_service
         self._llm = llm_service
         self._cfg = config
@@ -50,6 +62,10 @@ class RetrievalCoordinator:
         return list(merged.values())
 
     def _is_ambiguous_query_candidate(self, intent: QueryIntent, riwayat_percakapan) -> bool:
+        """
+        Mendeteksi apakah pertanyaan terlalu pendek/rancu untuk semantic search.
+        Tujuan: Menjadi trigger untuk memanggil LLM query rewriting jika kalimat pertanyaan butuh diperjelas.
+        """
         if not self._cfg.enable_ambiguous_query_rewrite:
             return False
         if intent.explicit_surah or intent.explicit_ayat is not None:
@@ -80,6 +96,10 @@ class RetrievalCoordinator:
         intent: QueryIntent,
         riwayat_percakapan,
     ) -> str | None:
+        """
+        Mengambil nama surah dari riwayat percakapan.
+        Tujuan: Melengkapi query follow-up seperti "ayat 5 nya gimana?" menjadi merujuk ke surah spesifik sebelumnya.
+        """
         if intent.explicit_surah or intent.explicit_ayat is None or not riwayat_percakapan:
             return None
         if not (
@@ -100,6 +120,10 @@ class RetrievalCoordinator:
         retrieval_query: str,
         riwayat_percakapan,
     ) -> list[str]:
+        """
+        Membuat beberapa variasi query (termasuk hasil rewrite LLM).
+        Tujuan: Memperbesar peluang pencarian menangkap ayat yang sesuai jika query awal tidak cukup kaya fitur.
+        """
         candidates = [retrieval_query]
         if not self._is_ambiguous_query_candidate(intent, riwayat_percakapan):
             return candidates
@@ -124,6 +148,10 @@ class RetrievalCoordinator:
         search_hnsw_ef: int | None = None,
         exact_search: bool = False,
     ) -> list[RetrievedChunk]:
+        """
+        Melakukan pencarian ke Vector DB dengan satu query tunggal.
+        Tujuan: Mendukung filter spesifik (surah/ayat) dan parameter hnsw_ef dinamis.
+        """
         overfetch_k = max(top_k * 3, 15)
         effective_surah_name = intent.explicit_surah or contextual_surah_name
         if len(intent.explicit_ayat_range) > 1 and intent.explicit_surah:
@@ -175,6 +203,10 @@ class RetrievalCoordinator:
         top_score: float,
         threshold: float,
     ) -> bool:
+        """
+        Mengecek apakah skor hasil pencarian berada di ambang batas (borderline).
+        Tujuan: Memutuskan apakah perlu melakukan pencarian ulang dengan resource yang lebih intensif (escalation).
+        """
         if not self._cfg.enable_retrieval_escalation:
             return False
         if intent.kind in {
@@ -195,6 +227,10 @@ class RetrievalCoordinator:
         top_score: float,
         threshold: float,
     ) -> bool:
+        """
+        Mengevaluasi kualitas set dokumen hasil pencarian.
+        Tujuan: Memicu quality-gate retry jika sistem gagal menemukan satu pun ayat yang cukup relevan.
+        """
         if not chunks:
             return True
         quality_floor = max(
@@ -212,6 +248,10 @@ class RetrievalCoordinator:
         riwayat_percakapan,
         contextual_surah_name: str | None = None,
     ) -> str:
+        """
+        Menyambung konteks masa lalu dengan pertanyaan saat ini.
+        Tujuan: Menghasilkan query final yang kuat untuk pencarian dokumen berdasar percakapan historis.
+        """
         base_query = intent.retrieval_query.strip()
         if (
             not riwayat_percakapan
@@ -267,6 +307,10 @@ class RetrievalCoordinator:
         top_score: float,
         threshold: float,
     ) -> str:
+        """
+        Meminta LLM memperbaiki query secara instan jika hasil awal buruk.
+        Tujuan: Menambah lapisan adaptasi semantic search sebelum sistem benar-benar gagal menjawab.
+        """
         if top_score >= threshold or intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
             return intent.retrieval_query
         context_hint = (
@@ -286,6 +330,10 @@ class RetrievalCoordinator:
         intent: QueryIntent,
         threshold: float,
     ) -> tuple[list[RetrievedChunk], float]:
+        """
+        Orkestrasi utama pencarian dokumen.
+        Tujuan: Menjalankan siklus retrieval awal, evaluasi, eskalasi (jika perlu), dan penyaringan hasil akhir menjadi sekumpulan kandidat ayat.
+        """
         contextual_surah_name = self._resolve_contextual_surah_name(intent, riwayat_percakapan)
         retrieval_query = await self._build_history_aware_retrieval_query(
             intent,

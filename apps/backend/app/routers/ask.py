@@ -1,5 +1,12 @@
-# WHY: Router ini menjadi transport layer endpoint Q&A (JSON + SSE),
-# sementara retrieval/generation tetap dipusatkan di `RAGService`.
+"""
+Why: Router ini memisahkan transport layer API (HTTP request/response) dari business logic AI/RAG.
+Kegunaan & Manfaat: Menyediakan endpoint streaming (Server-Sent Events) untuk fitur tanya jawab, lengkap dengan rate limiting per profil dan validasi token Firebase.
+
+Referensi & Dependensi:
+- FastAPI Router: https://fastapi.tiangolo.com/tutorial/bigger-applications/
+- Server-Sent Events (SSE) di FastAPI: https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse
+- SlowAPI: https://slowapi.readthedocs.io/en/latest/
+"""
 
 import base64
 import json
@@ -23,6 +30,10 @@ settings = get_settings()
 
 
 def _decode_token_payload_segment(segment: str) -> dict:
+    """
+    Decode satu segmen payload base64 dari JWT tanpa validasi signature.
+    Tujuan: Mengekstrak metadata user ID secara ringan khusus untuk keperluan rate-limiting.
+    """
     if not segment:
         return {}
     try:
@@ -35,6 +46,10 @@ def _decode_token_payload_segment(segment: str) -> dict:
 
 
 def _extract_uid_from_auth_header(auth_header: str) -> str:
+    """
+    Ekstrak User ID (UID) dari header Authorization (Bearer Token).
+    Tujuan: Mengetahui identitas spesifik user agar rate-limiting akurat per pengguna.
+    """
     value = (auth_header or "").strip()
     if not value.lower().startswith("bearer "):
         return ""
@@ -54,6 +69,10 @@ def _extract_uid_from_auth_header(auth_header: str) -> str:
 
 
 def _user_or_ip_rate_key(request: Request) -> str:
+    """
+    Tentukan key rate limit berdasarkan UID jika ada, atau fallback ke IP address.
+    Tujuan: Proteksi API yang adil dan persisten; tidak menghukum pengguna legitimate dari satu IP (mis. NAT/WiFi publik).
+    """
     uid = _extract_uid_from_auth_header(request.headers.get("Authorization", ""))
     if uid:
         return f"user:{uid}"
@@ -61,7 +80,10 @@ def _user_or_ip_rate_key(request: Request) -> str:
 
 
 def _user_or_ip_profile_rate_key(request: Request) -> str:
-    """Rate-limit key yang menyertakan profil agar limit dinamis stabil."""
+    """
+    Rate-limit key yang menyertakan profil agar limit dinamis (chat vs eval) stabil.
+    Tujuan: Membedakan kuota throttling antara pemakaian normal (chat) dan pipeline pengujian (eval).
+    """
     base_key = _user_or_ip_rate_key(request)
     profile_header = settings.rate_limit_profile_header
     profile = (request.headers.get(profile_header, "") or "").strip().lower()
@@ -70,7 +92,10 @@ def _user_or_ip_profile_rate_key(request: Request) -> str:
 
 
 def _resolve_profile_limit(key: str) -> str:
-    """SlowAPI memanggil limit provider dengan argumen `key`, bukan `request`."""
+    """
+    Callback dinamis untuk SlowAPI untuk menyelesaikan string kuota batas rate limit berdasarkan key profil.
+    Tujuan: Menyediakan kuota spesifik (mis. "30/minute" vs "24/minute") sesuai deteksi profil.
+    """
     if "|profile:eval" in (key or ""):
         return settings.rate_limit_eval_per_user
     return settings.rate_limit_chat_per_user
@@ -101,9 +126,9 @@ async def ask_quran_stream(
     user: dict = Depends(verify_firebase_token),
     rag_service: RAGService = Depends(get_rag_service),
 ):
-    """Endpoint ask streaming berbasis SSE.
-
-    Event sequence: referensi -> token* -> done -> complete.
+    """
+    Endpoint utama tanya jawab Al-Qur'an secara streaming (SSE).
+    Tujuan: Menerima pertanyaan, memvalidasi budget sesi percakapan, lalu mengembalikan token LLM secara bertahap (stream) untuk UX yang responsif.
     """
     uid = user.get("uid", "anonymous") if user else "auth-disabled"
     logger.info("Stream dari user=%s: '%s'", uid, payload.pertanyaan[:80])

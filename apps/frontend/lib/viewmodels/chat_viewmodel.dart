@@ -1,3 +1,9 @@
+/// Why: ViewModel ini memegang state utama untuk layar percakapan (Chat View).
+/// Kegunaan & Manfaat: Memisahkan logika bisnis (pengelolaan multi-sesi, budget karakter/token, retry, regenerasi jawaban) dari kode UI (Widget), mengikuti arsitektur MVVM.
+/// 
+/// Referensi & Dependensi:
+/// - Flutter Provider/ChangeNotifier: https://flutter.dev/docs/development/data-and-backend/state-mgmt/simple
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
@@ -136,6 +142,7 @@ class ChatViewModel extends ChangeNotifier {
   static const int _maxHistoryMessages = 8;
   static const double _charsPerTokenEstimate = 4.0;
 
+  /// Menghitung estimasi karakter. Tujuan: Memeriksa budget sesi.
   int _estimateSessionChars(
     Iterable<MessageModel> messages, {
     String incomingText = '',
@@ -154,6 +161,7 @@ class ChatViewModel extends ChangeNotifier {
     return total;
   }
 
+  /// Menghitung estimasi token. Tujuan: Mencegah user mengirim request melebihi limit LLM backend.
   int _estimateSessionTokens(
     Iterable<MessageModel> messages, {
     String incomingText = '',
@@ -288,6 +296,7 @@ class ChatViewModel extends ChangeNotifier {
     // State final (`isLoading=false`) diselesaikan di `finally` sendMessage.
   }
 
+  /// Menjalankan lifecycle utama pengiriman pesan. Tujuan: Orkestrasi request, validasi budget, dan update state.
   void sendMessage({bool isRegenerate = false}) async {
     final text = textController.text.trim();
     if (text.isEmpty || activeSessionId == null) return;

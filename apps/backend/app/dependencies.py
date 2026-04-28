@@ -1,5 +1,10 @@
-# WHY: Dependency container ini memastikan resource berat dibuat sekali saat
-# startup lalu di-inject ke endpoint via `Depends`.
+"""
+Why: Dependency container ini memastikan resource berat seperti koneksi database dan model machine learning dibuat sekali saat startup lalu di-inject ke endpoint melalui mekanisme `Depends` FastAPI.
+Kegunaan & Manfaat: Menyediakan pola Singleton yang bersih (clean architecture) untuk service backend sehingga menghindari memory leak akibat inisialisasi ulang model/koneksi setiap kali request masuk.
+
+Referensi & Dependensi:
+- FastAPI Dependencies: https://fastapi.tiangolo.com/tutorial/dependencies/
+"""
 
 import logging
 from functools import lru_cache
@@ -18,7 +23,10 @@ _rag_service: RAGService | None = None
 
 
 def _ensure_services_initialized(settings: Settings | None = None) -> None:
-    """Inisialisasi service berat secara lazy saat pertama kali dibutuhkan."""
+    """
+    Inisialisasi service berat secara lazy saat pertama kali dibutuhkan.
+    Tujuan: Mencegah error jika service dipanggil sebelum lifespan event tereksekusi, sekaligus memastikan instance Singleton dibuat sekali saja.
+    """
     global _embedding_service, _llm_service, _rag_service
 
     if _rag_service is not None:
@@ -39,15 +47,17 @@ def _ensure_services_initialized(settings: Settings | None = None) -> None:
 
 
 def init_services(settings: Settings) -> None:
-    """Inisialisasi semua service berat saat aplikasi pertama kali jalan.
-    Dipanggil dari lifespan event di main.py."""
+    """
+    Inisialisasi semua service berat saat aplikasi pertama kali jalan.
+    Tujuan: Dipanggil secara eksplisit dari lifespan event di main.py agar aplikasi tidak menerima traffic sebelum service siap (Ready State).
+    """
     _ensure_services_initialized(settings)
 
 
 def get_rag_service() -> RAGService:
-    """Dependency provider untuk `RAGService`.
-
-    WHY: Fail-fast jika startup belum menginisialisasi service.
+    """
+    Dependency provider untuk `RAGService`.
+    Tujuan: Menginjeksikan instance RAGService secara aman ke route handler (FastAPI Depends), memastikan fallback inisialisasi aktif jika terlewat.
     """
     if _rag_service is None:
         _ensure_services_initialized()
@@ -55,7 +65,10 @@ def get_rag_service() -> RAGService:
 
 
 def get_embedding_service() -> EmbeddingService:
-    """Dependency provider untuk `EmbeddingService` (mis. health check)."""
+    """
+    Dependency provider untuk `EmbeddingService`.
+    Tujuan: Digunakan oleh endpoint seperti health check untuk memverifikasi ketersediaan vector encoder.
+    """
     if _embedding_service is None:
         _ensure_services_initialized()
     return _embedding_service

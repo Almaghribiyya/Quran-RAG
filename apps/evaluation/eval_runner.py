@@ -1,7 +1,11 @@
-# WHY: File ini adalah runner utama untuk evaluasi Ragas. 
-# IA menghubungkan Backend API dengan framework Ragas untuk menghasilkan skor kualitas.
-# Ref: apps/evaluation/eval_core/pipeline.py
+"""
+Why: File ini adalah runner utama untuk evaluasi pipeline RAG menggunakan framework Ragas.
+Kegunaan & Manfaat: Menghubungkan dataset pengujian lokal dengan Backend API yang hidup (live) untuk menghasilkan metrik obyektif (Faithfulness, Answer Relevancy, Context Precision) tanpa perlu campur tangan manusia (automated evaluation).
 
+Referensi & Dependensi:
+- Ragas Framework: https://docs.ragas.io/
+- FastAPI/httpx Async Client: https://www.python-httpx.org/async/
+"""
 import asyncio
 import logging
 import json

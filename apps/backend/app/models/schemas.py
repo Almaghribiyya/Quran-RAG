@@ -1,5 +1,11 @@
-# WHY: Schema layer menjadi kontrak API tunggal untuk validasi boundary
-# dan generasi dokumentasi OpenAPI otomatis.
+"""
+Why: Schema layer menjadi kontrak API tunggal untuk validasi boundary (request/response) dan generasi dokumentasi OpenAPI otomatis.
+Kegunaan & Manfaat: Menghindari error tipe data (type checking) saat parsing JSON, serta memastikan bentuk data yang dikirim dan diterima oleh client (frontend/mobile) selalu konsisten.
+
+Referensi & Dependensi:
+- Pydantic Models: https://docs.pydantic.dev/latest/concepts/models/
+- FastAPI Response Models: https://fastapi.tiangolo.com/tutorial/response-model/
+"""
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -28,6 +34,10 @@ class RiwayatItem(BaseModel):
     @field_validator("peran", mode="before")
     @classmethod
     def _normalize_role(cls, value):
+        """
+        Mencegah error sistem jika format role dari frontend tidak standar (misal "assistant" menjadi "ai").
+        Tujuan: Normalisasi data role yang masuk agar sesuai dengan expectation riwayat LLM internal.
+        """
         role = str(value or "").strip().lower()
         if role == "assistant":
             return "ai"
@@ -38,6 +48,10 @@ class RiwayatItem(BaseModel):
     @field_validator("konten", mode="before")
     @classmethod
     def _normalize_content(cls, value):
+        """
+        Membersihkan spasi di awal dan akhir teks pesan riwayat.
+        Tujuan: Menghindari token kosong atau spasi berlebih terkirim berulang kali ke context window LLM.
+        """
         return str(value or "").strip()
 
 
@@ -94,6 +108,10 @@ class QueryRequest(BaseModel):
     @field_validator("pertanyaan", mode="before")
     @classmethod
     def _normalize_question(cls, value):
+        """
+        Membersihkan spasi pertanyaan pengguna.
+        Tujuan: Normalisasi string dasar sebelum dieksekusi oleh intent classifier dan semantic retrieval.
+        """
         question = str(value or "").strip()
         return question
 

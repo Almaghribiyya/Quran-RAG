@@ -1,3 +1,9 @@
+/// Why: File ini mendefinisikan tampilan utama tempat interaksi obrolan RAG berlangsung.
+/// Kegunaan & Manfaat: Menyediakan UI berlapis (App Bar, Scrollable List, Floating Composer), menampilkan animasi mengetik (typing indicator), serta menangani snackbar error.
+/// 
+/// Referensi & Dependensi:
+/// - Flutter Provider/Consumer: https://pub.dev/packages/provider
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';

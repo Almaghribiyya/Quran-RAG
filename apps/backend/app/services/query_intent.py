@@ -1,3 +1,12 @@
+"""
+Why: Klasifikasi intent (niat) pengguna sangat penting agar sistem tidak memperlakukan semua pertanyaan sebagai pencarian ayat biasa (misalnya pertanyaan "apa itu Q&A RAG?" atau "terima kasih").
+Kegunaan & Manfaat: Mendeteksi maksud utama pertanyaan melalui pencocokan pola (regex) dan heuristik, serta melakukan normalisasi teks (autocorrect/fuzzy match) agar kata kunci query lebih stabil sebelum masuk ke Vector DB.
+
+Referensi & Dependensi:
+- Regular Expression Python: https://docs.python.org/3/library/re.html
+- NLP Intent Classification Concepts.
+"""
+
 import re
 import unicodedata
 from difflib import get_close_matches
@@ -58,6 +67,10 @@ tafsir wajiz tafsir tahlili nama lain alias metadata quran ayatnya surahnya
 
 
 def _normalize_loose_text(text: str) -> str:
+    """
+    Membersihkan karakter khusus dan diakritik dari teks pengguna.
+    Tujuan: Membuat teks mentah lebih seragam (lowercased & stripped) sebelum di-parse atau di-autocorrect.
+    """
     lowered = (text or "").lower().replace("â€™", "'").replace("Ã¢â‚¬â„¢", "'")
     decomposed = unicodedata.normalize("NFKD", lowered)
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
@@ -67,6 +80,10 @@ def _normalize_loose_text(text: str) -> str:
 
 @lru_cache(maxsize=1)
 def _build_autocorrect_vocabulary() -> tuple[str, ...]:
+    """
+    Membangun daftar kosakata yang valid (whitelist) secara statis dari korpus domain Al-Qur'an.
+    Tujuan: Menyediakan dictionary untuk memperbaiki kata yang salah ketik (typo).
+    """
     vocab: set[str] = set()
     for token in _normalize_loose_text(DOMAIN_LANGUAGE_CORPUS).split():
         if len(token) >= 3:
@@ -79,6 +96,10 @@ def _build_autocorrect_vocabulary() -> tuple[str, ...]:
 
 
 def _should_attempt_fuzzy_correction(token: str, vocabulary: set[str]) -> bool:
+    """
+    Menentukan apakah suatu kata perlu dikoreksi.
+    Tujuan: Menghindari koreksi pada angka atau kata yang sudah benar (sudah ada di vocabulary).
+    """
     if len(token) < 3 or token.isdigit():
         return False
     if token in vocabulary:
@@ -87,6 +108,10 @@ def _should_attempt_fuzzy_correction(token: str, vocabulary: set[str]) -> bool:
 
 
 def _fuzzy_correct_token(token: str, vocabulary: tuple[str, ...]) -> str:
+    """
+    Mencari kecocokan terdekat (fuzzy match) dari kata yang salah eja terhadap vocabulary.
+    Tujuan: Memperbaiki kesalahan ketik minor (misal "tafdsir" menjadi "tafsir").
+    """
     candidate_pool = [
         candidate for candidate in vocabulary
         if candidate[:1] == token[:1] and abs(len(candidate) - len(token)) <= 2
@@ -98,6 +123,10 @@ def _fuzzy_correct_token(token: str, vocabulary: tuple[str, ...]) -> str:
 
 
 def autocorrect_query_text(text: str) -> str:
+    """
+    Melakukan koreksi ejaan penuh pada seluruh kalimat pertanyaan.
+    Tujuan: Meningkatkan akurasi regex parser dan semantic match dengan dataset.
+    """
     normalized = _normalize_loose_text(text)
     if not normalized:
         return ""
@@ -117,6 +146,10 @@ def autocorrect_query_text(text: str) -> str:
 
 
 def normalize_query_text(text: str) -> str:
+    """
+    Kombinasi sanitasi teks dan koreksi otomatis.
+    Tujuan: Menghasilkan string input yang aman dan bersih untuk diproses lebih lanjut oleh klasifikator intent.
+    """
     corrected = autocorrect_query_text(text)
     if corrected:
         return corrected
@@ -124,6 +157,10 @@ def normalize_query_text(text: str) -> str:
 
 
 def extract_ayat_number(text: str) -> Optional[int]:
+    """
+    Mendeteksi dan mengekstrak nomor tunggal ayat dari teks.
+    Tujuan: Mendukung fitur pencarian ayat presisi (misal: "surah al baqarah ayat 5").
+    """
     lowered = (text or "").lower()
 
     match = re.search(r"\bayat\s*(?:(?:ke|nomor|no)\s*[-:]?\s*)?(\d{1,3})\b", lowered)
@@ -140,6 +177,10 @@ def extract_ayat_number(text: str) -> Optional[int]:
 
 
 def extract_ayat_range(query: str, explicit_surah: Optional[str]) -> list[int]:
+    """
+    Mengekstrak rentang ayat dari pertanyaan.
+    Tujuan: Memungkinkan user meminta sekumpulan ayat berurutan sekaligus (misal: "ayat 1-5").
+    """
     if not query or not explicit_surah:
         return []
 
@@ -189,6 +230,7 @@ def extract_ayat_range(query: str, explicit_surah: Optional[str]) -> list[int]:
 
 
 def is_greeting_query(query: str) -> bool:
+    """Mendeteksi ucapan sapaan. Tujuan: Menjadi fast-path logic agar sistem membalas sapaan tanpa retrieval."""
     normalized = normalize_query_text(query)
     if not normalized:
         return False
@@ -204,6 +246,7 @@ def is_greeting_query(query: str) -> bool:
 
 
 def is_gratitude_query(query: str) -> bool:
+    """Mendeteksi ucapan terima kasih. Tujuan: Membalas dengan sopan tanpa perlu pencarian database."""
     normalized = normalize_query_text(query)
     if not normalized:
         return False
@@ -218,6 +261,7 @@ def is_gratitude_query(query: str) -> bool:
 
 
 def is_acknowledgement_query(query: str) -> bool:
+    """Mendeteksi pernyataan persetujuan/oke singkat. Tujuan: Merespons tanpa retrieval berlebih."""
     normalized = normalize_query_text(query)
     if not normalized:
         return False
@@ -233,12 +277,13 @@ def is_acknowledgement_query(query: str) -> bool:
 
 
 def is_help_query(query: str) -> bool:
+    """Mendeteksi pertanyaan tentang cara penggunaan. Tujuan: Langsung memberikan instruksi bantuan."""
     normalized = normalize_query_text(query)
     if not normalized:
         return False
     return bool(
         re.search(
-            r"\b(bantu saya|tolong bantu|contoh pertanyaan|apa yang bisa kamu bantu|"
+            r"\b(bantu saya|tolong bantu|apa yang bisa kamu bantu|"
             r"bisa bantu apa|cara pakai|bagaimana cara bertanya|menu bantuan)\b",
             normalized,
         )
@@ -246,6 +291,7 @@ def is_help_query(query: str) -> bool:
 
 
 def is_context_dependent_followup(query: str) -> bool:
+    """Mendeteksi pertanyaan follow-up yang butuh riwayat chat. Tujuan: Menghindari error jika tidak ada history."""
     normalized = normalize_query_text(query)
     if not normalized:
         return False
@@ -260,6 +306,10 @@ def is_context_dependent_followup(query: str) -> bool:
 
 
 def is_strong_out_of_domain_query(query: str) -> bool:
+    """
+    Mendeteksi pertanyaan yang sangat di luar ranah Al-Qur'an (coding, sains, dll).
+    Tujuan: Menolak secara cepat (fast-reject) agar LLM tidak perlu dipanggil untuk hal di luar domain.
+    """
     normalized = normalize_query_text(query)
     if not normalized:
         return False
@@ -391,6 +441,10 @@ def detect_surahs_from_query(query: str) -> list[str]:
 
 @lru_cache(maxsize=2048)
 def classify_query_intent(query: str) -> QueryIntent:
+    """
+    Fungsi utama untuk melabeli pertanyaan dengan tipe QueryIntentKind.
+    Tujuan: Mengatur jalur logika (branching) yang akan diambil oleh RAGService dalam melayani user.
+    """
     normalized = normalize_query_text(query)
     corrected_query = normalized or query
     explicit_surahs = detect_surahs_from_query(corrected_query)

@@ -1,3 +1,12 @@
+"""
+Why: File ini menjadi jembatan utama untuk berinteraksi dengan penyedia Large Language Model (seperti Gemini, Groq, dll).
+Kegunaan & Manfaat: Mengelola state LLM clients, fallback mekanisme antar provider, serta logic retry eksponensial. Memastikan layanan LLM tetap tangguh dan merespons pertanyaan tanpa putus dengan menjaga limit concurrency.
+
+Referensi & Dependensi:
+- Langchain Core: https://python.langchain.com/docs/core_concepts/
+- Exponential Backoff: https://en.wikipedia.org/wiki/Exponential_backoff
+"""
+
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
@@ -23,6 +32,10 @@ logger = logging.getLogger(__name__)
 
 class LLMService:
     def __init__(self, settings: Settings) -> None:
+        """
+        Inisialisasi klien LLM primary dan fallback beserta guard perlindungan API rate limit.
+        Tujuan: Membangun dependensi wrapper LLM yang tahan banting (resilient) untuk digunakan di layer service RAG.
+        """
         self._settings = settings
         self._followup_rewrite_max_chars = max(800, settings.rag_followup_rewrite_max_chars)
         self._retry_max_attempts = max(1, settings.llm_retry_max_attempts)
@@ -75,6 +88,10 @@ class LLMService:
         )
 
     async def _sleep_retry(self, attempt_index: int) -> None:
+        """
+        Menunda eksekusi secara asinkron dengan kalkulasi jeda waktu berjenjang (exponential backoff).
+        Tujuan: Memberi waktu sistem provider memulihkan kapasitas (menghindari 429) sebelum request berikutnya diluncurkan.
+        """
         await asyncio.sleep(
             retry_delay_seconds(
                 attempt_index=attempt_index,
@@ -92,6 +109,10 @@ class LLMService:
         client,
         prompt_text: str,
     ):
+        """
+        Memanggil API LLM dengan mekanisme perlindungan (guard) dan mencoba ulang (retry).
+        Tujuan: Memastikan tidak ada request yang gagal hanya karena transient error ringan.
+        """
         guard = self._provider_guards[provider_name]
         for attempt in range(self._retry_max_attempts):
             try:
@@ -114,6 +135,10 @@ class LLMService:
         return None
 
     async def _invoke_with_fallback(self, stage: str, prompt_text: str):
+        """
+        Melakukan pemanggilan LLM. Jika primary gagal, dialihkan (graceful degrade) ke fallback provider.
+        Tujuan: Menjamin high-availability pada proses inferensi LLM sehingga user jarang menemui downtime.
+        """
         primary_response = await self._invoke_with_retry(
             stage=stage,
             provider_name=self._primary_provider,
@@ -137,6 +162,10 @@ class LLMService:
         return fallback_response
 
     async def refine_search_query(self, query: str, context_hint: str = "") -> str:
+        """
+        Memperbaiki pertanyaan user yang ambigu menjadi query pencarian (search string) yang optimal.
+        Tujuan: Meningkatkan relevansi pencarian semantik (Vector DB) dengan menangkap keyword yang tepat.
+        """
         prompt_text = QUERY_REFINEMENT_PROMPT.format(
             query=query,
             context_hint=context_hint or "-",
@@ -150,6 +179,10 @@ class LLMService:
         conversation_history: str = "",
         max_history_chars: int | None = None,
     ) -> str:
+        """
+        Menyambungkan konteks dari chat sebelumnya ke pertanyaan baru (follow up).
+        Tujuan: Menjadikan query lanjutan menjadi query mandiri (standalone) yang mudah dicari di Vector DB.
+        """
         if not query.strip():
             return ""
         if not conversation_history.strip():
@@ -172,6 +205,10 @@ class LLMService:
         is_first_turn: bool = True,
         answer_mode: str = "tematik",
     ) -> str:
+        """
+        Meminta LLM untuk menghasilkan jawaban utuh (sekaligus) berdasarkan konteks referensi dan riwayat chat.
+        Tujuan: Digunakan oleh sistem (atau fallback) jika streaming dinonaktifkan/gagal.
+        """
         prompt_text = format_prompt(
             konteks,
             pertanyaan,
@@ -189,6 +226,10 @@ class LLMService:
         core_answer: str,
         allowed_references: str = "",
     ) -> str:
+        """
+        Mengubah gaya bahasa dan tata bahasa dari jawaban faktual agar lebih natural/konvensional, tanpa mengubah makna (anti-hallucination guard).
+        Tujuan: Memberikan sentuhan personal dan persona ramah kepada output kaku mesin LLM.
+        """
         if not core_answer.strip():
             return ""
         prompt_text = STYLE_REWRITE_PROMPT.format(
@@ -208,6 +249,10 @@ class LLMService:
         client,
         prompt_text: str,
     ) -> AsyncGenerator[str, None]:
+        """
+        Membaca token LLM sedikit demi sedikit saat diproduksi.
+        Tujuan: Digunakan sebagai generator internal untuk proses streaming utama.
+        """
         guard = self._provider_guards[provider_name]
         for attempt in range(self._retry_max_attempts):
             yielded_any = False
@@ -247,6 +292,10 @@ class LLMService:
         is_first_turn: bool = True,
         answer_mode: str = "tematik",
     ) -> AsyncGenerator[str, None]:
+        """
+        Memproduksi teks jawaban final secara real-time ke client.
+        Tujuan: Memberikan UX yang lebih responsif karena pengguna tidak perlu menunggu teks lengkap dihasilkan sebelum mulai membaca.
+        """
         prompt_text = format_prompt(
             konteks,
             pertanyaan,

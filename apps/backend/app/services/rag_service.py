@@ -1,3 +1,12 @@
+"""
+Why: File ini adalah jantung dari sistem Q&A (komposer utama pipeline RAG). Menggabungkan EmbeddingService dan LLMService untuk memproses pertanyaan user dari hulu ke hilir.
+Kegunaan & Manfaat: Menyediakan orkestrasi lengkap: memahami intent pertanyaan, menjaga batasan budget token, memanggil retrieval, menyusun prompt konteks, streaming jawaban, dan menyimpan histori sesi.
+
+Referensi & Dependensi:
+- RAG Concepts (Retrieval-Augmented Generation): https://arxiv.org/abs/2005.11401
+- Server-Sent Events (SSE) pattern: https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+"""
+
 import logging
 import math
 from dataclasses import dataclass
@@ -33,6 +42,10 @@ class SessionBudgetExceededError(Exception):
 
 @dataclass
 class _PreparedResponse:
+    """
+    Data class internal untuk menyimpan state respons (chunks, intent, skor) sebelum masuk ke fase generasi LLM.
+    Tujuan: Memisahkan logika preparasi (retrieval & filter) dari logika generasi LLM yang kompleks.
+    """
     intent: QueryIntent
     chunks: list[RetrievedChunk]
     referensi_all: list[ReferensiItem]
@@ -73,6 +86,10 @@ class RAGService:
         )
 
     def __init__(self, embedding_service: EmbeddingService, llm_service: LLMService, settings: Settings) -> None:
+        """
+        Inisialisasi service utama RAG.
+        Tujuan: Menyimpan referensi ke dependency yang dibutuhkan dan mengatur parameter operasi (threshold, batas history) dari konfigurasi.
+        """
         self._embedding = embedding_service
         self._llm = llm_service
         self._threshold = settings.similarity_threshold + 0.005
@@ -158,6 +175,10 @@ class RAGService:
         session_total_chars: int | None = None,
         session_total_tokens: int | None = None,
     ) -> None:
+        """
+        Memvalidasi estimasi token dan karakter percakapan agar tidak melampaui limit model.
+        Tujuan: Mencegah serangan resource exhaustion dan menghindari error context window limit dari LLM.
+        """
         total_chars = (
             session_total_chars
             if session_total_chars and session_total_chars > 0
@@ -184,6 +205,10 @@ class RAGService:
         )
 
     def _get_threshold(self, pertanyaan: str) -> float:
+        """
+        Menentukan nilai minimum kecocokan (similarity threshold) dinamis berdasarkan intent.
+        Tujuan: Memastikan query spesifik ayat harus sangat presisi, sementara query tematik lebih longgar.
+        """
         intent = self._get_intent(pertanyaan)
         if intent.kind == QueryIntentKind.ASK_SYSTEM_IDENTITY:
             return 0.0
@@ -198,6 +223,10 @@ class RAGService:
         return self._threshold
 
     def _can_use_mid_confidence_response(self, intent: QueryIntent, skor: float, threshold: float) -> bool:
+        """
+        Memeriksa apakah skor retrieval cukup untuk diberikan jawaban mid-confidence.
+        Tujuan: Memberikan jawaban halus (soft rejection) jika sistem kurang yakin daripada langsung menolak pertanyaan secara kaku.
+        """
         if not self._enable_mid_confidence_response:
             return False
         if not helpers.should_offer_mid_confidence_response(intent):
@@ -276,7 +305,10 @@ class RAGService:
         intent: QueryIntent,
         riwayat_percakapan,
     ) -> str:
-        """Kompatibilitas private API untuk test; mempertahankan behavior lama."""
+        """
+        Menyambung query saat ini dengan riwayat percakapan sebelumnya.
+        Tujuan: Menjawab pertanyaan turunan (follow-up) tanpa kehilangan konteks subjek yang sedang dibahas.
+        """
         base_query = intent.retrieval_query.strip()
         contextual_surah_name = None
         if (
@@ -354,6 +386,10 @@ class RAGService:
         return chunks, skor, intent
 
     def _build_special_response(self, intent: QueryIntent, pertanyaan: str, riwayat_percakapan):
+        """
+        Menangani jenis pertanyaan umum (salam, terima kasih, out of domain) yang tidak memerlukan pencarian Vector DB.
+        Tujuan: Menghemat token LLM dan query database untuk percakapan basa-basi serta mempercepat latensi respons.
+        """
         if is_greeting_query(pertanyaan):
             return self._build_zero_reference_response(
                 pertanyaan,
@@ -422,6 +458,10 @@ class RAGService:
         )
 
     async def _prepare_generation(self, pertanyaan: str, top_k: int, riwayat_percakapan):
+        """
+        Melakukan orkestrasi pencarian dokumen di Qdrant dan menyusun objek respons awal.
+        Tujuan: Menyaring data ayat mentah menjadi referensi bersih, dan meninjau kecocokan threshold sebelum dikirim ke LLM.
+        """
         pre_intent = self._get_intent(pertanyaan)
         special = self._build_special_response(pre_intent, pertanyaan, riwayat_percakapan)
         if special:
@@ -534,6 +574,10 @@ class RAGService:
         )
 
     async def stream_answer(self, pertanyaan: str, top_k: int = 5, riwayat_percakapan: list | None = None):
+        """
+        Mengeksekusi aliran jawaban (streaming) ke client secara bertahap.
+        Tujuan: Membaca token LLM per potong dan mengirimkannya melalui Server-Sent Events (SSE) agar UI terasa cepat dan interaktif.
+        """
         prepared = await self._prepare_generation(pertanyaan, top_k, riwayat_percakapan)
         if isinstance(prepared, QueryResponse):
             yield {"type": "referensi", "referensi": [r.model_dump() for r in prepared.referensi], "skor_tertinggi": prepared.skor_tertinggi, "pertanyaan": pertanyaan}

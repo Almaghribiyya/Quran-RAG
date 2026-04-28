@@ -276,42 +276,8 @@ def build_grounded_answer_override(
     intent: QueryIntent,
     referensi: list[ReferensiItem] | None = None,
 ) -> str:
-    refs = referensi or []
-    if not refs:
-        return ""
-
-    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
-        lead = refs[0]
-        verse_summary = clip_text(sanitize_runtime_text(lead.terjemahan), 260)
-        tafsir_sentence = _first_sentence(lead.tafsir_wajiz or lead.tafsir_tahlili)
-        parts = [
-            (
-                f"Berdasarkan rujukan yang tersedia, Surah {lead.surah} ayat {lead.ayat} "
-                f"menegaskan: {verse_summary}"
-            ).strip()
-        ]
-        if tafsir_sentence:
-            parts.append(
-                "Tafsir ringkasnya menekankan bahwa "
-                + _normalize_sentence_start(tafsir_sentence).rstrip(".")
-                + "."
-            )
-        return "\n\n".join(part for part in parts if part).strip()
-
-    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and intent.explicit_ayat_range:
-        allowed = set(intent.explicit_ayat_range)
-        selected = [ref for ref in refs if ref.ayat in allowed]
-        selected.sort(key=lambda ref: ref.ayat)
-        if not selected:
-            selected = refs[: min(3, len(refs))]
-        lines = [
-            "Berdasarkan rujukan yang tersedia, ringkasan tafsir ayat yang diminta adalah:"
-        ]
-        for ref in selected[: min(5, len(selected))]:
-            snippet = _first_sentence(ref.tafsir_wajiz or ref.terjemahan)
-            lines.append(f"- Surah {ref.surah}:{ref.ayat} - {snippet}")
-        return "\n".join(lines).strip()
-
+    # WHY: Dinonaktifkan (selalu kembalikan string kosong) agar jawaban hasil LLM
+    # (yang natural dan utuh) tidak ditimpa/dioverride oleh teks template statik di akhir stream.
     return ""
 
 
@@ -320,40 +286,17 @@ def merge_answer_with_metadata_summary(
     intent: QueryIntent,
     referensi: list[ReferensiItem] | None = None,
 ) -> str:
-    answer = (answer_text or "").strip()
-    if not answer:
-        return answer
-
-    metadata_summary = build_reference_metadata_summary(intent, referensi)
-    if not metadata_summary:
-        return answer
-
-    normalized_answer = normalize_query_text(answer)
-    normalized_summary = normalize_query_text(metadata_summary)
-    if normalized_summary and normalized_summary in normalized_answer:
-        return answer
-
-    return f"{metadata_summary}\n\n{answer}"
+    # WHY: Dinonaktifkan (kembali ke answer asli) karena format metadata 
+    # sekarang dileburkan secara lebih natural ke dalam respon LLM 
+    # melalui llm_prompts agar UX lebih mengalir dan tidak robotik.
+    return (answer_text or "").strip()
 
 
 def build_follow_up(intent: QueryIntent, referensi: list[ReferensiItem] | None = None) -> str:
-    refs = referensi or []
-    if not refs:
-        return ""
-    if intent.kind in {
-        QueryIntentKind.ASK_SYSTEM_IDENTITY,
-        QueryIntentKind.ASK_SURAH_METADATA,
-        QueryIntentKind.ASK_ENTITY_ALIAS,
-        QueryIntentKind.ASK_QURAN_METADATA,
-    }:
-        return ""
-    lead = refs[0]
-    ref_label = f"{lead.surah}:{lead.ayat}"
-    if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
-        return f"Apakah Anda ingin saya lanjutkan dengan tafsir ringkas dari {ref_label}?"
-    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(refs) > 1:
-        return "Apakah Anda ingin saya lanjutkan dengan perbandingan poin utama antar ayat rujukan ini?"
-    return f"Apakah Anda ingin saya lanjutkan dengan ayat terkait lain yang masih satu tema dengan {ref_label}?"
+    # WHY: Dinonaktifkan (selalu string kosong). LLM diinstruksikan untuk memunculkan
+    # pertanyaan follow-up secara luwes di dalam teks jawabannya sendiri sehingga 
+    # Frontend tidak lagi menampilkan UI ikon/kotak follow_up bawaan yang kaku.
+    return ""
 
 
 def _extract_grounded_message_snippet(referensi: ReferensiItem) -> str:

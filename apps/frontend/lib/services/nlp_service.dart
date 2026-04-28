@@ -1,3 +1,10 @@
+/// Why: File ini merupakan layer service utama untuk berinteraksi dengan API RAG Backend.
+/// Kegunaan & Manfaat: Menyediakan boundary tunggal (Single Responsibility) untuk memanggil model LLM, memparsing Server-Sent Events (SSE), menangani autentikasi token, serta melontarkan domain-specific exceptions.
+/// 
+/// Referensi & Dependensi:
+/// - Dart HTTP Package: https://pub.dev/packages/http
+/// - Server-Sent Events (SSE): https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -50,6 +57,7 @@ class NlpService {
     return await user.getIdToken(true);
   }
 
+  /// Memparsing error validasi Pydantic. Tujuan: Mengubah error teknis 422 menjadi pesan UI yang ramah pengguna.
   String _messageFrom422(String? responseBody) {
     if (responseBody == null || responseBody.trim().isEmpty) {
       return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
@@ -150,6 +158,7 @@ class NlpService {
     );
   }
 
+  /// Mengeksekusi HTTP POST ke backend dan memparsing stream SSE. Tujuan: Menampilkan kata demi kata (typing effect).
   Future<Map<String, dynamic>> _requestStreamPrimary(
     String query, {
     required int topK,

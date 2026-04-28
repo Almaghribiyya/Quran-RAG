@@ -1,3 +1,13 @@
+"""
+Why: File ini mengelola koneksi ke vector database (Qdrant) dan model embedding HuggingFace untuk mengubah teks query menjadi vektor.
+Kegunaan & Manfaat: Menyediakan layanan pencarian semantik (dense retrieval) yang dikombinasikan dengan heuristik metadata filtering dan keyword re-ranking. File ini merupakan komponen core dalam fase "Retrieval" pada arsitektur RAG.
+
+Referensi & Dependensi:
+- Qdrant Client: https://qdrant.tech/documentation/
+- Langchain HuggingFace Embeddings: https://python.langchain.com/docs/integrations/text_embedding/huggingfacehub/
+- Dense Retrieval Concept: https://qdrant.tech/articles/dense-search/
+"""
+
 import logging
 from dataclasses import dataclass
 from typing import Optional
@@ -55,6 +65,10 @@ class RetrievedChunk:
 
 
 def _with_score(chunk: RetrievedChunk, score: float) -> RetrievedChunk:
+    """
+    Membuat salinan object RetrievedChunk dengan nilai skor baru.
+    Tujuan: Digunakan saat proses lexical re-ranking untuk menyesuaikan bobot akhir tanpa mengubah objek asli.
+    """
     return RetrievedChunk(
         score=score,
         dense_score=chunk.dense_score,
@@ -75,6 +89,10 @@ def _with_score(chunk: RetrievedChunk, score: float) -> RetrievedChunk:
 
 
 def _count_field_overlap(searchable_text: str, tokens: list[str]) -> int:
+    """
+    Menghitung seberapa banyak token query yang cocok dengan field teks target (lexical overlap).
+    Tujuan: Fitur pembantu re-ranking untuk memberikan boost (prioritas) pada dokumen yang memiliki exact keyword match.
+    """
     normalized = normalize_query_text(searchable_text)
     if not normalized:
         return 0
@@ -83,6 +101,10 @@ def _count_field_overlap(searchable_text: str, tokens: list[str]) -> int:
 
 class EmbeddingService:
     def __init__(self, settings: Settings) -> None:
+        """
+        Inisialisasi koneksi asinkron dan sinkron ke Qdrant serta load model embedding ke memory.
+        Tujuan: Menyiapkan infrastruktur dasar retrieval (Singleton) saat aplikasi baru hidup.
+        """
         self._settings = settings
         self._embeddings = HuggingFaceEmbeddings(
             model_name=settings.embedding_model,
@@ -114,6 +136,10 @@ class EmbeddingService:
         exact_search: bool = False,
         per_query_limit: Optional[int] = None,
     ) -> list[RetrievedChunk]:
+        """
+        Melakukan pencarian hybrid/dense ke Vector DB berdasarkan semantic query, dibantu oleh lexical boost.
+        Tujuan: Mengambil (retrieve) sekumpulan chunk relevan dari dataset Al-Qur'an dan menyeleksi kandidat terbaik yang akan diumpankan ke LLM sebagai konteks RAG.
+        """
         intent = classify_query_intent(query)
         variants = expand_query_variants(query, max_variants=5)
         if query and query not in variants:
@@ -286,6 +312,10 @@ class EmbeddingService:
         return chunks
 
     def health_check(self) -> bool:
+        """
+        Mengecek konektivitas ping ke Qdrant database.
+        Tujuan: Digunakan oleh endpoint readiness probe (health check) agar sistem bisa fail-fast jika Vector DB mati.
+        """
         try:
             self._qdrant_client.get_collections()
             return True

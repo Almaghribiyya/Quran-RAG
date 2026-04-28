@@ -1,5 +1,12 @@
-# WHY: `main.py` hanya untuk application composition (startup, middleware,
-# router wiring). Business logic tetap di service layer agar mudah diuji.
+"""
+Why: `main.py` bertindak murni sebagai application composition root (tempat mendaftarkan startup event, middleware, exception handler, dan router).
+Kegunaan & Manfaat: Memisahkan wiring framework dari business logic (service layer) agar backend mudah di-test dan di-maintain.
+
+Referensi & Dependensi:
+- FastAPI Application: https://fastapi.tiangolo.com/reference/fastapi/
+- FastAPI Lifespan Events: https://fastapi.tiangolo.com/advanced/events/
+- SlowAPI (Rate Limiter): https://slowapi.readthedocs.io/en/latest/
+"""
 
 import logging
 from contextlib import asynccontextmanager
@@ -26,9 +33,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    """Muat semua resource berat saat startup seperti model embedding,
-    koneksi llm, dan qdrant. Pakai lifespan supaya terkontrol dan
-    bisa di-log dengan jelas kapan selesainya."""
+    """
+    Muat semua resource berat saat startup (model embedding, koneksi LLM, Qdrant client).
+    Tujuan: Memastikan inisialisasi terkontrol penuh sebelum request pertama dilayani (Ready State).
+    """
     settings = get_settings()
     logger.info("=" * 60)
     logger.info("STARTING %s v%s", settings.app_title, settings.app_version)
@@ -85,9 +93,9 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """Fallback handler untuk exception tak tertangani.
-
-    WHY: Menjaga kontrak response JSON agar klien tidak menerima HTML error page.
+    """
+    Fallback handler untuk exception tak tertangani.
+    Tujuan: Menjaga format response tetap JSON (menggantikan HTML default) agar client app tidak crash saat terjadi uncaught exception.
     """
     logger.error("Unhandled Exception on %s %s: %s", request.method, request.url.path, str(exc))
     return JSONResponse(

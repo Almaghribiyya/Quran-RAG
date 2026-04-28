@@ -61,6 +61,14 @@ android {
             }
         }
     }
+
+    applicationVariants.all {
+        val variant = this
+        variant.outputs.all {
+            val outputImpl = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            outputImpl?.outputFileName = "Quran_RAG.apk"
+        }
+    }
 }
 
 // Suppress obsolete Java source/target warnings from legacy dependencies

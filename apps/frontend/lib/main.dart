@@ -1,3 +1,9 @@
+/// Why: File ini adalah titik masuk (entry point) utama untuk aplikasi Flutter.
+/// Kegunaan & Manfaat: Melakukan inisialisasi framework, dependensi Firebase, global error handling (Zone dan ErrorWidget), serta mendefinisikan routing utama aplikasi.
+/// 
+/// Referensi & Dependensi:
+/// - Flutter Error Handling: https://docs.flutter.dev/testing/errors
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

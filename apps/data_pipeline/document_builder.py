@@ -1,5 +1,12 @@
-# WHY: Memisahkan tahap "build documents" dari ingestion/chunking membuat
-# eksperimen strategi embedding lebih mudah (tanpa ubah script lain).
+"""
+Why: File ini memisahkan logika penyiapan dokumen dan pembersihan teks dari skrip ingestion dan chunking. Hal ini memudahkan eksperimen strategi chunking atau embedding tanpa merusak alur data pipeline.
+Kegunaan & Manfaat: Melakukan pembersihan data mentah (sanitization), ekstraksi kata kunci, dan pembentukan payload dokumen yang siap untuk di-embed dan disimpan ke Vector DB.
+
+Referensi & Dependensi:
+- Python Unicode Data: https://docs.python.org/3/library/unicodedata.html
+- Python Regular Expressions: https://docs.python.org/3/library/re.html
+- UUID Generation: https://docs.python.org/3/library/uuid.html
+"""
 
 import uuid
 import re
@@ -8,8 +15,8 @@ import unicodedata
 
 def clean_surah_name(name: str) -> str:
     """
-    Menghilangkan karakter diakritik khusus (mad) pada nama surah 
-    untuk kenyamanan pencarian dan tampilan pengguna Indonesia.
+    Menghilangkan karakter diakritik khusus (mad) pada nama surah untuk kenyamanan pencarian dan tampilan pengguna Indonesia.
+    Tujuan: Standardisasi nama surah agar query string tidak terpengaruh oleh variasi penulisan.
     Contoh: An-Nisā' -> An-Nisa, Al-Ikhlāṣ -> Al-Ikhlas.
     """
     if not name:
@@ -21,16 +28,19 @@ def clean_surah_name(name: str) -> str:
 
 
 def normalize_text(text: str) -> str:
+    """
+    Menghapus spasi berlebih pada teks (menjadi single space).
+    Tujuan: Merapikan format teks agar lebih bersih saat di-encode oleh embedding model.
+    """
     if not text:
         return ""
     return re.sub(r"\s+", " ", text).strip()
 
 
 def sanitize_text(text: str, strip_diacritics: bool = False) -> str:
-    """Sanitasi teks dari HTML entity/tag dan whitespace berlebih.
-
-    strip_diacritics=True dipakai untuk field latin agar stabil saat retrieval,
-    tetapi tidak dipakai untuk teks Arab agar konten asli tetap terjaga.
+    """
+    Sanitasi teks dari HTML entity/tag dan whitespace berlebih.
+    Tujuan: Mencegah tag HTML masuk sebagai noise ke dalam embedding, strip_diacritics dipakai untuk field latin agar stabil saat retrieval.
     """
     if not text:
         return ""
@@ -53,8 +63,10 @@ REQUIRED_FIELDS = ["surah", "ayat","juz", "halaman", "nama_surah", "arti_surah",
 
 
 def is_valid_entry(item: dict) -> bool:
-    """Cek apakah entry punya semua field minimal yang diperlukan.
-    Entry yang tidak lengkap akan di-skip untuk menjaga kualitas embedding."""
+    """
+    Cek apakah entry punya semua field minimal yang diperlukan (REQUIRED_FIELDS).
+    Tujuan: Memastikan integritas data; entry yang tidak lengkap akan di-skip untuk menjaga kualitas embedding.
+    """
     if not isinstance(item, dict):
         return False
 
@@ -68,8 +80,10 @@ def is_valid_entry(item: dict) -> bool:
 
 
 def extract_thematic_keywords(item: dict) -> str:
-    """Ekstrak keyword tematik dari metadata untuk memperkaya page_content.
-    Keyword ini membantu model menangkap konteks semantik yang lebih luas."""
+    """
+    Ekstrak keyword tematik dari metadata untuk memperkaya page_content.
+    Tujuan: Membantu model menangkap konteks semantik yang lebih luas di luar teks terjemahan biasa.
+    """
     def _take_words(text: str, max_words: int) -> str:
         cleaned = sanitize_text(text)
         if not cleaned:
@@ -105,17 +119,9 @@ def extract_thematic_keywords(item: dict) -> str:
 
 
 def build_documents(dataset: list[dict]) -> list[dict]:
-    """Konversi dataset JSON menjadi list of document-dictionary.
-
-    Strategi Phase 1 (retrieval fix):
-    - Setiap ayat menghasilkan TEPAT 1 dokumen (tanpa chunking tafsir).
-    - Tafsir tahlili tetap disimpan lengkap di metadata, tetapi tidak ikut di-embed.
-    - page_content diperkaya identifier eksplisit agar query nama surah lebih stabil.
-
-    Struktur setiap document:
-    - page_content: teks yang akan di-embed (dengan prefix "passage: ")
-    - metadata: data asli untuk ditampilkan ke user
-    - point_id: UUID deterministik untuk upsert aman
+    """
+    Konversi dataset JSON menjadi list of document-dictionary.
+    Tujuan: Menyiapkan struktur data akhir (page_content, metadata, point_id) yang siap dikirim ke Qdrant, menerapkan filter dan formasi payload spesifik (seperti prefix passage).
     """
     documents = []
     skipped_incomplete = 0

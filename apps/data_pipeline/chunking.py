@@ -1,6 +1,14 @@
-# WHY: Pipeline ini fokus pada indexing yang dapat di-resume, sehingga
-# kegagalan di tengah proses tidak mengulang seluruh embedding dari nol.
-# Ref: docs/commenting-guidelines.md (jelaskan alasan operasional, bukan WHAT).
+"""
+Why: File ini merupakan pipeline utama untuk melakukan tokenisasi (chunking) dan vector indexing terhadap dataset Quran. Pipeline dirancang untuk dapat di-resume (idempotent), sehingga kegagalan saat proses upsert tidak mengharuskan mengulang dari awal.
+Kegunaan & Manfaat: Menyediakan data terstruktur dalam bentuk vektor (embeddings) untuk pencarian semantik (Semantic Search) di Qdrant, yang menjadi pondasi utama fitur Retrieval-Augmented Generation (RAG) di sistem.
+
+Referensi & Dependensi:
+- Qdrant Vector Database: https://qdrant.tech/documentation/
+- Langchain HuggingFace Embeddings: https://python.langchain.com/docs/integrations/text_embedding/huggingfacehub/
+- HuggingFace Models: https://huggingface.co/docs/transformers/index
+- Konsep HNSW Indexing: https://qdrant.tech/articles/hnsw/
+- Strategi Dense Vector Search: https://qdrant.tech/documentation/concepts/search/
+"""
 
 import json
 import os
@@ -34,7 +42,10 @@ MODEL_NAME = settings.EMBEDDING_MODEL
 # WHY: Progress file menjaga idempotensi parsial saat batch upload terhenti.
 
 def load_progress() -> int:
-    """Baca checkpoint jumlah dokumen yang sudah sukses di-upsert."""
+    """
+    Membaca checkpoint progres indexing (jumlah dokumen yang berhasil di-upsert).
+    Tujuan: Mencegah re-indexing dari nol jika terhenti di tengah batch, memberikan kemampuan resume.
+    """
     if os.path.exists(PROGRESS_PATH):
         with open(PROGRESS_PATH, "r") as f:
             return json.load(f).get("uploaded_count", 0)
@@ -42,13 +53,19 @@ def load_progress() -> int:
 
 
 def save_progress(count: int):
-    """Simpan checkpoint setelah satu batch selesai penuh."""
+    """
+    Menyimpan checkpoint jumlah dokumen ke file JSON setelah satu batch selesai penuh.
+    Tujuan: Menyimpan state progres secara persisten ke disk agar fail-safe.
+    """
     with open(PROGRESS_PATH, "w") as f:
         json.dump({"uploaded_count": count}, f)
 
 
 def clear_progress():
-    """Hapus checkpoint ketika indexing selesai agar run berikutnya bersih."""
+    """
+    Menghapus file checkpoint progress setelah seluruh dokumen selesai diproses.
+    Tujuan: Memastikan proses berikutnya berjalan bersih dari awal tanpa membaca state kadaluwarsa.
+    """
     if os.path.exists(PROGRESS_PATH):
         os.remove(PROGRESS_PATH)
 
@@ -56,7 +73,10 @@ def clear_progress():
 # WHY: Collection dibuat eksplisit untuk memastikan config HNSW konsisten.
 
 def _create_collection(client: QdrantClient):
-    """Buat collection dense-only dengan konfigurasi HNSW."""
+    """
+    Membuat collection dense-only di Qdrant beserta konfigurasi algoritma HNSW.
+    Tujuan: Menyiapkan wadah penyimpanan vektor (storage) beserta optimasi indeks similarity-nya di Vector DB.
+    """
     client.create_collection(
         collection_name=COLLECTION_NAME,
         vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
@@ -68,7 +88,10 @@ def _create_collection(client: QdrantClient):
 
 
 def _upload_batches(client, dense_embeddings, documents, uploaded_count):
-    """Embed lalu upsert dokumen ke Qdrant secara bertahap per batch."""
+    """
+    Mengubah teks dokumen menjadi dense embeddings lalu melakukan upsert ke Qdrant secara batch.
+    Tujuan: Memproses dan mengunggah data secara bertahap untuk mencegah Out-Of-Memory (OOM) dan time-out jaringan.
+    """
     total_docs = len(documents)
     remaining = documents[uploaded_count:]
     total_batches = (len(remaining) + BATCH_SIZE - 1) // BATCH_SIZE
@@ -130,6 +153,11 @@ def _upload_batches(client, dense_embeddings, documents, uploaded_count):
 # Pipeline utama: load dataset -> build docs -> embed -> upsert Qdrant.
 
 def main(force_recreate: bool = False):
+    """
+    Fungsi utama pipeline: memuat dataset, memanggil document builder, inisiasi model embedding,
+    dan melakukan upload bertahap (batch) ke Qdrant.
+    Tujuan: Mengorkestrasi seluruh proses penyiapan data pengetahuan hingga siap disearching oleh RAG.
+    """
     if not os.path.exists(DATASET_PATH):
         print(f"Error: {DATASET_PATH} tidak ditemukan. "
               "Jalankan ingestion.py terlebih dahulu.")

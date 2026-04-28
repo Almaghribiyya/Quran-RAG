@@ -312,7 +312,7 @@ def test_alias_metadata_answer_stays_honest_when_data_absent():
     assert "al-bara" not in answer.lower()
 
 
-def test_merge_answer_with_metadata_summary_prepends_reference_metadata():
+def test_merge_answer_with_metadata_summary_disabled_returns_raw_answer():
     intent = QueryIntent(
         kind=QueryIntentKind.ASK_AYAT_SPESIFIK,
         normalized_query="tafsir al baqarah ayat 275",
@@ -335,21 +335,16 @@ def test_merge_answer_with_metadata_summary_prepends_reference_metadata():
     ]
 
     merged = RAGService._merge_answer_with_metadata_summary(
-        "Ayat ini menegaskan perbedaan antara jual beli dan riba.",
+        "Ayat ini menegaskan perbedaan.",
         intent,
         referensi,
     )
 
-    assert "Metadata rujukan utama:" in merged
-    assert "nama surah Al-Baqarah" in merged
-    assert "nomor surah 2" in merged
-    assert "nomor ayat 275" in merged
-    assert "juz 3" in merged
-    assert "halaman 47" in merged
+    assert merged == "Ayat ini menegaskan perbedaan."
 
 
 @pytest.mark.asyncio
-async def test_stream_answer_includes_reference_metadata_before_elaboration():
+async def test_stream_answer_delivers_raw_llm_response():
     service = build_service()
     chunk = type(
         "Chunk",
@@ -405,14 +400,8 @@ async def test_stream_answer_includes_reference_metadata_before_elaboration():
         events.append(event)
 
     response = events[-1]["response"]
-    assert "Metadata rujukan utama:" in response["jawaban_llm"]
-    assert "nama surah Al-Baqarah" in response["jawaban_llm"]
-    assert "nomor surah 2" in response["jawaban_llm"]
-    assert "nomor ayat 275" in response["jawaban_llm"]
-    assert "juz 3" in response["jawaban_llm"]
-    assert "halaman 47" in response["jawaban_llm"]
+    assert "Metadata rujukan utama:" not in response["jawaban_llm"]
     assert "Berdasarkan rujukan yang tersedia" in response["jawaban_llm"]
-    assert "Surah Al-Baqarah ayat 275 menegaskan" in response["jawaban_llm"]
 
 
 def test_ensure_session_budget_raises_when_client_total_exceeds_limit():

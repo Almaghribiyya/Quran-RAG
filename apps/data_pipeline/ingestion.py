@@ -1,6 +1,11 @@
-# WHY: Ingestion dipisah dari indexing agar proses akuisisi data resmi Kemenag
-# bisa divalidasi dulu sebelum tahap embedding/upload Qdrant.
-# Script ini mengutamakan integritas dataset (resume + cleansing anomali).
+"""
+Why: Ingestion dipisah dari indexing agar proses akuisisi data resmi Kemenag bisa divalidasi dulu sebelum tahap embedding/upload Qdrant. Script ini mengutamakan integritas dataset (resume + cleansing anomali).
+Kegunaan & Manfaat: Script ini mengunduh dataset Al-Qur'an secara utuh beserta tafsirnya, melakukan pembersihan karakter (cleansing anomali), dan menyimpannya secara lokal (checkpointing) agar tahan terhadap gangguan jaringan.
+
+Referensi & Dependensi:
+- Requests Library: https://requests.readthedocs.io/en/latest/
+- API Al-Qur'an Kemenag (Referensi Resmi): https://quran.kemenag.go.id/ (Catatan: API internal lpmqkemenag digunakan di sini)
+"""
 
 import requests
 import json
@@ -58,6 +63,10 @@ BROKEN_TEXT_REPLACEMENTS = {
 
 
 def sanitize_text_noise(teks: str) -> str:
+    """
+    Membersihkan teks dari karakter anomali (broken text replacements) berdasarkan kamus BROKEN_TEXT_REPLACEMENTS.
+    Tujuan: Menghilangkan noise karakter yang tidak standar dari sumber data mentah.
+    """
     if not teks:
         return ""
 
@@ -71,8 +80,10 @@ def sanitize_text_noise(teks: str) -> str:
 
 
 def bersihkan_html(teks: str) -> str:
-    """Bersihkan tag html dari teks tafsir yang dikembalikan api.
-    Kadang field tahlili mengandung tag html yang tidak kita butuhkan."""
+    """
+    Membersihkan tag HTML dari teks tafsir yang dikembalikan oleh API (khususnya field tahlili).
+    Tujuan: Mengambil hanya konten teks bersih yang relevan untuk indexing, membuang markup yang tidak penting.
+    """
     if not teks: return ""
     clean = html.unescape(str(teks))
     clean = re.sub(r'<[^>]+>', ' ', clean)
@@ -81,10 +92,9 @@ def bersihkan_html(teks: str) -> str:
 
 
 def normalize_text(teks: str) -> str:
-    """Normalisasi teks untuk menurunkan noise embedding.
-
-    - decode HTML entities
-    - rapikan whitespace/newline berlebih
+    """
+    Normalisasi teks untuk menurunkan noise embedding (decode HTML entities, hapus spasi/newline berlebih).
+    Tujuan: Mendapatkan bentuk teks standar tanpa ada spasi berulang.
     """
     if not teks:
         return ""
@@ -99,6 +109,10 @@ start_surah = 1
 
 
 def _parse_args() -> argparse.Namespace:
+    """
+    Memproses argumen command-line untuk script ingestion.
+    Tujuan: Memungkinkan flag opsi seperti --force-refresh untuk memulai unduhan ulang dari awal.
+    """
     parser = argparse.ArgumentParser(
         description="Ingestion dataset Al-Qur'an Kemenag dengan mode resume + idempotency guard."
     )
@@ -116,6 +130,10 @@ if args.force_refresh:
 
 
 def _build_existing_key_set(rows: list[dict]) -> set[tuple[int, int]]:
+    """
+    Membangun set key unik (surah, ayat) dari dataset yang sudah diunduh.
+    Tujuan: Digunakan untuk pengecekan idempotency agar tidak ada duplikasi data ayat saat resume.
+    """
     keys: set[tuple[int, int]] = set()
     for row in rows:
         try:
@@ -126,6 +144,10 @@ def _build_existing_key_set(rows: list[dict]) -> set[tuple[int, int]]:
 
 
 def _append_unique_ayat(rows: list[dict], existing_keys: set[tuple[int, int]], payload: dict) -> bool:
+    """
+    Menambahkan payload ayat baru ke dalam list baris jika belum ada di dalam existing_keys.
+    Tujuan: Guard idempotency eksplisit untuk mencegah duplikasi ayat saat script dijalankan ulang (resume).
+    """
     # WHY: Guard idempotency eksplisit untuk mencegah duplikasi ayat saat script
     # dijalankan ulang setelah crash/interupsi di tengah proses.
     key = (int(payload["surah"]), int(payload["ayat"]))

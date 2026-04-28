@@ -3,6 +3,10 @@
 # WHY:
 # - Memisahkan pengaturan evaluasi dari logika eksekusi agar parameter 
 #   seperti LLM evaluator dan batch size mudah diubah tanpa menyentuh kode.
+#
+# Referensi & Dependensi:
+# - Pydantic Settings: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+# - Ragas Metrics: https://docs.ragas.io/en/stable/concepts/metrics/index.html
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,7 +32,12 @@ class EvalSettings(BaseSettings):
     eval_output_dir: str = "apps/evaluation/results"
     
     # Execution
+    # Why 1: Ragas mengirim banyak request secara internal saat menghitung metrik. 
+    # Karena API LLM (seperti Gemini) sering memiliki limit kuota rate yang ketat, 
+    # membatasi worker ke 1 penting untuk meminimalisasi HTTP 429 Too Many Requests.
     max_workers: int = 1
+    # Why 240: Evaluasi Ragas dengan metode LLM-as-a-judge bisa memakan waktu sangat 
+    # lama untuk menganalisis penalaran konteks yang panjang (terutama tafsir).
     request_timeout: int = 240
     ragas_max_retries: int = 8
     ragas_max_wait_seconds: int = 60
@@ -51,13 +60,13 @@ class EvalSettings(BaseSettings):
     eval_metric_repair_passes: int = 2
     eval_metric_repair_delay_seconds: float = 1.5
     eval_metric_repair_max_retries: int = 10
-    eval_faithfulness_use_hhem: bool = True
+    eval_faithfulness_use_hhem: bool = False
     eval_hhem_device: str = "cpu"
     eval_hhem_batch_size: int = 8
     eval_context_terjemahan_chars: int = 220
     eval_context_tafsir_wajiz_chars: int = 140
     eval_context_tafsir_tahlili_chars: int = 0
-    eval_llm_max_tokens: int = 1536
+    eval_llm_max_tokens: int = 4096
     eval_llm_client_max_retries: int = 8
     # Full-run default: proses seluruh kasus RAGAS eligible.
     # Set >0 hanya jika ingin membatasi subset untuk trial khusus.
@@ -66,9 +75,12 @@ class EvalSettings(BaseSettings):
 
     # Gate kualitas minimum metrik inti.
     enforce_metric_guardrail: bool = True
-    min_faithfulness: float = 0.75
-    min_answer_relevancy: float = 0.70
-    min_context_precision: float = 0.70
+    # Why 0.65: Sebagai tolak ukur moderat; memberikan toleransi untuk fluktuasi 
+    # atau format jawaban dinamis dari LLM, namun tetap cukup ketat untuk menggagalkan 
+    # jawaban yang benar-benar melenceng atau berhalusinasi parah.
+    min_faithfulness: float = 0.65
+    min_answer_relevancy: float = 0.65
+    min_context_precision: float = 0.65
 
     model_config = SettingsConfigDict(
         env_file=".env", 

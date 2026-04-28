@@ -1,15 +1,25 @@
 # docker compose untuk menjalankan qdrant dan backend rag
 # cara pakai: docker compose up --build
+#
+# Referensi & Dependensi:
+# - Docker Compose: https://docs.docker.com/compose/
+# - Qdrant Docker: https://qdrant.tech/documentation/quick-start/
 
 services:
   # database vektor qdrant
   qdrant:
+    # Why v1.13.2: Versi ini dikunci untuk memastikan stabilitas format penyimpanan 
+    # dan kompatibilitas API. Hindari menggunakan 'latest' di production.
     image: qdrant/qdrant:v1.13.2
     container_name: quran-qdrant
     ports:
+      # Why 6333 & 6334: 6333 adalah port default untuk REST API Qdrant, 
+      # sedangkan 6334 digunakan untuk komunikasi gRPC berkinerja tinggi.
       - "6333:6333"   # rest api
       - "6334:6334"   # grpc
     volumes:
+      # Why volume: Direktori lokal di-mount ke /qdrant/storage agar data vektor 
+      # tidak hilang (persisten) ketika container dimatikan atau di-restart.
       - qdrant_data:/qdrant/storage
     environment:
       - QDRANT__SERVICE__GRPC_PORT=6334
@@ -31,6 +41,8 @@ services:
     env_file:
       - ./apps/backend/.env
     environment:
+      # Why QDRANT_URL http://qdrant:6333: Menggunakan nama service (qdrant) 
+      # karena Docker network akan meresolvenya otomatis antar container.
       - QDRANT_URL=http://qdrant:6333
       - AUTH_ENABLED=true
       - FIREBASE_PROJECT_ID=qur-an-rag
@@ -58,6 +70,10 @@ services:
       # tetap mewajibkan docker compose build / up --build.
       # mount firebase credentials (opsional, kalau ada)
       - ./apps/backend/firebase-credentials.json/qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json:/app/firebase-credentials.json:ro
+      # Why huggingface_cache: Mencegah model ML (seperti embedding E5) 
+      # diunduh berulang kali setiap container restart, menghemat bandwidth dan waktu.
+      # Why huggingface_cache: Mencegah model ML (seperti embedding E5) 
+      # diunduh berulang kali setiap container restart, menghemat bandwidth dan waktu.
       - huggingface_cache:/root/.cache/huggingface
 
 volumes:
