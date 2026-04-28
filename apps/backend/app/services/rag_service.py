@@ -220,6 +220,9 @@ class RAGService:
             QueryIntentKind.ASK_QURAN_METADATA,
         }:
             return max(self._threshold + 0.06, 0.76)
+        if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}:
+            # Melonggarkan sedikit untuk tema agar query natural lebih mudah terjawab
+            return max(0.70, self._threshold - 0.03)
         return self._threshold
 
     def _can_use_mid_confidence_response(self, intent: QueryIntent, skor: float, threshold: float) -> bool:
@@ -360,12 +363,17 @@ class RAGService:
             if topic_keywords and not any(token in rewritten for token in topic_keywords[:2]):
                 rewritten = f"{rewritten} {' '.join(topic_keywords[:2])}".strip()
             return rewritten
-        if topic_keywords:
-            return (
-                f"{base_query} {' '.join(topic_keywords)} "
-                f"konteks percakapan sebelumnya: {anchor}"
-            ).strip()
-        return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+        # Only append history keywords/anchor if the query is actually a detected follow-up.
+        # This prevents "topic stickiness" where a new topic is contaminated by old keywords.
+        if helpers.looks_like_followup_query(intent.normalized_query):
+            if topic_keywords:
+                return (
+                    f"{base_query} {' '.join(topic_keywords)} "
+                    f"konteks percakapan sebelumnya: {anchor}"
+                ).strip()
+            return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+            
+        return base_query
 
     def _build_answer_cache_key(self, pertanyaan: str, referensi: list[ReferensiItem], riwayat: str) -> str:
         intent = self._get_intent(pertanyaan)
@@ -546,7 +554,12 @@ class RAGService:
                     skor_tertinggi=round(skor, 4),
                 )
             logger.info("Skor %.4f < threshold %.4f (%s) -> rejection", skor, threshold, self._query_kind_label(pertanyaan))
-            low_refs = referensi_user or referensi_all[:1]
+            # Jangan tampilkan referensi pada rejection jika skor jauh dari threshold
+            # untuk menghindari rujukan ayat yang misleading bagi pengguna
+            if skor < threshold - 0.06:
+                low_refs = []
+            else:
+                low_refs = referensi_user or referensi_all[:1]
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
@@ -602,26 +615,29 @@ class RAGService:
             reorder_for_lost_middle=self._context_reorder_for_lost_middle,
         )
         riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
-        cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
-        cached_answer = self._answer_cache.get(cache_key)
-        if cached_answer:
-            cached_refs = prepared.referensi_user
-            for token in helpers.iter_summary_tokens(cached_answer):
-                yield {"type": "token", "content": token}
-            yield {
-                "type": "complete",
-                "response": QueryResponse(
-                    status="success",
-                    pertanyaan=pertanyaan,
-                    jawaban_llm=cached_answer,
-                    referensi=cached_refs,
-                    follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
-                    clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
-                    pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
-                    skor_tertinggi=round(prepared.skor, 4),
-                ).model_dump(),
-            }
-            return
+        
+        # HOTFIX: Disable cache hit check to prevent "stuck session" bug where old answers are returned.
+        # cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
+        # cached_answer = self._answer_cache.get(cache_key)
+        # if cached_answer:
+        #     cached_refs = prepared.referensi_user
+        #     for token in helpers.iter_summary_tokens(cached_answer):
+        #         yield {"type": "token", "content": token}
+        #     yield {
+        #         "type": "complete",
+        #         "response": QueryResponse(
+        #             status="success",
+        #             pertanyaan=pertanyaan,
+        #             jawaban_llm=cached_answer,
+        #             referensi=cached_refs,
+        #             follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
+        #             clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
+        #             pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
+        #             skor_tertinggi=round(prepared.skor, 4),
+        #         ).model_dump(),
+        #     }
+        #     return
+        
         answer_buffer = []
         async for token in self._llm.stream(
             konteks=konteks,
@@ -657,13 +673,24 @@ class RAGService:
         if (
             not grounded_override
             and helpers.is_refusal_answer(final_answer)
-            and prepared.referensi_user
             and prepared.intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}
         ):
+            # LLM menolak menjawab meskipun skor retrieval tinggi — artinya
+            # konteks yang ditemukan tidak relevan dengan pertanyaan.
+            # Kosongkan referensi agar tidak menampilkan ayat yang misleading.
+            prepared = _PreparedResponse(
+                intent=prepared.intent,
+                chunks=prepared.chunks,
+                referensi_all=prepared.referensi_all,
+                referensi_user=[],
+                skor=prepared.skor,
+                threshold=prepared.threshold,
+                answer_mode=prepared.answer_mode,
+            )
             final_answer = helpers.build_low_confidence_message(
                 intent=prepared.intent,
                 pertanyaan=pertanyaan,
-                referensi=prepared.referensi_user,
+                referensi=[],
                 score=prepared.skor,
                 threshold=prepared.threshold,
             )
@@ -680,7 +707,7 @@ class RAGService:
         referensi = prepared.referensi_user
         referensi = helpers.select_answer_aligned_references(final_answer, referensi, prepared.intent)
         final_answer = helpers.align_answer_citations(final_answer, referensi, prepared.intent)
-        self._answer_cache[cache_key] = final_answer
+        # self._answer_cache[cache_key] = final_answer
         yield {
             "type": "complete",
             "response": QueryResponse(

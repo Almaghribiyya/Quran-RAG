@@ -63,6 +63,22 @@ tafsir tafsirkan jelaskan penjelasan kandungan makna arti ayat surah surat kisah
 tema hukum hikmah ibrah penerapan ringkas rangkuman lanjutkan detail riba zakat sabar shalat
 puasa tauhid doa iman juz halaman transliterasi terjemahan makkiyah madaniyah jumlah nomor
 tafsir wajiz tafsir tahlili nama lain alias metadata quran ayatnya surahnya
+halal haram makruh sunnah wajib mubah perempuan wanita suami istri nikah talak
+bepergian safar musafir marah emosi menahan mengontrol taubat ibadah akhlak adab
+aurat hijab sedekah surga neraka syirik taqwa rezeki larangan perintah kewajiban
+shalawat dzikir istighfar syukur ridha kiamat pembalasan allah islam muslim mukmin
+qurban kurban sembelih niat berniat meninggal wafat jenazah mayit almarhum
+haji umrah thawaf wukuf ihram wasiat warisan waris faraidh boleh diperbolehkan
+pacaran berpacaran zina kekasih hubungan pergaulan interaksi muamalah
+gosip ghibah gosipin selingkuh khianat pamer riya sombong takabbur
+hutang pinjol bunga bank rejeki rezeki korupsi maling ghulul suht
+jilbab kerudung hijab khimar tabarruj dandan healing toxic childfree
+sholat solat salat mushola musholla musala hadits hadis ustadz ustad ustadzah ustazah
+alquran quran koran idulfitri iduladha qurban kurban taqwa takwa dzikir zikir dhikir
+infaq infak insyaallah insya allah insha allah muhrim mahram khusnul husnul
+sunnah sunat akhlak ahlak ikhtiar ihtiar istiqomah istiqamah mubaligh mubalig
+sajadah sedekah shodaqoh tasbih tahajud dhuha witir tarawih i'tikaf
+dzuhur luhur ashar maghrib isya subuh fajar iqomah iqamah
 """
 
 
@@ -318,6 +334,31 @@ def is_strong_out_of_domain_query(query: str) -> bool:
         "quran", "surah", "surat", "ayat", "tafsir", "nabi", "rasul",
         "riba", "zakat", "sabar", "shalat", "puasa", "tauhid", "akhirat",
         "doa", "iman", "musa", "ibrahim", "ikhlas", "falaq", "nas",
+        # Kata kunci tematik Islam umum agar query valid tidak false-rejected
+        "hukum", "halal", "haram", "makruh", "sunnah", "wajib", "mubah",
+        "perempuan", "wanita", "laki", "suami", "istri", "nikah", "talak",
+        "bepergian", "safar", "musafir", "mahram", "muhrim",
+        "marah", "emosi", "menahan", "mengontrol", "taubat",
+        "ibadah", "akhlak", "adab", "aurat", "hijab", "jihad", "sedekah",
+        "surga", "neraka", "syirik", "munafik", "kafir", "taqwa",
+        "rezeki", "jual", "beli", "hutang", "amanah",
+        "shalawat", "dzikir", "istighfar", "syukur", "ridha",
+        "kiamat", "mati", "kubur", "pembalasan",
+        "larangan", "perintah", "kewajiban", "anjuran",
+        "allah", "islam", "muslim", "mukmin",
+        "qurban", "kurban", "sembelih", "niat", "berniat",
+        "meninggal", "wafat", "jenazah", "mayit", "almarhum",
+        "haji", "umrah", "thawaf", "sai", "wukuf", "ihram",
+        "wasiat", "warisan", "waris", "faraidh",
+        "boleh", "tidak boleh", "diperbolehkan",
+        "pacaran", "berpacaran", "zina", "kekasih", "hubungan", "pergaulan",
+        "perhiasan", "dunia", "akhirat", "hisab", "mizan", "shirath",
+        "gosip", "ghibah", "selingkuh", "khianat", "pamer", "riya", "sombong",
+        "hutang", "pinjol", "bunga", "bank", "rejeki", "rezeki", "korupsi",
+        "jilbab", "kerudung", "hijab", "khimar", "tabarruj", "dandan",
+        "healing", "toxic", "childfree", "istidraj", "hijrah", "kajian",
+        "sholat", "solat", "mushola", "musholla", "ustadz", "ustad", "hadits",
+        "dzikir", "dhikir", "infaq", "muhrim", "khusnul", "istiqomah", "mubaligh",
     )
     if any(re.search(rf"\b{re.escape(signal)}\b", normalized) for signal in quran_domain_signals):
         return False

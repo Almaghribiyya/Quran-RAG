@@ -37,7 +37,7 @@ Contoh URL free yang Anda temukan saat ini:
 Gunakan `API_BASE_URL` saat build:
 
 ```powershell
-flutter build apk --release --dart-define=API_BASE_URL=https://abcd1234.ngrok-free.app
+flutter build apk --release --dart-define=API_BASE_URL=https://sprinkled-dipping-yearbook.ngrok-free.dev
 ```
 
 Jika ingin debug langsung pada device lokal:

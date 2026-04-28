@@ -33,6 +33,8 @@ QUERY_OVERLAP_STOPWORDS = {
     "apa", "yang", "dan", "atau", "dalam", "pada", "tentang", "tafsir", "surah",
     "surat", "ayat", "jelaskan", "ringkas", "tema", "menurut", "berikan", "coba",
     "terakhir", "pertama", "nomor", "berapa", "jumlah", "halaman", "juz",
+    "orang", "orang-orang", "iman", "beriman", "wahai", "adalah", "suatu", "sebuah",
+    "hukum", "boleh", "apakah", "bagaimana", "mana", "itu", "ini", "allah", "rasul", "nabi",
 }
 QUERY_TERM_SYNONYMS = {
     "shalat": ("salat", "mendirikan salat", "dirikan salat"),
@@ -42,6 +44,51 @@ QUERY_TERM_SYNONYMS = {
     "tua": ("walidain",),
     "musa": ("fir'aun", "bani israil"),
     "yunus": ("nun", "ikan", "ditelan ikan"),
+    "qurban": ("kurban", "sembelih", "hadyu", "udhiyah", "nahr"),
+    "kurban": ("qurban", "sembelih", "hadyu", "udhiyah", "nahr"),
+    "niat": ("berniat", "sengaja", "tekad", "azam", "ikhlas"),
+    "meninggal": ("wafat", "mati", "mayit", "jenazah", "almarhum", "maut"),
+    "pacaran": ("zina", "hubungan", "pergaulan", "kekasih", "mendekati zina", "khalwat", "ikhtilat"),
+    "berpacaran": ("zina", "hubungan", "pergaulan", "kekasih", "mendekati zina", "khalwat", "ikhtilat"),
+    "zina": ("keji", "jalan yang buruk", "pergaulan bebas", "fahisyah"),
+    "hubungan": ("pergaulan", "interaksi", "muamalah", "ikatan"),
+    "gosip": ("ghibah", "gosipin", "menggunjing", "mencela", "buhtan"),
+    "ghibah": ("gosip", "gosipin", "menggunjing", "mencela"),
+    "selingkuh": ("khianat", "berkhianat", "zina", "fahisyah"),
+    "pamer": ("riya", "sum'ah", "takabbur", "sombong"),
+    "sombong": ("takabbur", "angkuh", "pamer"),
+    "hutang": ("pinjaman", "dain", "qardh", "mudayanah", "pinjol"),
+    "pinjol": ("hutang", "pinjaman", "riba", "bunga"),
+    "bunga": ("riba", "kelebihan", "tambahan"),
+    "bank": ("riba", "bunga", "muamalah"),
+    "rejeki": ("rezeki", "rizq", "karunia", "fadhl", "pemberian", "atha"),
+    "rezeki": ("rejeki", "rizq", "karunia", "fadhl", "pemberian", "atha"),
+    "korupsi": ("ghulul", "suht", "maling", "mencuri", "harta haram"),
+    "maling": ("mencuri", "ghulul", "suht", "harta haram"),
+    "jilbab": ("kerudung", "hijab", "khimar", "menutup aurat"),
+    "kerudung": ("jilbab", "hijab", "khimar", "menutup aurat"),
+    "dandan": ("tabarruj", "berhias", "perhiasan"),
+    "healing": ("sakinah", "ketenangan", "ithmi'nan", "obat hati"),
+    "self-healing": ("sakinah", "ketenangan", "ithmi'nan", "obat hati"),
+    "toxic": ("dhalim", "buruk", "suu' al-qarin"),
+    "childfree": ("keturunan", "dzurriyah", "anak"),
+    "sholat": ("salat", "shalat"),
+    "solat": ("salat", "shalat"),
+    "mushola": ("musala", "musholla", "masjid"),
+    "musholla": ("musala", "mushola", "masjid"),
+    "ustadz": ("ustaz", "ustad"),
+    "dzikir": ("zikir", "dhikir", "mengingat allah"),
+    "zikir": ("dzikir", "dhikir", "mengingat allah"),
+    "qurban": ("kurban", "sembelih"),
+    "infaq": ("infak", "sedekah"),
+    "muhrim": ("mahram", "ihram"),
+    "mahram": ("muhrim", "keluarga haram nikah"),
+    "khusnul": ("husnul", "akhir yang baik"),
+    "husnul": ("khusnul", "akhir yang baik"),
+    "taubat": ("tobat", "kembali"),
+    "istiqomah": ("istiqamah", "teguh"),
+    "akhlak": ("ahlak", "adab", "budi pekerti"),
+    "sunnah": ("sunat", "hadis"),
 }
 
 
@@ -261,13 +308,13 @@ class EmbeddingService:
                     )
                 if weighted_overlap > 0:
                     boost = min(0.42, weighted_overlap * 0.05)
-                    score = chunk.score * (1.0 + boost)
+                    score = min(1.0, chunk.score * (1.0 + boost))
                     if intent.kind == QueryIntentKind.ASK_KISAH:
                         narrative_overlap = verse_overlap + wajiz_overlap + tahlili_overlap
                         if narrative_overlap == 0 and surah_overlap > 0:
                             score *= 0.72
                         elif narrative_overlap >= 2:
-                            score *= 1.12
+                            score = min(1.0, score * 1.12)
                     reranked.append(_with_score(chunk, round(score, 4)))
                     continue
 
@@ -305,7 +352,7 @@ class EmbeddingService:
                         boost = 1.08
                     else:
                         boost = 0.88
-                    reranked.append(_with_score(chunk, round(chunk.score * boost, 4)))
+                    reranked.append(_with_score(chunk, round(min(1.0, chunk.score * boost), 4)))
                 chunks = reranked
 
         chunks.sort(key=lambda item: item.score, reverse=True)

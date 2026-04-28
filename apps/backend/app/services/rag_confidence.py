@@ -88,18 +88,24 @@ def build_low_confidence_message(
 ) -> str:
     refs = referensi or []
     focus_hint = _intent_focus_hint(intent)
-    if refs:
+
+    # Hanya tampilkan referensi jika skor cukup dekat dengan threshold
+    # untuk menghindari referensi yang misleading bagi pengguna
+    show_reference = refs and score >= max(threshold - 0.08, 0.65)
+
+    if show_reference:
         lead = refs[0]
         snippet = _clip_text(lead.terjemahan or lead.tafsir_wajiz or "", 150)
         return (
-            "Afwan (mohon maaf), rujukan yang ditemukan belum cukup kuat untuk "
-            "menjawab pertanyaan Anda secara akurat.\n\n"
-            f"Temuan terdekat saat ini: Surah {lead.surah}:{lead.ayat} "
+            "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup kuat "
+            "untuk menjawab pertanyaan ini secara spesifik.\n\n"
+            f"Rujukan terdekat: Surah {lead.surah}:{lead.ayat} "
             f"(\"{snippet}\").\n\n"
-            f"Agar tetap grounded, mohon perjelas {focus_hint}."
+            f"Silakan coba perjelas {focus_hint} agar pencarian lebih tepat."
         )
     return (
         "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup relevan "
-        "untuk menjawab secara aman.\n\n"
-        f"Silakan perjelas {focus_hint} agar saya dapat melakukan pencarian yang lebih tepat."
+        "untuk menjawab pertanyaan ini.\n\n"
+        f"Silakan coba perjelas {focus_hint}, atau gunakan kata kunci yang lebih spesifik "
+        "terkait topik Al-Qur'an yang ingin Anda bahas."
     )

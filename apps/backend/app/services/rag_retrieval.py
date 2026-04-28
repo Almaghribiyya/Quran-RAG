@@ -293,12 +293,16 @@ class RetrievalCoordinator:
             if topic_keywords and not any(token in rewritten for token in topic_keywords[:2]):
                 rewritten = f"{rewritten} {' '.join(topic_keywords[:2])}".strip()
             return rewritten
-        if topic_keywords:
-            return (
-                f"{base_query} {' '.join(topic_keywords)} "
-                f"konteks percakapan sebelumnya: {anchor}"
-            ).strip()
-        return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+        # Hanya append history context jika query memang detected follow-up.
+        # Mencegah "topic stickiness" di mana topik baru terkontaminasi keyword lama.
+        if helpers.looks_like_followup_query(intent.normalized_query):
+            if topic_keywords:
+                return (
+                    f"{base_query} {' '.join(topic_keywords)} "
+                    f"konteks percakapan sebelumnya: {anchor}"
+                ).strip()
+            return f"{base_query} konteks percakapan sebelumnya: {anchor}".strip()
+        return base_query
 
     async def _refine_retrieval_query_if_needed(
         self,

@@ -1,9 +1,9 @@
-name: frontend 
+name: frontend
 description: "Aplikasi Pustaka Digital Al-Qur'an QnA"
 publish_to: 'none'
 
 environment:
-  sdk: '^3.11.0' 
+  sdk: '^3.11.0'
 
 dependencies:
   flutter:
@@ -13,8 +13,8 @@ dependencies:
   http: ^1.2.0
   cached_network_image: ^3.3.1
   # Gunakan versi terbaru yang seragam
-  firebase_core: ^2.24.2 
-  firebase_auth: ^4.15.3 
+  firebase_core: ^2.24.2
+  firebase_auth: ^4.15.3
   cloud_firestore: ^4.14.0
   google_sign_in: ^6.2.1
   share_plus: ^10.1.4
@@ -27,6 +27,15 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   mocktail: ^1.0.4
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 21
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/app_icon.png

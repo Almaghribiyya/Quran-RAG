@@ -40,6 +40,10 @@ class RagasEvaluator:
             return json.load(f)
 
     def format_as_ragas_dataset(self, test_results: List[Dict[str, Any]]) -> Dataset:
+        formatted_data = {
+            "question": [item["pertanyaan"] for item in test_results],
+            "answer": [item["jawaban_llm"] for item in test_results],
+            "contexts": [item.get("contexts", []) for item in test_results],
             "ground_truth": [item["ground_truth"] for item in test_results]
         }
         return Dataset.from_dict(formatted_data)

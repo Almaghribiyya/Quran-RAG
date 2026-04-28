@@ -76,8 +76,9 @@ LOW_RELEVANCE_MESSAGE = (
     "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih mendasar."
 )
 SESSION_BUDGET_EXCEEDED_MESSAGE = (
-    "Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. "
-    "Silakan lanjutkan dengan membuat sesi obrolan baru."
+    "Sesi obrolan ini sudah mencapai batas maksimal panjang percakapan. "
+    "Untuk menjaga kualitas jawaban, silakan mulai sesi obrolan baru. "
+    "Jangan khawatir, Anda bisa langsung bertanya topik baru di sesi baru."
 )
 
 

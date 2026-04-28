@@ -86,16 +86,17 @@ def build_missing_context_response() -> tuple[str, list[str]]:
 
 def build_system_identity_answer() -> str:
     return (
-        "Qur'an RAG adalah asisten tanya jawab khusus domain Al-Qur'an yang "
-        "menggunakan pendekatan Retrieval-Augmented Generation (RAG).\n\n"
+        "Qur'an RAG adalah asisten tanya jawab khusus Al-Qur'an yang adaptif, "
+        "didukung oleh database Tafsir Kemenag RI dan teknologi pencarian semantik modern.\n\n"
+        "Keunggulan adaptif saya:\n"
+        "- **Toleransi Typo**: Memahami pertanyaan meskipun ada kesalahan ketik (mis. 'sholat', 'ustadz', 'muhrim').\n"
+        "- **Bahasa Awam**: Mengerti istilah populer seperti 'pacaran', 'pinjol', 'rejeki', 'toxic', atau 'healing' dan menghubungkannya ke konsep Al-Qur'an yang relevan.\n"
+        "- **Konteks Cerdas**: Mendukung diskusi lanjutan (multi-turn) dengan mengingat topik sebelumnya tanpa mencampurnya dengan topik baru.\n"
+        "- **Transparansi**: Memberikan rujukan ayat dan metadata (juz, halaman) secara akurat atau mengakui jika data tidak tersedia.\n\n"
         "Yang bisa saya bantu:\n"
-        "- Menjelaskan ayat, tema, tafsir ringkas, dan keterkaitan antar ayat berdasarkan data yang tersedia.\n"
-        "- Menjawab pertanyaan metadata Al-Qur'an yang memang ada dalam konteks sistem.\n"
-        "- Melanjutkan diskusi secara kontekstual dalam sesi obrolan yang sama.\n\n"
-        "Cakupan dan batasan:\n"
-        "- Jawaban dibatasi pada data yang tersedia di basis data sistem (vektor + metadata).\n"
-        "- Saya tidak menebak dan tidak menambahkan rujukan baru jika tidak didukung konteks.\n"
-        "- Jika data tidak tersedia atau tidak relevan, saya akan menyampaikan keterbatasan secara jujur."
+        "- Menjelaskan tafsir ayat, kisah nabi (ibrah), dan tema-tema tematik (zakat, sabar, hukum, dll).\n"
+        "- Memberikan rujukan ayat spesifik beserta metadata rincinya.\n\n"
+        "Batasan: Jawaban saya murni berbasis data teks yang tersedia; saya tidak memberikan fatwa pribadi atau menambahkan informasi di luar sumber rujukan."
     )
 
 
@@ -346,10 +347,24 @@ def build_clarification_options(
         return []
 
     if not refs:
+        # Menghasilkan opsi klarifikasi dinamis berdasarkan query pengguna
+        topic = intent.normalized_query or "topik ini"
+        if intent.kind == QueryIntentKind.ASK_KISAH:
+            return [
+                f"Sebutkan tokoh atau peristiwa spesifik dalam kisah {topic}.",
+                f"Tanyakan hikmah atau pelajaran dari kisah {topic}.",
+                "Sebutkan nama surah yang memuat kisah tersebut jika Anda tahu.",
+            ]
+        if intent.kind == QueryIntentKind.ASK_TEMA:
+            return [
+                f"Perjelas fokus hukum/aturan terkait {topic}.",
+                f"Perjelas fokus hikmah atau nilai moral dari {topic}.",
+                f"Sebutkan kondisi atau penerapan praktis dari {topic} yang ingin dibahas.",
+            ]
         return [
-            "Perjelas fokus hukum yang ingin dibahas.",
-            "Perjelas fokus hikmah dari ayat yang dimaksud.",
-            "Perjelas fokus penerapan praktis yang Anda inginkan.",
+            f"Perjelas fokus hukum terkait {topic}.",
+            f"Perjelas fokus hikmah atau pelajaran dari {topic}.",
+            "Gunakan kata kunci yang lebih spesifik agar pencarian lebih akurat.",
         ]
 
     lead = refs[0]
