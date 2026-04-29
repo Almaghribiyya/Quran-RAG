@@ -4,43 +4,67 @@ enum MessageSender { user, ai }
 
 class VerseReference {
   final String surahName;
+  final int nomorSurah;
   final String ayatNumber;
+  final int juz;
+  final int halaman;
   final String arabicText;
   final String translation;
   final String transliteration;
   final String tafsirWajiz;
   final String tafsirTahlili;
+  final String kategoriSurah;
+  final String artiSurah;
+  final String catatanKaki;
 
   VerseReference({
     required this.surahName,
+    this.nomorSurah = 0,
     required this.ayatNumber,
+    this.juz = 0,
+    this.halaman = 0,
     required this.arabicText,
     required this.translation,
     this.transliteration = '',
     this.tafsirWajiz = '',
     this.tafsirTahlili = '',
+    this.kategoriSurah = '',
+    this.artiSurah = '',
+    this.catatanKaki = '',
   });
 
   factory VerseReference.fromJson(Map<String, dynamic> json) {
     return VerseReference(
       surahName: json['surah'] ?? '',
+      nomorSurah: json['nomor_surah'] ?? 0,
       ayatNumber: (json['ayat'] ?? '').toString(),
+      juz: json['juz'] ?? 0,
+      halaman: json['halaman'] ?? 0,
       arabicText: json['teks_arab'] ?? '',
       translation: json['terjemahan'] ?? '',
       transliteration: json['transliterasi'] ?? '',
       tafsirWajiz: json['tafsir_wajiz'] ?? '',
       tafsirTahlili: json['tafsir_tahlili'] ?? '',
+      kategoriSurah: json['kategori_surah'] ?? '',
+      artiSurah: json['arti_surah'] ?? '',
+      catatanKaki: json['catatan_kaki'] ?? '',
     );
   }
 
   Map<String, dynamic> toJson() => {
     'surah': surahName,
+    'nomor_surah': nomorSurah,
     'ayat': ayatNumber,
+    'juz': juz,
+    'halaman': halaman,
     'teks_arab': arabicText,
     'terjemahan': translation,
     'transliterasi': transliteration,
     'tafsir_wajiz': tafsirWajiz,
     'tafsir_tahlili': tafsirTahlili,
+    'kategori_surah': kategoriSurah,
+    'arti_surah': artiSurah,
+    'catatan_kaki': catatanKaki,
   };
 }
 

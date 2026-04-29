@@ -83,6 +83,22 @@ def validate_summary_claims_against_history(summary_text: str, riwayat_percakapa
     return remove_unsupported_reference_mentions(summary_text, unsupported)
 
 
+def validate_answer_claims_against_references(
+    answer_text: str,
+    referensi: list[ReferensiItem],
+    riwayat_percakapan=None,
+) -> str:
+    mentioned = extract_reference_keys_from_text(answer_text)
+    if not mentioned:
+        return answer_text
+    allowed = extract_allowed_history_reference_keys(riwayat_percakapan)
+    for ref in referensi or []:
+        allowed.add(f"{normalize_reference_surah_key(ref.surah)}:{ref.ayat}")
+    
+    unsupported = {key for key in mentioned if key not in allowed}
+    return remove_unsupported_reference_mentions(answer_text, unsupported)
+
+
 def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent: QueryIntent) -> str:
     if not referensi:
         return jawaban

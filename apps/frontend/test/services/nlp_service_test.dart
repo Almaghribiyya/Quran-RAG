@@ -13,14 +13,14 @@ import 'package:frontend/services/nlp_service.dart';
 
 class MockHttpClient extends Mock implements http.Client {}
 
-class FakeUri extends Fake implements Uri {}
+class FakeUri extends Fake implements Uri {}\nclass FakeBaseRequest extends Fake implements http.BaseRequest {}
 
 void main() {
   late NlpService service;
   late MockHttpClient mockClient;
 
   setUpAll(() {
-    registerFallbackValue(FakeUri());
+    registerFallbackValue(FakeUri());\n    registerFallbackValue(FakeBaseRequest());
   });
 
   setUp(() {
@@ -50,11 +50,12 @@ void main() {
         'skor_tertinggi': 0.92,
       });
 
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer((_) async => http.Response(responseBody, 200));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + responseBody + '}\n\n')),
+            200,
+        );
+      });
 
       final result = await service.getAnswerFromVectorDB(
         'Apa itu sabar?',
@@ -67,12 +68,12 @@ void main() {
     });
 
     test('field kosong di response default ke empty', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer(
-          (_) async => http.Response(json.encode({}), 200));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + json.encode({}) + '}\n\n')),
+            200,
+        );
+      });
 
       final result = await service.getAnswerFromVectorDB(
         'Test',
@@ -89,12 +90,12 @@ void main() {
 
   group('Error Status Codes', () {
     test('401 throw NlpException dengan pesan login ulang', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer(
-          (_) async => http.Response('Unauthorized', 401));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + 'Unauthorized' + '}\n\n')),
+            401,
+        );
+      });
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -105,12 +106,12 @@ void main() {
     });
 
     test('429 throw NlpException rate limit', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer(
-          (_) async => http.Response('Too Many Requests', 429));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + 'Too Many Requests' + '}\n\n')),
+            429,
+        );
+      });
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -120,12 +121,12 @@ void main() {
     });
 
     test('422 throw NlpException validasi', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer(
-          (_) async => http.Response('Unprocessable Entity', 422));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + 'Unprocessable Entity' + '}\n\n')),
+            422,
+        );
+      });
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -135,12 +136,12 @@ void main() {
     });
 
     test('500 throw NlpException server error', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer(
-          (_) async => http.Response('Internal Server Error', 500));
+      when(() => mockClient.send(any())).thenAnswer((_) async {
+        return http.StreamedResponse(
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + 'Internal Server Error' + '}\n\n')),
+            500,
+        );
+      });
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -155,11 +156,7 @@ void main() {
 
   group('Network Errors', () {
     test('ClientException jaringan throw NlpException', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenThrow(http.ClientException('Connection closed'));
+      when(() => mockClient.send(any())).thenThrow(http.ClientException('Connection closed'));
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -169,11 +166,7 @@ void main() {
     });
 
     test('ClientException client closed throw NlpCancelledException', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenThrow(http.ClientException('Client is closed'));
+      when(() => mockClient.send(any())).thenThrow(http.ClientException('Client is closed'));
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -182,11 +175,7 @@ void main() {
     });
 
     test('TimeoutException throw NlpException setelah retry', () async {
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenThrow(TimeoutException('timeout'));
+      when(() => mockClient.send(any())).thenThrow(TimeoutException('timeout'));
 
       expect(
         () => service.getAnswerFromVectorDB('Test', client: mockClient),
@@ -202,18 +191,11 @@ void main() {
     test('kirim pertanyaan dan top_k dalam body', () async {
       String? capturedBody;
 
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer((inv) async {
-        capturedBody = inv.namedArguments[#body] as String;
-        return http.Response(
-          json.encode({
-            'jawaban_llm': 'ok',
-            'referensi': [],
-            'skor_tertinggi': 0.5,
-          }),
+      when(() => mockClient.send(any())).thenAnswer((inv) async {
+        final request = inv.positionalArguments[0] as http.Request;
+        capturedBody = request.body;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('data: {"type": "complete", "response": {"jawaban_llm": "ok", "referensi": [], "skor_tertinggi": 0.5}}\n\n')),
           200,
         );
       });
@@ -230,18 +212,11 @@ void main() {
     test('kirim riwayat_percakapan dalam body jika ada', () async {
       String? capturedBody;
 
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer((inv) async {
-        capturedBody = inv.namedArguments[#body] as String;
-        return http.Response(
-          json.encode({
-            'jawaban_llm': 'ok',
-            'referensi': [],
-            'skor_tertinggi': 0.5,
-          }),
+      when(() => mockClient.send(any())).thenAnswer((inv) async {
+        final request = inv.positionalArguments[0] as http.Request;
+        capturedBody = request.body;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('data: {"type": "complete", "response": {"jawaban_llm": "ok", "referensi": [], "skor_tertinggi": 0.5}}\n\n')),
           200,
         );
       });
@@ -264,18 +239,11 @@ void main() {
     test('chatHistory kosong tidak dikirim', () async {
       String? capturedBody;
 
-      when(() => mockClient.post(
-            any(),
-            headers: any(named: 'headers'),
-            body: any(named: 'body'),
-          )).thenAnswer((inv) async {
-        capturedBody = inv.namedArguments[#body] as String;
-        return http.Response(
-          json.encode({
-            'jawaban_llm': 'ok',
-            'referensi': [],
-            'skor_tertinggi': 0.5,
-          }),
+      when(() => mockClient.send(any())).thenAnswer((inv) async {
+        final request = inv.positionalArguments[0] as http.Request;
+        capturedBody = request.body;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('data: {"type": "complete", "response": {"jawaban_llm": "ok", "referensi": [], "skor_tertinggi": 0.5}}\n\n')),
           200,
         );
       });

@@ -54,6 +54,7 @@ from app.services.rag_references import (
     normalize_reference_surah_key,
     remove_unsupported_reference_mentions,
     select_answer_aligned_references,
+    validate_answer_claims_against_references,
     validate_summary_claims_against_history,
 )
 from app.services.rag_summary import (
@@ -103,5 +104,13 @@ def is_refusal_answer(answer_text: str) -> bool:
         "belum menemukan penjelasan spesifik",
         "belum memiliki data ayat",
         "silakan coba kata kunci lain",
+        "tidak memiliki informasi",
+        "di luar jangkauan",
+        "tidak menemukan referensi",
+        "tidak ada informasi spesifik",
+        "sebagai asisten al",
+        "sebagai asisten tanya",
+        "saya adalah asisten",
+        "tidak relevan dengan",
     )
     return any(marker in normalized for marker in refusal_markers)

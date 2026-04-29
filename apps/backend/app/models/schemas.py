@@ -130,6 +130,7 @@ class ReferensiItem(BaseModel):
         ),
     )
     surah: str = Field(..., description="Nama surah.")
+    nomor_surah: int = Field(0, description="Nomor urut surah dalam Al-Qur'an.")
     ayat: int = Field(..., description="Nomor ayat.")
     juz: int = Field(0, description="Nomor juz ayat.")
     halaman: int = Field(0, description="Nomor halaman mushaf pada data sistem.")
@@ -145,6 +146,18 @@ class ReferensiItem(BaseModel):
     tafsir_tahlili: str = Field(
         default="",
         description="Tafsir Tahlili lengkap dari ayat rujukan.",
+    )
+    kategori_surah: str = Field(
+        default="",
+        description="Kategori surah (Makkiyyah/Madaniyyah).",
+    )
+    arti_surah: str = Field(
+        default="",
+        description="Arti nama surah.",
+    )
+    catatan_kaki: str = Field(
+        default="",
+        description="Catatan kaki spesifik untuk ayat (jika ada).",
     )
 
 

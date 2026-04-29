@@ -88,14 +88,14 @@ def build_system_identity_answer() -> str:
     return (
         "Qur'an RAG adalah asisten tanya jawab khusus Al-Qur'an yang adaptif, "
         "didukung oleh database Tafsir Kemenag RI dan teknologi pencarian semantik modern.\n\n"
-        "Keunggulan adaptif saya:\n"
+        "Manfaat aplikasi ini dan keunggulan adaptif saya mencakup:\n"
         "- **Toleransi Typo**: Memahami pertanyaan meskipun ada kesalahan ketik (mis. 'sholat', 'ustadz', 'muhrim').\n"
         "- **Bahasa Awam**: Mengerti istilah populer seperti 'pacaran', 'pinjol', 'rejeki', 'toxic', atau 'healing' dan menghubungkannya ke konsep Al-Qur'an yang relevan.\n"
         "- **Konteks Cerdas**: Mendukung diskusi lanjutan (multi-turn) dengan mengingat topik sebelumnya tanpa mencampurnya dengan topik baru.\n"
         "- **Transparansi**: Memberikan rujukan ayat dan metadata (juz, halaman) secara akurat atau mengakui jika data tidak tersedia.\n\n"
         "Yang bisa saya bantu:\n"
         "- Menjelaskan tafsir ayat, kisah nabi (ibrah), dan tema-tema tematik (zakat, sabar, hukum, dll).\n"
-        "- Memberikan rujukan ayat spesifik beserta metadata rincinya.\n\n"
+        "- Memberikan rujukan ayat spesifik beserta metadata rincinya, termasuk jumlah surah dan kelengkapan lainnya.\n\n"
         "Batasan: Jawaban saya murni berbasis data teks yang tersedia; saya tidak memberikan fatwa pribadi atau menambahkan informasi di luar sumber rujukan."
     )
 
@@ -161,18 +161,52 @@ def build_direct_quran_metadata_answer(
     requested = set(intent.requested_metadata_fields or [])
     if not requested:
         return ""
+    
+    global_answers = []
+    if "jumlah_surah" in requested:
+        global_answers.append("Al-Qur'an terdiri dari 114 Surah.")
+    if "jumlah_juz" in requested:
+        global_answers.append("Al-Qur'an terdiri dari 30 Juz.")
+    if "jumlah_halaman" in requested and not intent.explicit_surah:
+        global_answers.append("Al-Qur'an versi standar (Mushaf Madinah/Kemenag) terdiri dari 604 halaman.")
+    if "jumlah_ayat_quran" in requested:
+        global_answers.append("Al-Qur'an terdiri dari 6236 ayat menurut riwayat Hafsh 'an 'Asim (Standar Kemenag).")
+    
+    if global_answers:
+        return " ".join(global_answers)
+        
     explicit_surah = sanitize_runtime_text(intent.explicit_surah or "")
 
-    # Prefer deterministic metadata completion when user explicitly requests
-    # surah number + total ayat to avoid partial LLM answers.
-    if explicit_surah and {"surah", "jumlah_ayat"}.issubset(requested):
-        surah_number = resolve_surah_number(explicit_surah)
-        total_ayat = resolve_total_ayat(explicit_surah)
-        if surah_number is not None and total_ayat is not None:
-            return (
-                f"Surah {explicit_surah} adalah surah ke-{surah_number} "
-                f"dan terdiri dari {total_ayat} ayat."
-            )
+    # Aggregation for surah metadata
+    if explicit_surah and any(k in requested for k in ["kategori_surah", "arti_surah", "jumlah_ayat", "surah"]):
+        agg_parts = []
+        
+        if "arti_surah" in requested:
+            arti = next((ref.arti_surah for ref in refs if ref.arti_surah), None)
+            if arti:
+                agg_parts.append(f"Arti dari namanya adalah '{arti}'.")
+            else:
+                agg_parts.append("Saya belum menemukan arti namanya secara pasti.")
+                
+        if "surah" in requested:
+            surah_number = resolve_surah_number(explicit_surah)
+            if surah_number is not None:
+                agg_parts.append(f"Surah ini adalah surah ke-{surah_number}.")
+                
+        if "kategori_surah" in requested:
+            kategori = next((ref.kategori_surah for ref in refs if ref.kategori_surah), None)
+            if kategori:
+                agg_parts.append(f"Termasuk ke dalam kategori surah {kategori}.")
+            else:
+                agg_parts.append("Saya belum menemukan metadata kategorinya secara pasti.")
+                
+        if "jumlah_ayat" in requested:
+            total_ayat = resolve_total_ayat(explicit_surah)
+            if total_ayat is not None:
+                agg_parts.append(f"Terdiri dari {total_ayat} ayat.")
+                
+        if agg_parts:
+            return f"Mengenai Surah {explicit_surah}: " + " ".join(agg_parts)
 
     lines: list[str] = []
     normalized_query = normalize_query_text(pertanyaan)
@@ -198,21 +232,6 @@ def build_direct_quran_metadata_answer(
             "Saya belum menemukan metadata juz atau halaman yang cukup jelas dari rujukan "
             "yang terambil untuk pertanyaan ini."
         )
-
-    if "kategori_surah" in requested and intent.explicit_surah:
-        return (
-            f"Saya belum menemukan metadata kategori surah yang cukup jelas untuk Surah {intent.explicit_surah}."
-        )
-
-    if "jumlah_ayat" in requested and explicit_surah:
-        total_ayat = resolve_total_ayat(explicit_surah)
-        if total_ayat is not None:
-            return f"Surah {explicit_surah} terdiri dari {total_ayat} ayat."
-
-    if "surah" in requested and explicit_surah:
-        surah_number = resolve_surah_number(explicit_surah)
-        if surah_number is not None:
-            return f"Surah {explicit_surah} adalah surah ke-{surah_number}."
 
     if "ayat" in requested and "ayat tentang" in normalized_query:
         return ""

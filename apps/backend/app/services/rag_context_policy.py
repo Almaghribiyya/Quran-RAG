@@ -185,6 +185,7 @@ def build_referensi(chunks) -> list[ReferensiItem]:
         ReferensiItem(
             skor_kemiripan=round(c.score, 4),
             surah=c.nama_surah,
+            nomor_surah=c.surah,
             ayat=c.ayat,
             juz=getattr(c, "juz", 0),
             halaman=getattr(c, "halaman", 0),
@@ -193,6 +194,9 @@ def build_referensi(chunks) -> list[ReferensiItem]:
             transliterasi=c.transliterasi,
             tafsir_wajiz=c.tafsir_wajiz,
             tafsir_tahlili=c.tafsir_tahlili,
+            kategori_surah=getattr(c, "kategori_surah", ""),
+            arti_surah=getattr(c, "arti_surah", ""),
+            catatan_kaki=getattr(c, "catatan_kaki", ""),
         )
         for c in chunks
     ]

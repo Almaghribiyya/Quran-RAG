@@ -424,7 +424,8 @@ def _contains_system_identity_signal(normalized: str) -> bool:
         re.search(
             r"\b(siapa\s+kamu|apa\s+itu\s+qur[' ]?an\s+rag|identitas\s+sistem|"
             r"kamu\s+bisa\s+apa|fitur(?:nya)?\s+apa|fungsi(?:nya)?\s+apa|"
-            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa|apa\s+yang\s+bisa\s+kamu\s+bantu)\b",
+            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa|apa\s+yang\s+bisa\s+kamu\s+bantu|"
+            r"manfaat(?:nya)?\s+aplikasi|aplikasi\s+ini|keunggulan|manfaat\s+sistem)\b",
             normalized,
         )
     )
@@ -453,6 +454,10 @@ def _extract_requested_metadata_fields(normalized: str) -> list[str]:
         "arti_surah": ("arti surah", "makna surah", "arti surat"),
         "kategori_surah": ("makkiyah", "madaniyah", "kategori surah"),
         "jumlah_ayat": ("jumlah ayat", "berapa ayat", "total ayat", "jumlah ayatnya"),
+        "jumlah_surah": ("jumlah surah", "berapa surah", "jumlah surat", "berapa surat", "total surah", "total surat"),
+        "jumlah_juz": ("jumlah juz", "berapa juz", "total juz"),
+        "jumlah_halaman": ("jumlah halaman", "berapa halaman", "total halaman"),
+        "jumlah_ayat_quran": ("jumlah ayat dalam al", "jumlah ayat di al", "total ayat di al", "berapa ayat di al", "total ayat dalam al", "berapa ayat dalam al", "jumlah seluruh ayat", "total seluruh ayat"),
         "transliterasi": ("transliterasi", "latin"),
         "terjemahan": ("terjemahan", "terjemah"),
         "catatan_kaki": ("catatan kaki", "footnote"),

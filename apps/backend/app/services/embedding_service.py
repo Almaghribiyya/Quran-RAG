@@ -107,6 +107,8 @@ class RetrievedChunk:
     tafsir_wajiz: str
     tafsir_tahlili: str
     kategori_surah: str
+    arti_surah: str
+    catatan_kaki: str
     chunk_index: int
     total_chunks: int
 
@@ -130,6 +132,8 @@ def _with_score(chunk: RetrievedChunk, score: float) -> RetrievedChunk:
         tafsir_wajiz=chunk.tafsir_wajiz,
         tafsir_tahlili=chunk.tafsir_tahlili,
         kategori_surah=chunk.kategori_surah,
+        arti_surah=chunk.arti_surah,
+        catatan_kaki=chunk.catatan_kaki,
         chunk_index=chunk.chunk_index,
         total_chunks=chunk.total_chunks,
     )
@@ -258,6 +262,8 @@ class EmbeddingService:
                     tafsir_wajiz=sanitize_runtime_text(meta.get("tafsir_wajiz", "")),
                     tafsir_tahlili=sanitize_runtime_text(meta.get("tafsir_tahlili", "")),
                     kategori_surah=sanitize_runtime_text(meta.get("kategori_surah", "")),
+                    arti_surah=sanitize_runtime_text(meta.get("arti_surah", "")),
+                    catatan_kaki=sanitize_runtime_text(meta.get("catatan_kaki", "")),
                     chunk_index=int(meta.get("chunk_index", 0)),
                     total_chunks=int(meta.get("total_chunks", 1)),
                 )

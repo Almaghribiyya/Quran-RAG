@@ -108,21 +108,24 @@ def _build_chunk_block(
             max_sentences=evidence_sentences_per_field,
         )
 
+    catatan = f"\nCatatan Kaki: {chunk.catatan_kaki}" if getattr(chunk, "catatan_kaki", "") else ""
+    metadata = f" [Juz {getattr(chunk, 'juz', 0)} | Hal {getattr(chunk, 'halaman', 0)} | {getattr(chunk, 'kategori_surah', '')}]"
+
     if compact:
         return (
-            f"Surah {chunk.nama_surah}:{chunk.ayat}\n"
+            f"Surah {chunk.nama_surah}:{chunk.ayat}{metadata}\n"
             f"Arab: {clip_text(chunk.teks_arab, limits.max_arabic_chars)}\n"
             f"Terjemahan: {terjemahan}\n"
             f"Tafsir Wajiz: {tafsir_wajiz}\n"
-            f"Tafsir Tahlili (dipadatkan): {tafsir_tahlili}"
+            f"Tafsir Tahlili (dipadatkan): {tafsir_tahlili}{catatan}"
         )
     return (
-        f"Surah {chunk.nama_surah}:{chunk.ayat}\n"
+        f"Surah {chunk.nama_surah}:{chunk.ayat}{metadata}\n"
         f"Arab: {clip_text(chunk.teks_arab, limits.max_arabic_chars)}\n"
         f"Transliterasi: {clip_text(chunk.transliterasi, limits.max_transliteration_chars)}\n"
         f"Terjemahan: {terjemahan}\n"
         f"Tafsir Wajiz: {tafsir_wajiz}\n"
-        f"Tafsir Tahlili: {tafsir_tahlili}"
+        f"Tafsir Tahlili: {tafsir_tahlili}{catatan}"
     )
 
 

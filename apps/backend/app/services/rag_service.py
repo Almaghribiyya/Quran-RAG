@@ -519,6 +519,8 @@ class RAGService:
             )
             if direct_metadata_answer:
                 metadata_refs = referensi_user or referensi_all[: min(3, len(referensi_all))]
+                if helpers.is_refusal_answer(direct_metadata_answer):
+                    metadata_refs = []
                 return QueryResponse(
                     status="success",
                     pertanyaan=pertanyaan,
@@ -554,12 +556,9 @@ class RAGService:
                     skor_tertinggi=round(skor, 4),
                 )
             logger.info("Skor %.4f < threshold %.4f (%s) -> rejection", skor, threshold, self._query_kind_label(pertanyaan))
-            # Jangan tampilkan referensi pada rejection jika skor jauh dari threshold
-            # untuk menghindari rujukan ayat yang misleading bagi pengguna
-            if skor < threshold - 0.06:
-                low_refs = []
-            else:
-                low_refs = referensi_user or referensi_all[:1]
+            # Jangan tampilkan referensi pada rejection apa pun untuk menghindari 
+            # rujukan ayat yang misleading atau halusinasi visual bagi pengguna
+            low_refs = []
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
@@ -612,7 +611,7 @@ class RAGService:
             query_text=pertanyaan,
             enable_extractive_compression=self._enable_context_extractive_compression,
             evidence_sentences_per_field=self._context_evidence_sentences_per_field,
-            reorder_for_lost_middle=self._context_reorder_for_lost_middle,
+            reorder_for_lost_middle=self._context_reorder_for_lost_middle if prepared.intent.kind != QueryIntentKind.ASK_KISAH else False,
         )
         riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
         
@@ -673,7 +672,6 @@ class RAGService:
         if (
             not grounded_override
             and helpers.is_refusal_answer(final_answer)
-            and prepared.intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}
         ):
             # LLM menolak menjawab meskipun skor retrieval tinggi — artinya
             # konteks yang ditemukan tidak relevan dengan pertanyaan.
@@ -705,6 +703,14 @@ class RAGService:
         )
 
         referensi = prepared.referensi_user
+        
+        # Guardrail anti-halusinasi: hapus klaim nomor surah/ayat yang tidak ada di referensi
+        final_answer = helpers.validate_answer_claims_against_references(
+            final_answer, 
+            referensi, 
+            riwayat_percakapan
+        )
+        
         referensi = helpers.select_answer_aligned_references(final_answer, referensi, prepared.intent)
         final_answer = helpers.align_answer_citations(final_answer, referensi, prepared.intent)
         # self._answer_cache[cache_key] = final_answer

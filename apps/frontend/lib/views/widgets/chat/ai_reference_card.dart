@@ -137,6 +137,31 @@ class _ReferenceDetailTile extends StatelessWidget {
     return '${value.substring(0, maxChars).trimRight()}...';
   }
 
+  Widget _buildMetaChip(BuildContext context, String label, String value) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$label: ',
+          style: GoogleFonts.roboto(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isDark ? AppColors.gray400 : AppColors.gray500,
+          ),
+        ),
+        Text(
+          value,
+          style: GoogleFonts.roboto(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: isDark ? Colors.white70 : AppColors.textDark,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -178,6 +203,33 @@ class _ReferenceDetailTile extends StatelessWidget {
               )
             : null,
         children: [
+          // Metadata Lengkap
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.surfaceDark.withValues(alpha: 0.5) : Colors.grey.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.1)),
+            ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                if (reference.nomorSurah > 0)
+                  _buildMetaChip(context, 'Surah Ke', '${reference.nomorSurah}'),
+                if (reference.juz > 0)
+                  _buildMetaChip(context, 'Juz', '${reference.juz}'),
+                if (reference.halaman > 0)
+                  _buildMetaChip(context, 'Halaman', '${reference.halaman}'),
+                if (reference.kategoriSurah.isNotEmpty)
+                  _buildMetaChip(context, 'Kategori', reference.kategoriSurah),
+                if (reference.artiSurah.isNotEmpty)
+                  _buildMetaChip(context, 'Arti', reference.artiSurah),
+              ],
+            ),
+          ),
           if (reference.arabicText.isNotEmpty) ...[
             Container(
               width: double.infinity,
@@ -265,6 +317,40 @@ class _ReferenceDetailTile extends StatelessWidget {
                 fontSize: 12,
                 height: 1.5,
                 color: isDark ? Colors.white70 : AppColors.textMuted,
+              ),
+            ),
+          ],
+          if (reference.catatanKaki.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF9F9F9),
+                border: Border(left: BorderSide(color: AppColors.primary, width: 3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Catatan Kaki',
+                    style: GoogleFonts.roboto(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    reference.catatanKaki,
+                    style: GoogleFonts.roboto(
+                      fontSize: 11,
+                      fontStyle: FontStyle.italic,
+                      height: 1.4,
+                      color: isDark ? AppColors.gray400 : AppColors.gray600,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
