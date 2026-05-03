@@ -272,6 +272,22 @@ class RAGPromptSettings:
             "lebih relevan tanpa mengubah jalur untuk query yang sudah jelas."
         ),
     )
+    rag_enable_semantic_theme_bridge: bool = Field(
+        True,
+        alias="RAG_ENABLE_SEMANTIC_THEME_BRIDGE",
+        description=(
+            "Aktifkan semantic bridge untuk kueri tematik/implisit agar sistem "
+            "tetap dapat menemukan ayat relevan meski redaksi tidak eksplisit."
+        ),
+    )
+    rag_semantic_theme_bridge_max_candidates: int = Field(
+        6,
+        alias="RAG_SEMANTIC_THEME_BRIDGE_MAX_CANDIDATES",
+        description=(
+            "Batas jumlah kandidat query semantik tambahan per pertanyaan "
+            "untuk menjaga latensi dan mencegah drift hasil retrieval."
+        ),
+    )
     rag_enable_retrieval_escalation: bool = Field(
         True,
         alias="RAG_ENABLE_RETRIEVAL_ESCALATION",

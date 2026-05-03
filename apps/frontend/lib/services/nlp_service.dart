@@ -47,6 +47,20 @@ class NlpService {
   })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
         _authTokenProvider = authTokenProvider;
 
+  // WHY: Pesan exception dari package http/dart:io tidak konsisten lintas platform.
+  // Normalisasi ini mencegah aksi Stop user salah ditampilkan sebagai error jaringan.
+  bool _looksLikeClientCancellation(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('client is closed') ||
+        text.contains('request cancelled') ||
+        text.contains('request canceled') ||
+        text.contains('cancelled') ||
+        text.contains('canceled') ||
+        text.contains('operation was cancelled') ||
+        text.contains('operation was canceled') ||
+        text.contains('connection closed');
+  }
+
   // WHY: Injection `authTokenProvider` menjaga testability tanpa Firebase nyata.
   // Ref: docs/commenting-guidelines.md (hindari hard dependency di test unit).
   Future<String?> _getAuthToken() async {
@@ -286,8 +300,7 @@ class NlpService {
           sessionTotalTokens: sessionTotalTokens,
         );
       } on http.ClientException catch (e) {
-        final errorMessage = e.message.toLowerCase();
-        if (errorMessage.contains('client is closed')) {
+        if (_looksLikeClientCancellation(e)) {
           throw const NlpCancelledException();
         }
         throw const NlpException(
@@ -305,6 +318,9 @@ class NlpService {
       } on NlpCancelledException {
         rethrow;
       } catch (e) {
+        if (_looksLikeClientCancellation(e)) {
+          throw const NlpCancelledException();
+        }
         throw NlpException('Kesalahan jaringan: $e');
       }
     } finally {

@@ -44,6 +44,7 @@ def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
 
 def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
     normalized = normalize_query_text(pertanyaan)
+    requests_refs = query_requests_verse_reference(normalized)
     if intent.kind in {QueryIntentKind.ASK_CONVERSATION_SUMMARY, QueryIntentKind.ASK_SYSTEM_IDENTITY}:
         return 0
     if intent.explicit_ayat_range:
@@ -58,9 +59,13 @@ def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
         return 0
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
         return 1
-    if intent.kind in {QueryIntentKind.ASK_TAFSIR_SURAH, QueryIntentKind.ASK_KISAH}:
+    if intent.kind == QueryIntentKind.ASK_TEMA:
+        return 1 if (requests_refs or should_use_history_for_query(normalized)) else 0
+    if intent.kind == QueryIntentKind.ASK_KISAH:
+        return 1 if (requests_refs or should_use_history_for_query(normalized)) else 0
+    if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
         return 3
-    return 3
+    return 1 if requests_refs else 0
 
 
 def select_user_references(
@@ -180,15 +185,27 @@ def detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
     return "tematik"
 
 
+def _to_unit_interval(score: float) -> float:
+    return max(0.0, min(1.0, float(score)))
+
+
+def _safe_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def build_referensi(chunks) -> list[ReferensiItem]:
     return [
         ReferensiItem(
-            skor_kemiripan=round(c.score, 4),
+            # Tampilkan skor semantic (dense) asli dari retrieval.
+            skor_kemiripan=round(_to_unit_interval(getattr(c, "dense_score", c.score)), 4),
             surah=c.nama_surah,
-            nomor_surah=c.surah,
-            ayat=c.ayat,
-            juz=getattr(c, "juz", 0),
-            halaman=getattr(c, "halaman", 0),
+            nomor_surah=_safe_int(getattr(c, "surah", 0), 0),
+            ayat=_safe_int(getattr(c, "ayat", 0), 0),
+            juz=_safe_int(getattr(c, "juz", 0), 0),
+            halaman=_safe_int(getattr(c, "halaman", 0), 0),
             teks_arab=c.teks_arab,
             terjemahan=c.terjemahan,
             transliterasi=c.transliterasi,

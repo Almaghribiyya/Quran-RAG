@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from unit_suite_support import build_service
-from app.models.schemas import QueryResponse
+from app.models.schemas import QueryResponse, ReferensiItem
 from app.services import rag_helpers as helpers
 from app.services.query_intent import (
     QueryIntent,
@@ -11,6 +11,7 @@ from app.services.query_intent import (
     classify_query_intent,
     is_greeting_query,
 )
+from app.services.rag_retrieval import RetrievalConfig, RetrievalCoordinator
 from app.services.rag_service import RAGService, SessionBudgetExceededError
 
 
@@ -48,12 +49,74 @@ def test_align_answer_citations_keeps_only_references_mentioned_in_body():
     assert "- Al-Baqarah:275" not in cleaned
 
 
+def test_build_referensi_uses_dense_similarity_for_display_score():
+    chunks = [
+        type(
+            "Chunk",
+            (),
+            {
+                "score": 0.9988,
+                "dense_score": 0.73456,
+                "surah": 2,
+                "nama_surah": "Al-Baqarah",
+                "ayat": 275,
+                "juz": 3,
+                "halaman": 47,
+                "teks_arab": "...",
+                "transliterasi": "...",
+                "terjemahan": "...",
+                "tafsir_wajiz": "...",
+                "tafsir_tahlili": "...",
+                "kategori_surah": "Madaniyyah",
+                "arti_surah": "Sapi Betina",
+                "catatan_kaki": "",
+            },
+        )()
+    ]
+
+    refs = helpers.build_referensi(chunks)
+
+    assert len(refs) == 1
+    assert refs[0].skor_kemiripan == 0.7346
+
+
 def test_followup_detection_and_history_usage():
     assert RAGService._looks_like_followup_query("jelaskan lagi maksud ayat tersebut")
+    assert RAGService._looks_like_followup_query("ya, bahas lebih jauh")
+    assert RAGService._looks_like_followup_query("ya, saya ingin mendalami lebih lanjut")
     assert not RAGService._looks_like_followup_query("apa itu riba")
     assert RAGService._should_use_history_for_query("bagaimana penerapannya di kehidupan sekarang")
+    assert RAGService._should_use_history_for_query("ya, bahas lebih jauh")
     assert not RAGService._should_use_history_for_query("hukum riba menurut al quran")
     assert not RAGService._should_use_history_for_query("hukum rokok")
+
+
+def test_select_user_references_keeps_card_for_followup_thematic_query():
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="ya bahas lebih jauh",
+        retrieval_query="ya bahas lebih jauh",
+    )
+    refs = [
+        ReferensiItem(
+            skor_kemiripan=0.91,
+            surah="Al-Ahzab",
+            ayat=31,
+            juz=22,
+            halaman=422,
+            teks_arab="...",
+            terjemahan="...",
+            transliterasi="...",
+            tafsir_wajiz="...",
+            tafsir_tahlili="...",
+        )
+    ]
+
+    selected = helpers.select_user_references(intent, "ya, bahas lebih jauh", refs)
+
+    assert len(selected) == 1
+    assert selected[0].surah == "Al-Ahzab"
+    assert selected[0].ayat == 31
 
 
 def test_build_recent_history_window_keeps_relevant_turns():
@@ -84,6 +147,86 @@ def test_extract_history_topic_keywords_prioritizes_domain_topic():
     keywords = helpers.extract_history_topic_keywords(history, max_items=6, max_keywords=4)
 
     assert "riba" in keywords
+
+
+def test_semantic_theme_candidates_capture_women_work_fatigue_query():
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="tampilkan ayat yang membahas tentang perempuan yang tetap bekerja meskipun sudah lelah",
+        retrieval_query="tampilkan ayat yang membahas tentang perempuan yang tetap bekerja meskipun sudah lelah",
+    )
+
+    candidates = RetrievalCoordinator._build_semantic_theme_candidates(intent)
+
+    assert candidates
+    assert any("perempuan" in candidate or "laki laki" in candidate for candidate in candidates)
+
+
+def test_semantic_theme_candidates_empty_for_explicit_reference_query():
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="tafsir an nisa ayat 124 tentang perempuan bekerja",
+        retrieval_query="tafsir an nisa ayat 124 tentang perempuan bekerja",
+        explicit_surah="An-Nisa",
+        explicit_surahs=["An-Nisa"],
+        explicit_ayat=124,
+    )
+
+    candidates = RetrievalCoordinator._build_semantic_theme_candidates(intent)
+
+    assert candidates == []
+
+
+def test_implicit_thematic_signal_detected_for_relational_theme_query():
+    query = "tampilkan ayat tentang perempuan yang tetap bekerja meskipun sudah lelah"
+
+    assert RetrievalCoordinator._contains_implicit_thematic_signal(query)
+
+
+def test_implicit_thematic_signal_not_detected_for_direct_reference_query():
+    query = "tafsir surah an nisa ayat 124"
+
+    assert not RetrievalCoordinator._contains_implicit_thematic_signal(query)
+
+
+@pytest.mark.asyncio
+async def test_collect_candidate_queries_applies_semantic_bridge_cap_and_rewrite():
+    coordinator = RetrievalCoordinator.__new__(RetrievalCoordinator)
+    coordinator._cfg = RetrievalConfig(
+        enable_ambiguous_query_rewrite=True,
+        enable_retrieval_escalation=True,
+        enable_semantic_theme_bridge=True,
+        semantic_theme_bridge_max_candidates=2,
+        retrieval_borderline_margin=0.04,
+        retrieval_escalation_hnsw_ef=256,
+        retrieval_escalation_exact=False,
+        retrieval_quality_min_hits=2,
+        retrieval_quality_floor_score=0.60,
+        followup_history_turn_limit=8,
+        followup_history_item_chars=320,
+        followup_history_total_chars=2800,
+        followup_rewrite_max_chars=2600,
+    )
+    coordinator._llm = type("LLMStub", (), {})()
+    coordinator._llm.refine_search_query = AsyncMock(return_value="amal perempuan dalam ujian")
+
+    intent = QueryIntent(
+        kind=QueryIntentKind.ASK_TEMA,
+        normalized_query="tampilkan ayat tentang perempuan yang tetap bekerja meskipun sudah lelah",
+        retrieval_query="tampilkan ayat tentang perempuan yang tetap bekerja meskipun sudah lelah",
+    )
+
+    candidates = await coordinator._collect_candidate_queries(
+        pertanyaan=intent.normalized_query,
+        intent=intent,
+        retrieval_query=intent.retrieval_query,
+        riwayat_percakapan=[],
+    )
+
+    assert candidates[0] == intent.retrieval_query
+    assert "amal perempuan dalam ujian" in candidates
+    # Base query + maksimal 2 semantic bridge + 1 rewrite.
+    assert len(candidates) <= 4
 
 
 @pytest.mark.asyncio
@@ -401,7 +544,8 @@ async def test_stream_answer_delivers_raw_llm_response():
 
     response = events[-1]["response"]
     assert "Metadata rujukan utama:" not in response["jawaban_llm"]
-    assert "Berdasarkan rujukan yang tersedia" in response["jawaban_llm"]
+    assert "Ayat ini menegaskan bahwa riba tidak disamakan dengan jual beli yang halal." in response["jawaban_llm"]
+    assert "Berdasarkan rujukan yang tersedia" not in response["jawaban_llm"]
 
 
 def test_ensure_session_budget_raises_when_client_total_exceeds_limit():

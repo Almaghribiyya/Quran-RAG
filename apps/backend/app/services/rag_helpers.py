@@ -100,9 +100,14 @@ def query_kind_label(intent: QueryIntent) -> str:
 def is_refusal_answer(answer_text: str) -> bool:
     normalized = normalize_query_text(answer_text)
     refusal_markers = (
+        "tidak menemukan ayat",
+        "tidak menemukan ayat dalam sumber",
+        "saya tidak menemukan ayat",
+        "mohon maaf, saya tidak menemukan ayat",
         "di luar domain",
         "belum menemukan penjelasan spesifik",
         "belum memiliki data ayat",
+        "belum menemukan rujukan ayat",
         "silakan coba kata kunci lain",
         "tidak memiliki informasi",
         "di luar jangkauan",

@@ -40,6 +40,7 @@ class ChatViewModel extends ChangeNotifier {
   // WARNING: Hanya satu request aktif per ViewModel; membuat request paralel
   // akan menimpa referensi client ini dan mempersulit stop/cancel.
   http.Client? _activeClient;
+  bool _stopRequested = false;
 
   String? _currentUid;
 
@@ -291,6 +292,7 @@ class ChatViewModel extends ChangeNotifier {
   // WARNING: Jangan reuse `_activeClient` setelah `close()`, buat instance baru.
   void stopResponse() {
     if (!isLoading || _activeClient == null) return;
+    _stopRequested = true;
     _activeClient!.close();
     _activeClient = null;
     // State final (`isLoading=false`) diselesaikan di `finally` sendMessage.
@@ -370,6 +372,7 @@ class ChatViewModel extends ChangeNotifier {
     _scrollToBottom();
 
     // WHY: Isolasi lifecycle per request agar stop hanya mengenai request aktif.
+    _stopRequested = false;
     _activeClient = http.Client();
 
     // WHY: History harus mengecualikan prompt yang baru dikirim agar backend
@@ -435,6 +438,7 @@ class ChatViewModel extends ChangeNotifier {
       // WHY: Stop adalah aksi eksplisit user, bukan fault sistem.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
+      lastError = null;
 
       sessions[sessionIndex].messages.add(
         MessageModel(
@@ -448,6 +452,20 @@ class ChatViewModel extends ChangeNotifier {
       // WHY: Error mapping dari service menjaga pesan konsisten lintas flow.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
+
+      // WHY: Jika user sudah menekan Stop, prioritaskan status pembatalan.
+      if (_stopRequested) {
+        lastError = null;
+        sessions[sessionIndex].messages.add(
+          MessageModel(
+            id: DateTime.now().toString(),
+            text: 'Response dihentikan.',
+            sender: MessageSender.ai,
+            timestamp: DateTime.now(),
+          ),
+        );
+        return;
+      }
 
       // WHY: UI menampilkan tombol khusus login ulang ketika token invalid.
       if (e.statusCode == 401) {
@@ -469,6 +487,20 @@ class ChatViewModel extends ChangeNotifier {
       // WARNING: Jangan tampilkan exception mentah ke pengguna akhir.
       sessionIndex = sessions.indexWhere((s) => s.id == targetSessionId);
       if (sessionIndex == -1) return;
+
+      // WHY: Menangani race-condition saat cancel menghasilkan exception generik.
+      if (_stopRequested) {
+        lastError = null;
+        sessions[sessionIndex].messages.add(
+          MessageModel(
+            id: DateTime.now().toString(),
+            text: 'Response dihentikan.',
+            sender: MessageSender.ai,
+            timestamp: DateTime.now(),
+          ),
+        );
+        return;
+      }
 
       String fallbackMsg =
           "Maaf, terjadi kesalahan yang tidak terduga. "
@@ -506,6 +538,7 @@ class ChatViewModel extends ChangeNotifier {
       );
     } finally {
       _activeClient = null;
+      _stopRequested = false;
       isLoading = false;
       notifyListeners();
       _scrollToBottom();

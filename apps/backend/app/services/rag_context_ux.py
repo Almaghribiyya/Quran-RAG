@@ -88,10 +88,7 @@ def build_system_identity_answer() -> str:
     return (
         "Qur'an RAG adalah asisten tanya jawab khusus Al-Qur'an yang adaptif, "
         "didukung oleh database Tafsir Kemenag RI dan teknologi pencarian semantik modern.\n\n"
-        "Manfaat aplikasi ini dan keunggulan adaptif saya mencakup:\n"
-        "- **Toleransi Typo**: Memahami pertanyaan meskipun ada kesalahan ketik (mis. 'sholat', 'ustadz', 'muhrim').\n"
-        "- **Bahasa Awam**: Mengerti istilah populer seperti 'pacaran', 'pinjol', 'rejeki', 'toxic', atau 'healing' dan menghubungkannya ke konsep Al-Qur'an yang relevan.\n"
-        "- **Konteks Cerdas**: Mendukung diskusi lanjutan (multi-turn) dengan mengingat topik sebelumnya tanpa mencampurnya dengan topik baru.\n"
+        "Manfaat aplikasi ini mencakup:\n"
         "- **Transparansi**: Memberikan rujukan ayat dan metadata (juz, halaman) secara akurat atau mengakui jika data tidak tersedia.\n\n"
         "Yang bisa saya bantu:\n"
         "- Menjelaskan tafsir ayat, kisah nabi (ibrah), dan tema-tema tematik (zakat, sabar, hukum, dll).\n"

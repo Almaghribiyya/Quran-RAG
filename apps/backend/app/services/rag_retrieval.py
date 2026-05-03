@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class RetrievalConfig:
     enable_ambiguous_query_rewrite: bool
     enable_retrieval_escalation: bool
+    enable_semantic_theme_bridge: bool
+    semantic_theme_bridge_max_candidates: int
     retrieval_borderline_margin: float
     retrieval_escalation_hnsw_ef: int
     retrieval_escalation_exact: bool
@@ -80,7 +82,34 @@ class RetrievalCoordinator:
         if helpers.should_use_history_for_query(intent.normalized_query):
             return True
         token_count = len([token for token in intent.normalized_query.split() if token])
-        return token_count <= 4 and bool(riwayat_percakapan)
+        if token_count <= 4 and bool(riwayat_percakapan):
+            return True
+        return (
+            intent.kind == QueryIntentKind.ASK_TEMA
+            and self._contains_implicit_thematic_signal(intent.normalized_query)
+        )
+
+    @staticmethod
+    def _contains_implicit_thematic_signal(normalized_query: str) -> bool:
+        query = normalized_query or ""
+        if not query:
+            return False
+        # Frasa relasional ini sering muncul pada kueri implisit yang tidak menyebut ayat secara eksplisit.
+        relation_signal = bool(
+            re.search(
+                r"\b(meskipun|meski|walaupun|walau|tetap|namun|sedangkan|padahal|"
+                r"ketika|saat|sudah|masih)\b",
+                query,
+            )
+        )
+        domain_signal = bool(
+            re.search(
+                r"\b(ayat|al quran|quran|tafsir|hikmah|hukum|perempuan|wanita|"
+                r"kerja|bekerja|usaha|ikhtiar|lelah|sabar|ujian)\b",
+                query,
+            )
+        )
+        return relation_signal and domain_signal
 
     @staticmethod
     def _has_deictic_surah_marker(normalized_query: str) -> bool:
@@ -125,18 +154,86 @@ class RetrievalCoordinator:
         Tujuan: Memperbesar peluang pencarian menangkap ayat yang sesuai jika query awal tidak cukup kaya fitur.
         """
         candidates = [retrieval_query]
+        if self._cfg.enable_semantic_theme_bridge:
+            bridge_candidates = self._build_semantic_theme_candidates(intent)
+            max_bridge = max(0, self._cfg.semantic_theme_bridge_max_candidates)
+            if max_bridge:
+                bridge_candidates = bridge_candidates[:max_bridge]
+            for semantic_query in bridge_candidates:
+                if semantic_query not in candidates:
+                    candidates.append(semantic_query)
         if not self._is_ambiguous_query_candidate(intent, riwayat_percakapan):
             return candidates
 
+        implicit_hint = "implicit_thematic" if self._contains_implicit_thematic_signal(intent.normalized_query) else "none"
         context_hint = (
             f"mode=ambiguity_disambiguation; kind={intent.kind.value}; "
-            f"surah={intent.explicit_surah or '-'}; fields={','.join(intent.requested_metadata_fields) or '-'}"
+            f"surah={intent.explicit_surah or '-'}; fields={','.join(intent.requested_metadata_fields) or '-'}; "
+            f"implicit={implicit_hint}"
         )
         refined = await self._llm.refine_search_query(pertanyaan, context_hint=context_hint)
         refined = refined.strip()
         if refined and refined not in candidates:
             candidates.append(refined)
         return candidates
+
+    @staticmethod
+    def _build_semantic_theme_candidates(intent: QueryIntent) -> list[str]:
+        """
+        Menambahkan jangkar semantik untuk query tematik yang sangat implisit.
+        Tujuan: Mengurangi false-negative saat istilah pengguna tidak muncul eksplisit di redaksi ayat.
+        """
+        if (
+            intent.kind != QueryIntentKind.ASK_TEMA
+            or intent.explicit_surah
+            or intent.explicit_ayat is not None
+        ):
+            return []
+
+        normalized = intent.normalized_query or ""
+        if not normalized:
+            return []
+
+        has_women_signal = bool(re.search(r"\b(perempuan|wanita|ibu|muslimah)\b", normalized))
+        has_men_signal = bool(re.search(r"\b(laki laki|pria|lelaki|suami)\b", normalized))
+        has_work_signal = bool(
+            re.search(r"\b(kerja|bekerja|ikhtiar|usaha|beramal|nafkah)\b", normalized)
+        )
+        has_fatigue_signal = bool(re.search(r"\b(lelah|letih|capek|kelelahan)\b", normalized))
+        has_hardship_signal = bool(re.search(r"\b(sulit|kesulitan|berat|ujian|cobaan)\b", normalized))
+        has_patience_signal = bool(re.search(r"\b(sabar|tabah|teguh)\b", normalized))
+
+        candidates: list[str] = []
+
+        if has_work_signal:
+            candidates.extend(
+                [
+                    "setiap manusia memperoleh apa yang diusahakan",
+                    "Allah tidak menyia nyiakan amal orang beriman",
+                ]
+            )
+        if has_women_signal or has_men_signal:
+            candidates.extend(
+                [
+                    "amal saleh laki laki dan perempuan beriman balasan tidak dizalimi",
+                    "mukmin laki laki dan perempuan Allah sediakan ampunan dan pahala besar",
+                ]
+            )
+        if has_fatigue_signal or has_hardship_signal:
+            candidates.extend(
+                [
+                    "Allah tidak membebani seseorang melampaui kesanggupannya",
+                    "bersama kesulitan ada kemudahan",
+                ]
+            )
+        if has_patience_signal or has_fatigue_signal or has_hardship_signal:
+            candidates.append("Allah bersama orang orang yang sabar")
+
+        unique_candidates: list[str] = []
+        for candidate in candidates:
+            if candidate and candidate not in unique_candidates:
+                unique_candidates.append(candidate)
+        return unique_candidates
 
     async def _retrieve_with_query(
         self,

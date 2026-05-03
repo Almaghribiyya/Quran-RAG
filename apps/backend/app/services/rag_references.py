@@ -5,6 +5,21 @@ from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_qu
 from app.services.surah_utils import detect_surah_from_query
 
 
+def _looks_like_no_answer(text: str) -> bool:
+    normalized = normalize_query_text(text or "")
+    no_answer_markers = (
+        "tidak menemukan ayat",
+        "tidak menemukan rujukan ayat",
+        "belum menemukan rujukan ayat",
+        "belum memiliki data ayat",
+        "belum menemukan penjelasan spesifik",
+        "di luar domain",
+        "silakan coba kata kunci lain",
+        "mohon maaf, saya tidak menemukan ayat",
+    )
+    return any(marker in normalized for marker in no_answer_markers)
+
+
 def normalize_reference_surah_key(surah_name: str) -> str:
     return normalize_query_text(surah_name).replace("'", "").strip()
 
@@ -102,6 +117,8 @@ def validate_answer_claims_against_references(
 def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent: QueryIntent) -> str:
     if not referensi:
         return jawaban
+    if _looks_like_no_answer(jawaban):
+        return jawaban
     allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi if answer_mentions_reference(jawaban, ref)]
     if intent.explicit_ayat_range:
         allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(5, len(referensi))]]
@@ -111,8 +128,10 @@ def align_answer_citations(jawaban: str, referensi: list[ReferensiItem], intent:
         allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(3, len(referensi))]]
     elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and (intent.full_scope_requested or not allowed):
         allowed = [f"{ref.surah}:{ref.ayat}" for ref in referensi[: min(3, len(referensi))]]
-    elif not allowed:
+    elif intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and not allowed:
         allowed = [f"{referensi[0].surah}:{referensi[0].ayat}"]
+    elif not allowed:
+        return jawaban
 
     footer = "\n\n**Rujukan ayat:**\n" + "\n".join(f"- {ref}" for ref in allowed)
     if "rujukan ayat" not in jawaban.lower():
@@ -135,12 +154,17 @@ def select_answer_aligned_references(
 ) -> list[ReferensiItem]:
     if not referensi:
         return []
+    if _looks_like_no_answer(jawaban):
+        return []
     matched = [ref for ref in referensi if answer_mentions_reference(jawaban, ref)]
     if intent.explicit_ayat_range:
         return referensi[: min(5, len(referensi))]
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
         return (matched or referensi)[:1]
-    if intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}:
+    if intent.kind == QueryIntentKind.ASK_TEMA:
+        source = matched if matched else referensi[:1]
+        return source[: min(3, len(source))]
+    if intent.kind == QueryIntentKind.ASK_KISAH:
         source = matched if matched else referensi
         return source[: min(3, len(source))]
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and len(intent.explicit_surahs) >= 2:

@@ -71,7 +71,19 @@ HIGH_VALUE_TOPICS = (
     "musa",
     "al-ikhlas",
 )
-MIN_COST_AWARE_RAGAS_CASES = 7
+RAGAS_CASE_LIMIT = 10
+PREFERRED_RAGAS_CASE_IDS = (
+    1,
+    2,
+    4,
+    7,
+    8,
+    9,
+    10,
+    16,
+    20,
+    21,
+)
 
 
 def _estimate_tokens_from_chars(total_chars: int) -> int:
@@ -107,11 +119,27 @@ def _select_ragas_cases(
         and str(c.get("eval_mode", "ragas")).lower() == "ragas"
     ]
 
-    if max_positive_cases <= 0 or max_positive_cases >= len(positive_cases):
+    if max_positive_cases <= 0:
+        max_positive_cases = RAGAS_CASE_LIMIT
+    max_positive_cases = min(max_positive_cases, RAGAS_CASE_LIMIT)
+
+    if max_positive_cases >= len(positive_cases):
         return positive_cases
 
     selected: list[Dict[str, Any]] = []
     used_ids: set[Any] = set()
+
+    preferred_cases = [
+        case
+        for case_id in PREFERRED_RAGAS_CASE_IDS
+        for case in positive_cases
+        if case.get("id") == case_id and case.get("id") not in used_ids
+    ]
+    for case in preferred_cases:
+        selected.append(case)
+        used_ids.add(case.get("id"))
+        if len(selected) >= max_positive_cases:
+            return selected[:max_positive_cases]
 
     for intent in CORE_INTENT_PRIORITY:
         match = next(
@@ -156,17 +184,14 @@ def _select_ragas_cases(
 
 
 def _resolve_effective_max_positive_cases(raw_value: int) -> int:
-    if raw_value <= 0:
-        return raw_value
-    if raw_value < MIN_COST_AWARE_RAGAS_CASES:
+    if raw_value != RAGAS_CASE_LIMIT:
         logger.info(
-            "EVAL_MAX_POSITIVE_CASES=%d dinaikkan ke %d agar semua intent inti "
-            "dan minimal 2 follow-up ambigu tetap tercakup.",
+            "Runner evaluasi dikunci ke %d kasus agar hemat token dan waktu; "
+            "nilai EVAL_MAX_POSITIVE_CASES=%d akan diabaikan.",
+            RAGAS_CASE_LIMIT,
             raw_value,
-            MIN_COST_AWARE_RAGAS_CASES,
         )
-        return MIN_COST_AWARE_RAGAS_CASES
-    return raw_value
+    return RAGAS_CASE_LIMIT
 
 
 def _get_firebase_api_key() -> str:

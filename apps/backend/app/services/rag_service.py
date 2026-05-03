@@ -131,6 +131,10 @@ class RAGService:
             config=RetrievalConfig(
                 enable_ambiguous_query_rewrite=settings.rag_enable_ambiguous_query_rewrite,
                 enable_retrieval_escalation=settings.rag_enable_retrieval_escalation,
+                enable_semantic_theme_bridge=settings.rag_enable_semantic_theme_bridge,
+                semantic_theme_bridge_max_candidates=max(
+                    0, settings.rag_semantic_theme_bridge_max_candidates
+                ),
                 retrieval_borderline_margin=max(0.0, settings.rag_retrieval_borderline_margin),
                 retrieval_escalation_hnsw_ef=max(0, settings.rag_retrieval_escalation_hnsw_ef),
                 retrieval_escalation_exact=settings.rag_retrieval_escalation_exact,
@@ -600,7 +604,10 @@ class RAGService:
 
         yield {
             "type": "referensi",
-            "referensi": [ref.model_dump() for ref in prepared.referensi_user],
+            # Kirim empty preview lebih dulu agar UI tidak menampilkan kartu referensi
+            # yang belum tervalidasi terhadap jawaban final.
+            "referensi": [],
+            "is_preview": True,
             "skor_tertinggi": round(prepared.skor, 4),
             "pertanyaan": pertanyaan,
         }

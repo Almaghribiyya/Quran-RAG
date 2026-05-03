@@ -13,14 +13,16 @@ import 'package:frontend/services/nlp_service.dart';
 
 class MockHttpClient extends Mock implements http.Client {}
 
-class FakeUri extends Fake implements Uri {}\nclass FakeBaseRequest extends Fake implements http.BaseRequest {}
+class FakeUri extends Fake implements Uri {}
+class FakeBaseRequest extends Fake implements http.BaseRequest {}
 
 void main() {
   late NlpService service;
   late MockHttpClient mockClient;
 
   setUpAll(() {
-    registerFallbackValue(FakeUri());\n    registerFallbackValue(FakeBaseRequest());
+    registerFallbackValue(FakeUri());
+    registerFallbackValue(FakeBaseRequest());
   });
 
   setUp(() {

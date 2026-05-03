@@ -264,9 +264,10 @@ def is_greeting_query(query: str) -> bool:
 def is_gratitude_query(query: str) -> bool:
     """Mendeteksi ucapan terima kasih. Tujuan: Membalas dengan sopan tanpa perlu pencarian database."""
     normalized = normalize_query_text(query)
-    if not normalized:
+    normalized_loose = _normalize_loose_text(query)
+    if not normalized and not normalized_loose:
         return False
-    return normalized in {
+    gratitude_forms = {
         "terima kasih",
         "makasih",
         "makasih ya",
@@ -274,6 +275,9 @@ def is_gratitude_query(query: str) -> bool:
         "thank you",
         "syukran",
     }
+    # WHY: Jangan bergantung penuh pada autocorrect, karena fuzzy correction bisa
+    # mengubah "kasih" menjadi token lain (contoh: "kekasih") dan mematahkan intent gratitude.
+    return normalized in gratitude_forms or normalized_loose in gratitude_forms
 
 
 def is_acknowledgement_query(query: str) -> bool:
@@ -315,7 +319,8 @@ def is_context_dependent_followup(query: str) -> bool:
         re.search(
             r"\b(lanjutkan|jelaskan lagi|teruskan|yang terakhir|ayatnya|surahnya|"
             r"surah ini|surah itu|surah tersebut|ayat ini|ayat itu|ayat tersebut|"
-            r"maksudnya|bagaimana penerapannya|apa hikmahnya|ringkasnya|lebih detail)\b",
+            r"maksudnya|bagaimana penerapannya|apa hikmahnya|ringkasnya|lebih detail|"
+            r"bahas lebih jauh|bahas lebih lanjut|mendalami lebih lanjut|dalami lebih lanjut)\b",
             normalized,
         )
     )
@@ -423,8 +428,11 @@ def _contains_system_identity_signal(normalized: str) -> bool:
     return bool(
         re.search(
             r"\b(siapa\s+kamu|apa\s+itu\s+qur[' ]?an\s+rag|identitas\s+sistem|"
+            r"identitas(?:\s+(?:kamu|mu|sistem|aplikasi))?|"
             r"kamu\s+bisa\s+apa|fitur(?:nya)?\s+apa|fungsi(?:nya)?\s+apa|"
-            r"kegunaan(?:nya)?\s+apa|cakupan(?:nya)?\s+apa|apa\s+yang\s+bisa\s+kamu\s+bantu|"
+            r"fungsi(?:\s+(?:kamu|mu|sistem|aplikasi))?|"
+            r"kegunaan(?:nya)?\s+apa|kegunaan(?:\s+(?:kamu|mu|sistem|aplikasi))?|"
+            r"cakupan(?:nya)?\s+apa|apa\s+yang\s+bisa\s+kamu\s+bantu|"
             r"manfaat(?:nya)?\s+aplikasi|aplikasi\s+ini|keunggulan|manfaat\s+sistem)\b",
             normalized,
         )

@@ -14,6 +14,7 @@ from app.services.query_intent import QueryIntentKind, autocorrect_query_text, c
         ("makasih", QueryIntentKind.ASK_TEMA, None, None, []),
         ("bantu saya", QueryIntentKind.ASK_TEMA, None, None, []),
         ("apa yang bisa kamu bantu", QueryIntentKind.ASK_SYSTEM_IDENTITY, None, None, []),
+        ("jelaskan dengan ringkas identitas dan kegunaan kamu", QueryIntentKind.ASK_SYSTEM_IDENTITY, None, None, []),
         ("cara pakai", QueryIntentKind.ASK_TEMA, None, None, []),
         ("siapa kamu", QueryIntentKind.ASK_SYSTEM_IDENTITY, None, None, []),
         ("tolong ringkas percakapan ini", QueryIntentKind.ASK_CONVERSATION_SUMMARY, None, None, []),
@@ -82,6 +83,7 @@ def test_autocorrect_query_text_fixes_common_typos(query, expected):
         ("cara pakai", "Saya bisa membantu"),
         ("ok", "Baik. Silakan lanjutkan"),
         ("jelaskan lagi maksud ayat tersebut", "Saya membutuhkan konteks yang lebih spesifik"),
+        ("ya, bahas lebih jauh", "Saya membutuhkan konteks yang lebih spesifik"),
         ("berikan saya tafsir surah ini ayat 5", "Saya membutuhkan nama surah terlebih dahulu"),
     ],
 )
@@ -118,6 +120,19 @@ def test_help_response_stays_reference_free_and_user_friendly():
     assert response.referensi == []
     assert "Contoh pertanyaan" in response.jawaban_llm
     assert "Al-A'la" in response.jawaban_llm
+
+
+def test_identity_response_omits_overly_technical_capability_bullets():
+    service = build_service()
+    query = "siapa kamu dan apa yang bisa kamu lakukan?"
+    intent = classify_query_intent(query)
+
+    response = service._build_special_response(intent, query, [])
+
+    assert response is not None
+    assert "Toleransi Typo" not in response.jawaban_llm
+    assert "Bahasa Awam" not in response.jawaban_llm
+    assert "Konteks Cerdas" not in response.jawaban_llm
 
 
 @pytest.mark.parametrize(

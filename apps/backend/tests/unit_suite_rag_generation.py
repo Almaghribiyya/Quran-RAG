@@ -71,9 +71,9 @@ async def test_prepare_generation_returns_low_relevance_response(monkeypatch):
     prepared = await service._prepare_generation("Apa hukum riba?", 3, [])
 
     assert isinstance(prepared, QueryResponse)
-    assert "belum cukup kuat" in prepared.jawaban_llm
+    assert "belum menemukan rujukan ayat" in prepared.jawaban_llm
     assert "skor retrieval" not in prepared.jawaban_llm
-    assert prepared.referensi
+    assert prepared.referensi == []
     assert prepared.clarification_options
     assert prepared.pesan_moral_grounded == ""
 
@@ -86,10 +86,10 @@ async def test_prepare_generation_returns_mid_confidence_response_for_borderline
         normalized_query="apa hukum riba",
         retrieval_query="apa hukum riba",
     )
-    chunks = [Chunk(score=0.76)]
+    chunks = [Chunk(score=0.70)]
 
     async def _fake_retrieve_chunks(*args, **kwargs):
-        return chunks, 0.76, intent
+        return chunks, 0.70, intent
 
     monkeypatch.setattr(service, "_retrieve_chunks", _fake_retrieve_chunks)
 
