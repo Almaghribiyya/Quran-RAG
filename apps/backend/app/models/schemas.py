@@ -213,3 +213,69 @@ class HealthResponse(BaseModel):
     status: str
     message: str
     version: str
+
+
+class VectorInspectRequest(BaseModel):
+    """Payload untuk inspeksi representasi vektor retrieval dari Qdrant."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    pertanyaan: str = Field(
+        ...,
+        validation_alias=AliasChoices("pertanyaan", "question", "query"),
+        min_length=1,
+        max_length=500,
+        description="Pertanyaan yang akan di-embed untuk mencari vektor terdekat.",
+    )
+    top_k: int = Field(
+        1,
+        validation_alias=AliasChoices("top_k", "topK"),
+        ge=1,
+        le=5,
+        description="Jumlah kandidat poin yang dipertimbangkan saat inspeksi.",
+    )
+    include_full_vector: bool = Field(
+        False,
+        validation_alias=AliasChoices("include_full_vector", "includeFullVector"),
+        description=(
+            "Jika true, response menyertakan seluruh nilai vektor (mis. 768 dimensi). "
+            "Jika false, hanya preview vektor."
+        ),
+    )
+    vector_preview_size: int = Field(
+        12,
+        validation_alias=AliasChoices("vector_preview_size", "vectorPreviewSize"),
+        ge=4,
+        le=64,
+        description="Jumlah elemen awal vektor yang ditampilkan sebagai preview.",
+    )
+
+    @field_validator("pertanyaan", mode="before")
+    @classmethod
+    def _normalize_vector_query(cls, value):
+        return str(value or "").strip()
+
+
+class VectorInspectResponse(BaseModel):
+    """Response endpoint inspeksi vektor Qdrant."""
+
+    status: str = Field("success")
+    pertanyaan: str = Field(..., description="Echo query yang diinspeksi.")
+    score: float = Field(..., description="Skor similarity kandidat terpilih.")
+    point_id: str = Field(..., description="ID point Qdrant yang terambil.")
+    vector_dimension: int = Field(..., description="Jumlah dimensi vektor point.")
+    vector_preview: list[float] = Field(
+        default_factory=list,
+        description="Cuplikan awal nilai vektor.",
+    )
+    vector_full: list[float] = Field(
+        default_factory=list,
+        description=(
+            "Seluruh nilai vektor point jika `include_full_vector=true`; "
+            "kosong jika tidak diminta."
+        ),
+    )
+    metadata: dict = Field(
+        default_factory=dict,
+        description="Metadata ringkas payload point (surah, ayat, juz, halaman).",
+    )

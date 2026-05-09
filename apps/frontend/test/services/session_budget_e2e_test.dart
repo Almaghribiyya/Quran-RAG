@@ -2,20 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/services/nlp_service.dart';
 
-const _smokeBaseUrl = String.fromEnvironment(
-  'SMOKE_BASE_URL',
-  defaultValue: 'http://127.0.0.1:8011',
+const _integrationBaseUrl = String.fromEnvironment(
+  'INTEGRATION_BASE_URL',
+  defaultValue: 'http://127.0.0.1:8000',
 );
-const _smokeIdToken = String.fromEnvironment(
-  'SMOKE_ID_TOKEN',
+const _integrationIdToken = String.fromEnvironment(
+  'INTEGRATION_ID_TOKEN',
   defaultValue: '',
 );
 
 void main() {
   test('real request above session budget returns session budget message', () async {
     final service = NlpService(
-      baseUrl: _smokeBaseUrl,
-      authTokenProvider: () async => _smokeIdToken.isEmpty ? null : _smokeIdToken,
+      baseUrl: _integrationBaseUrl,
+      authTokenProvider: () async => _integrationIdToken.isEmpty ? null : _integrationIdToken,
     );
 
     final longText = 'x' * 950;

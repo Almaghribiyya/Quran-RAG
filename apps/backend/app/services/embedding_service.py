@@ -10,7 +10,7 @@ Referensi & Dependensi:
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from langchain_huggingface import HuggingFaceEmbeddings
 from qdrant_client import AsyncQdrantClient, QdrantClient, models
@@ -184,6 +184,98 @@ class EmbeddingService:
             reverse=True,
         )
         return chunks
+
+    @staticmethod
+    def _to_vector_list(raw_vector: Any) -> list[float]:
+        """
+        Normalisasi berbagai bentuk output vector Qdrant menjadi list float 1D.
+        Tujuan: Menjamin endpoint inspeksi dapat membaca vector unnamed maupun named vector.
+        """
+        if raw_vector is None:
+            return []
+
+        if hasattr(raw_vector, "model_dump"):
+            raw_vector = raw_vector.model_dump()
+
+        if isinstance(raw_vector, dict):
+            # Prioritaskan key umum unnamed/default.
+            for key in ("", "default", "text"):
+                candidate = raw_vector.get(key)
+                if isinstance(candidate, list) and candidate:
+                    if isinstance(candidate[0], list):
+                        return [float(x) for x in candidate[0]]
+                    return [float(x) for x in candidate]
+
+            # Fallback ke nilai list pertama yang valid.
+            for candidate in raw_vector.values():
+                if isinstance(candidate, list) and candidate:
+                    if isinstance(candidate[0], list):
+                        return [float(x) for x in candidate[0]]
+                    return [float(x) for x in candidate]
+            return []
+
+        if isinstance(raw_vector, list):
+            if raw_vector and isinstance(raw_vector[0], list):
+                return [float(x) for x in raw_vector[0]]
+            return [float(x) for x in raw_vector]
+
+        return []
+
+    @staticmethod
+    def _point_id_to_string(point_id: Any) -> str:
+        """
+        Konversi ID point Qdrant ke string aman untuk response JSON.
+        """
+        if point_id is None:
+            return ""
+        if hasattr(point_id, "num") and getattr(point_id, "num") is not None:
+            return str(getattr(point_id, "num"))
+        if hasattr(point_id, "uuid") and getattr(point_id, "uuid") is not None:
+            return str(getattr(point_id, "uuid"))
+        return str(point_id)
+
+    async def inspect_vector_sample(
+        self,
+        query: str,
+        top_k: int = 1,
+        vector_preview_size: int = 12,
+        include_full_vector: bool = False,
+    ) -> dict[str, Any] | None:
+        """
+        Ambil satu kandidat point retrieval beserta representasi vektornya dari Qdrant.
+        Tujuan: Mendukung kebutuhan observasi dimensi embedding (mis. 768) untuk verifikasi akademik/diagnostik.
+        """
+        query_vector = self._embeddings.embed_query(f"query: {query}")
+        response = await self._async_client.query_points(
+            collection_name=self._settings.qdrant_collection,
+            query=query_vector,
+            using="",
+            limit=max(1, int(top_k)),
+            with_payload=True,
+            with_vectors=True,
+        )
+        if not response.points:
+            return None
+
+        point = response.points[0]
+        vector_values = self._to_vector_list(getattr(point, "vector", None))
+        metadata = (getattr(point, "payload", {}) or {}).get("metadata", {}) or {}
+        preview_size = max(1, int(vector_preview_size))
+
+        return {
+            "score": _clamp_unit_score(float(getattr(point, "score", 0.0))),
+            "point_id": self._point_id_to_string(getattr(point, "id", None)),
+            "vector_dimension": len(vector_values),
+            "vector_preview": vector_values[:preview_size],
+            "vector_full": vector_values if include_full_vector else [],
+            "metadata": {
+                "surah": int(metadata.get("surah", 0)),
+                "nama_surah": sanitize_runtime_text(metadata.get("nama_surah", "")),
+                "ayat": int(metadata.get("ayat", 0)),
+                "juz": int(metadata.get("juz", 0)),
+                "halaman": int(metadata.get("halaman", 0)),
+            },
+        }
 
     def health_check(self) -> bool:
         """

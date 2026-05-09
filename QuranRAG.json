@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "60e2651a-78c1-4c3d-ae15-6dec2b41d7e4",
     "name": "QuranRAG Firebase Auth + API",
-    "description": "Collection untuk login Firebase (REST) lalu menguji endpoint tunggal backend Quran RAG `/api/ask/stream` dengan Bearer ID token. Payload referensi runtime memakai satu skor canonical `skor_kemiripan`, metadata alias surah dijawab jujur bila field alias resmi belum tersedia, dan marker internal seperti `<conversation_history>` tidak boleh bocor ke jawaban user-facing. Koleksi juga mencakup regresi multi-surah agar referensi user-facing tetap konsisten pada query lintas-surah.",
+    "description": "Collection untuk login Firebase (REST) lalu menguji endpoint utama backend Quran RAG `/api/ask/stream` dengan Bearer ID token. Payload referensi runtime memakai satu skor canonical `skor_kemiripan`, metadata alias surah dijawab jujur bila field alias resmi belum tersedia, dan marker internal seperti `<conversation_history>` tidak boleh bocor ke jawaban user-facing. Koleksi juga mencakup regresi multi-surah agar referensi user-facing tetap konsisten pada query lintas-surah, serta endpoint inspeksi vektor `POST /api/vector/inspect` untuk verifikasi representasi embedding Qdrant (dimensi 768).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "47768860"
   },
@@ -496,7 +496,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"pertanyaan\": \"lanjutkan pembahasan ini\",\n  \"top_k\": 3,\n  \"session_total_chars\": 9500\n}"
+          "raw": "{\n  \"pertanyaan\": \"lanjutkan pembahasan ini\",\n  \"top_k\": 3,\n  \"session_total_chars\": 120000,\n  \"session_total_tokens\": 40000\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/ask/stream",
@@ -509,7 +509,7 @@
             "stream"
           ]
         },
-        "description": "Skenario guard limit sesi. Berguna untuk memastikan backend mengembalikan pesan `session_budget_exceeded` yang ramah pengguna."
+        "description": "Skenario guard limit sesi. Nilai char/token sengaja dibuat melampaui default backend agar respons `422 session_budget_exceeded` dapat tervalidasi secara konsisten."
       },
       "response": []
     },
@@ -586,6 +586,68 @@
           ]
         },
         "description": "Skenario regresi multi-surah untuk memastikan jawaban tetap grounded dan referensi user-facing tidak kosong setelah patch classifier intent."
+      },
+      "response": []
+    },
+    {
+      "name": "12) Vector Inspect - Qdrant 768D (Auth)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Response status valid', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 401, 404, 429, 500]);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test('Dimension is 768', function () {",
+              "    pm.expect(data.vector_dimension).to.eql(768);",
+              "  });",
+              "  pm.test('Vector preview exists', function () {",
+              "    pm.expect(Array.isArray(data.vector_preview)).to.eql(true);",
+              "    pm.expect(data.vector_preview.length).to.be.greaterThan(0);",
+              "  });",
+              "  pm.test('Metadata basic fields available', function () {",
+              "    pm.expect(data).to.have.property('metadata');",
+              "    pm.expect(data.metadata).to.have.property('surah');",
+              "    pm.expect(data.metadata).to.have.property('ayat');",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{idToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pertanyaan\": \"jelaskan hukum riba dalam al-qur'an\",\n  \"top_k\": 1,\n  \"include_full_vector\": false,\n  \"vector_preview_size\": 16\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/vector/inspect",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "vector",
+            "inspect"
+          ]
+        },
+        "description": "Endpoint inspeksi vektor Qdrant untuk menampilkan dimensi embedding retrieval (target 768D) dan cuplikan nilai vektor."
       },
       "response": []
     }
