@@ -125,7 +125,7 @@ void main() {
     test('422 throw NlpException validasi', () async {
       when(() => mockClient.send(any())).thenAnswer((_) async {
         return http.StreamedResponse(
-            Stream.value(utf8.encode('data: {"type": "complete", "response": ' + 'Unprocessable Entity' + '}\n\n')),
+            Stream.value(utf8.encode('data: {"type": "complete", "response": ' 'Unprocessable Entity' '}\n\n')),
             422,
         );
       });

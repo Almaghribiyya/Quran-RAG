@@ -131,12 +131,6 @@ class _ReferenceDetailTile extends StatelessWidget {
 
   final VerseReference reference;
 
-  String _previewText(String text, {int maxChars = 240}) {
-    final value = text.trim();
-    if (value.length <= maxChars) return value;
-    return '${value.substring(0, maxChars).trimRight()}...';
-  }
-
   Widget _buildMetaChip(BuildContext context, String label, String value) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
@@ -190,18 +184,6 @@ class _ReferenceDetailTile extends StatelessWidget {
             color: AppColors.primary,
           ),
         ),
-        subtitle: reference.translation.isNotEmpty
-            ? Text(
-                _previewText(reference.translation, maxChars: 110),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.roboto(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: isDark ? AppColors.gray400 : AppColors.gray500,
-                ),
-              )
-            : null,
         children: [
           // Metadata Lengkap
           Container(

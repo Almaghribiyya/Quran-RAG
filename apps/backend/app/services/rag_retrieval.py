@@ -17,6 +17,51 @@ from app.services.query_intent import QueryIntent, QueryIntentKind
 
 logger = logging.getLogger(__name__)
 
+_FOCUS_TOKEN_STOPWORDS = {
+    "apa",
+    "siapa",
+    "bagaimana",
+    "mengapa",
+    "kenapa",
+    "jelaskan",
+    "tolong",
+    "dalam",
+    "tentang",
+    "yang",
+    "dan",
+    "atau",
+    "untuk",
+    "dengan",
+    "menurut",
+    "pada",
+    "itu",
+    "ini",
+    "al",
+    "quran",
+    "alquran",
+    "surah",
+    "surat",
+    "ayat",
+    "hukum",
+    "tafsir",
+    "tema",
+    "kisah",
+    "perilaku",
+    "kepada",
+    "terhadap",
+    "memandang",
+}
+
+_SEMANTIC_FOCUS_PATTERNS: dict[str, str] = {
+    "riba": r"\b(riba|bunga|ribawi)\b",
+    "mencuri": r"\b(mencuri|pencuri|pencurian|curi|maling|potong)\b",
+    "orang_tua": r"\b(orang tua|kedua orang tua|ibu bapak|ayah ibu|walidain|ayah|ibu)\b",
+    "durhaka_orang_tua": (
+        r"\b(durhaka|membangkang|membentak|menyakiti|ah kepada orang tua|"
+        r"berbakti|berbuat baik|lemah lembut)\b"
+    ),
+}
+
 
 @dataclass(frozen=True)
 class RetrievalConfig:
@@ -202,6 +247,18 @@ class RetrievalCoordinator:
         has_fatigue_signal = bool(re.search(r"\b(lelah|letih|capek|kelelahan)\b", normalized))
         has_hardship_signal = bool(re.search(r"\b(sulit|kesulitan|berat|ujian|cobaan)\b", normalized))
         has_patience_signal = bool(re.search(r"\b(sabar|tabah|teguh)\b", normalized))
+        has_parent_signal = bool(
+            re.search(
+                r"\b(orang tua|ayah|ibu|ibu bapak|ayah ibu|walidain|kedua orang tua)\b",
+                normalized,
+            )
+        )
+        has_disobedience_signal = bool(
+            re.search(
+                r"\b(durhaka|membangkang|membentak|menyakiti|ah kepada orang tua)\b",
+                normalized,
+            )
+        )
 
         candidates: list[str] = []
 
@@ -228,6 +285,23 @@ class RetrievalCoordinator:
             )
         if has_patience_signal or has_fatigue_signal or has_hardship_signal:
             candidates.append("Allah bersama orang orang yang sabar")
+        if has_parent_signal:
+            candidates.extend(
+                [
+                    "berbuat baik kepada kedua orang tua dan berkata lemah lembut",
+                    "bersyukur kepada Allah dan kepada kedua orang tua",
+                ]
+            )
+        if has_parent_signal and has_disobedience_signal:
+            candidates.extend(
+                [
+                    "larangan berkata ah kepada kedua orang tua dan perintah berbuat mulia",
+                    "larangan durhaka kepada orang tua dan perintah berbakti",
+                    "jangan berkata ah kepada kedua orang tua dan ucapkan perkataan mulia",
+                    "berbuat baik kepada kedua orang tua ibu mengandung dan menyapih",
+                    "wahai tuhanku sayangilah kedua orang tua sebagaimana mereka mendidikku",
+                ]
+            )
 
         unique_candidates: list[str] = []
         for candidate in candidates:
@@ -323,6 +397,7 @@ class RetrievalCoordinator:
         chunks: list[RetrievedChunk],
         top_score: float,
         threshold: float,
+        intent: QueryIntent,
     ) -> bool:
         """
         Mengevaluasi kualitas set dokumen hasil pencarian.
@@ -336,8 +411,118 @@ class RetrievalCoordinator:
         )
         strong_hits = sum(1 for chunk in chunks if chunk.score >= quality_floor)
         if strong_hits >= self._cfg.retrieval_quality_min_hits:
+            # Skor tinggi saja belum cukup: pastikan topik inti kueri juga
+            # benar-benar muncul pada kandidat ayat agar tidak terjadi
+            # semantic drift (contoh: kueri "riba" tetapi hit teratas membahas tema lain).
+            if self._has_focus_keyword_mismatch(chunks, intent):
+                return True
             return False
         return top_score < threshold
+
+    @staticmethod
+    def _extract_focus_keywords(normalized_query: str) -> set[str]:
+        tokens = set(re.findall(r"[a-z0-9']{3,}", normalized_query or ""))
+        keywords: set[str] = set()
+        for token in tokens:
+            if token in _FOCUS_TOKEN_STOPWORDS:
+                continue
+            keywords.add(token.replace("'", ""))
+        return keywords
+
+    @staticmethod
+    def _chunk_searchable_text(chunk: RetrievedChunk) -> str:
+        return (
+            (
+                (chunk.nama_surah or "")
+                + " "
+                + (chunk.terjemahan or "")
+                + " "
+                + (chunk.tafsir_wajiz or "")
+                + " "
+                + (getattr(chunk, "tafsir_tahlili", "") or "")[:280]
+            ).lower()
+        )
+
+    def _semantic_focus_patterns_for_query(self, normalized_query: str) -> list[str]:
+        patterns: list[str] = []
+        query = normalized_query or ""
+        if re.search(r"\briba\b", query):
+            patterns.append(_SEMANTIC_FOCUS_PATTERNS["riba"])
+        if re.search(r"\b(mencuri|pencuri|curi|maling)\b", query):
+            patterns.append(_SEMANTIC_FOCUS_PATTERNS["mencuri"])
+        if re.search(r"\b(orang tua|ayah|ibu|walidain|kedua orang tua)\b", query):
+            patterns.append(_SEMANTIC_FOCUS_PATTERNS["orang_tua"])
+        if (
+            re.search(r"\b(orang tua|ayah|ibu|walidain|kedua orang tua)\b", query)
+            and re.search(r"\b(durhaka|membangkang|membentak|menyakiti|ah)\b", query)
+        ):
+            patterns.append(_SEMANTIC_FOCUS_PATTERNS["durhaka_orang_tua"])
+        return patterns
+
+    def _chunk_matches_focus_patterns(
+        self,
+        chunk: RetrievedChunk,
+        patterns: list[str],
+    ) -> bool:
+        text = self._chunk_searchable_text(chunk)
+        return all(re.search(pattern, text, flags=re.IGNORECASE) for pattern in patterns)
+
+    def _chunk_focus_rank(
+        self,
+        chunk: RetrievedChunk,
+        intent: QueryIntent,
+    ) -> tuple[float, float, float]:
+        text = self._chunk_searchable_text(chunk)
+        patterns = self._semantic_focus_patterns_for_query(intent.normalized_query)
+        pattern_hits = sum(
+            1 for pattern in patterns if re.search(pattern, text, flags=re.IGNORECASE)
+        )
+        focus_keywords = self._extract_focus_keywords(intent.normalized_query)
+        keyword_hits = sum(
+            1 for keyword in focus_keywords if re.search(rf"\b{re.escape(keyword)}\b", text)
+        )
+        return (
+            float(pattern_hits),
+            float(keyword_hits),
+            float(chunk.score),
+        )
+
+    def _has_focus_keyword_mismatch(
+        self,
+        chunks: list[RetrievedChunk],
+        intent: QueryIntent,
+    ) -> bool:
+        if not chunks:
+            return True
+        focus_keywords = self._extract_focus_keywords(intent.normalized_query)
+        if not focus_keywords:
+            return False
+
+        searchable_text = " ".join(
+            self._chunk_searchable_text(chunk)
+            for chunk in chunks[: min(5, len(chunks))]
+        )
+        if not searchable_text.strip():
+            return False
+
+        semantic_patterns = self._semantic_focus_patterns_for_query(intent.normalized_query)
+        if semantic_patterns:
+            if any(
+                not re.search(pattern, searchable_text, flags=re.IGNORECASE)
+                for pattern in semantic_patterns
+            ):
+                return True
+            if not any(
+                self._chunk_matches_focus_patterns(chunk, semantic_patterns)
+                for chunk in chunks[: min(5, len(chunks))]
+            ):
+                return True
+
+        matched = sum(
+            1 for keyword in focus_keywords if re.search(rf"\b{re.escape(keyword)}\b", searchable_text)
+        )
+        required = 1 if len(focus_keywords) <= 3 else 2
+        return matched < required
 
     async def _build_history_aware_retrieval_query(
         self,
@@ -494,7 +679,7 @@ class RetrievalCoordinator:
             raw = self._merge_chunks_by_key(raw, escalated)
             top_score = max(chunk.score for chunk in raw)
 
-        if self._is_poor_retrieval_quality(raw, top_score, threshold):
+        if self._is_poor_retrieval_quality(raw, top_score, threshold, intent):
             quality_hint = (
                 f"mode=quality_gate_retry; kind={intent.kind.value}; "
                 f"top_score={top_score:.4f}; threshold={threshold:.4f}; "
@@ -520,5 +705,16 @@ class RetrievalCoordinator:
         if scoped_chunks:
             chunks = scoped_chunks
         chunks = helpers.prioritize_history_references_for_followup(chunks, intent, riwayat_percakapan)
-        chunks.sort(key=lambda item: item.score, reverse=True)
-        return helpers.balance_multi_surah_chunks(chunks, intent, top_k), top_score
+        chunks.sort(key=lambda item: self._chunk_focus_rank(item, intent), reverse=True)
+        final_chunks = helpers.balance_multi_surah_chunks(chunks, intent, top_k)
+        final_score = top_score
+        history_sensitive_followup = bool(riwayat_percakapan) and (
+            helpers.should_use_history_for_query(intent.normalized_query)
+            or helpers.looks_like_followup_query(intent.normalized_query)
+        )
+        if self._has_focus_keyword_mismatch(final_chunks, intent) and not history_sensitive_followup:
+            # Jika hasil akhir tetap tidak benar-benar match dengan fokus kueri,
+            # paksa jalur borderline agar downstream tidak menampilkan kartu
+            # referensi yang overconfident.
+            final_score = min(final_score, max(0.0, threshold - 0.01))
+        return final_chunks, final_score

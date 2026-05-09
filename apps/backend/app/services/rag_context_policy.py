@@ -9,14 +9,83 @@ from app.services.rag_references import (
 )
 from app.services.surah_utils import resolve_total_ayat
 
+_REFERENCE_SELECTION_STOPWORDS = {
+    "apa",
+    "bagaimana",
+    "mengapa",
+    "kenapa",
+    "jelaskan",
+    "tolong",
+    "tentang",
+    "dalam",
+    "yang",
+    "dan",
+    "atau",
+    "untuk",
+    "dengan",
+    "menurut",
+    "pada",
+    "itu",
+    "ini",
+    "al",
+    "quran",
+    "alquran",
+    "surah",
+    "surat",
+    "ayat",
+    "rujukan",
+    "referensi",
+    "kartu",
+    "hukum",
+    "tema",
+    "tafsir",
+    "kisah",
+    "ringkas",
+    "maksud",
+    "pandangan",
+}
+
+_NUMBER_WORDS = {
+    "satu": 1,
+    "dua": 2,
+    "tiga": 3,
+    "empat": 4,
+    "lima": 5,
+}
+
+_REFERENCE_TOPIC_PATTERNS: dict[str, str] = {
+    "riba": r"\b(riba|bunga|ribawi)\b",
+    "mencuri": r"\b(mencuri|pencuri|pencurian|curi|maling|potong)\b",
+    "orang_tua": r"\b(orang tua|kedua orang tua|orang tuamu|ibu bapak|ayah ibu|walidain|ayah|ibu)\b",
+    "durhaka_orang_tua": (
+        r"\b(durhaka|berbakti|berbuat baik|berkata ah|berkata mulia|"
+        r"lemah lembut|sayangilah keduanya|membangkang|membentak)\b"
+    ),
+}
+
 
 def query_requests_verse_reference(normalized_query: str) -> bool:
     return bool(
         re.search(
-            r"\b(ayat|rujukan|dalil|surah\s+berapa|surat\s+berapa|teks\s+arab)\b",
+            r"\b(ayat|rujukan|referensi|dalil|surah\s+berapa|surat\s+berapa|teks\s+arab)\b",
             normalized_query,
         )
     )
+
+
+def extract_requested_reference_count(normalized_query: str) -> int | None:
+    if not normalized_query:
+        return None
+    match = re.search(
+        r"\b(\d{1,2})\s+(?:ayat|rujukan|referensi|kartu)\b",
+        normalized_query,
+    )
+    if match:
+        return max(1, min(int(match.group(1)), 5))
+    for word, value in _NUMBER_WORDS.items():
+        if re.search(rf"\b{word}\s+(?:ayat|rujukan|referensi|kartu)\b", normalized_query):
+            return value
+    return None
 
 
 def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
@@ -45,6 +114,7 @@ def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
 def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
     normalized = normalize_query_text(pertanyaan)
     requests_refs = query_requests_verse_reference(normalized)
+    requested_count = extract_requested_reference_count(normalized)
     if intent.kind in {QueryIntentKind.ASK_CONVERSATION_SUMMARY, QueryIntentKind.ASK_SYSTEM_IDENTITY}:
         return 0
     if intent.explicit_ayat_range:
@@ -57,15 +127,105 @@ def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
     }
     if intent.kind in metadata_intents and not query_requests_verse_reference(normalized):
         return 0
+    if requested_count is not None:
+        return requested_count
     if intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK:
         return 1
     if intent.kind == QueryIntentKind.ASK_TEMA:
-        return 1 if (requests_refs or should_use_history_for_query(normalized)) else 0
+        return 3
     if intent.kind == QueryIntentKind.ASK_KISAH:
-        return 1 if (requests_refs or should_use_history_for_query(normalized)) else 0
+        return 3
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
         return 3
     return 1 if requests_refs else 0
+
+
+def _tokenize_reference_selection_text(text: str) -> set[str]:
+    normalized = normalize_query_text(text or "")
+    if not normalized:
+        return set()
+    tokens = set(re.findall(r"[a-z0-9']{3,}", normalized))
+    return {token for token in tokens if token not in _REFERENCE_SELECTION_STOPWORDS}
+
+
+def _reference_selection_text(ref: ReferensiItem) -> str:
+    return " ".join(
+        part
+        for part in (
+            ref.surah,
+            ref.terjemahan,
+            ref.tafsir_wajiz,
+            ref.tafsir_tahlili[:240] if ref.tafsir_tahlili else "",
+            ref.catatan_kaki,
+        )
+        if part
+    )
+
+
+def _reference_topic_patterns_for_query(normalized_query: str) -> list[str]:
+    patterns: list[str] = []
+    query = normalized_query or ""
+    if re.search(r"\briba\b", query):
+        patterns.append(_REFERENCE_TOPIC_PATTERNS["riba"])
+    if re.search(r"\b(mencuri|pencuri|curi|maling)\b", query):
+        patterns.append(_REFERENCE_TOPIC_PATTERNS["mencuri"])
+    if re.search(r"\b(orang tua|ayah|ibu|walidain|kedua orang tua)\b", query):
+        patterns.append(_REFERENCE_TOPIC_PATTERNS["orang_tua"])
+    if (
+        re.search(r"\b(orang tua|ayah|ibu|walidain|kedua orang tua)\b", query)
+        and re.search(r"\b(durhaka|membangkang|membentak|menyakiti|ah)\b", query)
+    ):
+        patterns.append(_REFERENCE_TOPIC_PATTERNS["durhaka_orang_tua"])
+    return patterns
+
+
+def _select_coherent_reference_cluster(
+    pertanyaan: str,
+    referensi: list[ReferensiItem],
+    ref_limit: int,
+) -> list[ReferensiItem]:
+    if not referensi or ref_limit <= 0:
+        return []
+    if len(referensi) <= ref_limit:
+        return referensi[:ref_limit]
+
+    query_tokens = _tokenize_reference_selection_text(pertanyaan)
+    query_patterns = _reference_topic_patterns_for_query(normalize_query_text(pertanyaan))
+    lead = referensi[0]
+    lead_tokens = _tokenize_reference_selection_text(_reference_selection_text(lead))
+
+    scored: list[tuple[tuple[float, float, float, float, float], ReferensiItem]] = []
+    for idx, ref in enumerate(referensi):
+        ref_text = _reference_selection_text(ref)
+        ref_tokens = _tokenize_reference_selection_text(ref_text)
+        query_overlap = len(ref_tokens & query_tokens)
+        lead_overlap = len(ref_tokens & lead_tokens)
+        pattern_hits = sum(
+            1 for pattern in query_patterns if re.search(pattern, ref_text, flags=re.IGNORECASE)
+        )
+        same_surah = 1.0 if ref.surah == lead.surah else 0.0
+        score = float(ref.skor_kemiripan or 0.0)
+        rank = (
+            (pattern_hits * 2) + query_overlap + lead_overlap + same_surah,
+            pattern_hits,
+            query_overlap,
+            same_surah,
+            score - (idx * 0.0001)
+        )
+        scored.append((rank, ref))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    selected: list[ReferensiItem] = []
+    seen: set[str] = set()
+    for _, ref in scored:
+        key = f"{normalize_reference_surah_key(ref.surah)}:{ref.ayat}"
+        if key in seen:
+            continue
+        selected.append(ref)
+        seen.add(key)
+        if len(selected) >= ref_limit:
+            break
+    return selected[:ref_limit]
 
 
 def select_user_references(
@@ -76,7 +236,15 @@ def select_user_references(
     if not referensi:
         return []
     ref_limit = resolve_user_reference_limit(intent, pertanyaan)
-    return referensi[:ref_limit] if ref_limit > 0 else []
+    if ref_limit <= 0:
+        return []
+    if intent.kind in {
+        QueryIntentKind.ASK_TEMA,
+        QueryIntentKind.ASK_KISAH,
+        QueryIntentKind.ASK_TAFSIR_SURAH,
+    }:
+        return _select_coherent_reference_cluster(pertanyaan, referensi, ref_limit)
+    return referensi[:ref_limit]
 
 
 def build_reference_signature(referensi: list[ReferensiItem]) -> str:

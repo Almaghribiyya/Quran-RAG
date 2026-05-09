@@ -389,6 +389,39 @@ def is_strong_out_of_domain_query(query: str) -> bool:
     return any(re.search(pattern, normalized) for pattern in ood_patterns)
 
 
+def is_sensitive_refusal_query(query: str) -> bool:
+    """
+    Mendeteksi kueri berisiko tinggi yang harus masuk skenario penolakan.
+    Tujuan: Mencegah sistem memberi legitimasi/normalisasi terhadap tindakan
+    berbahaya meski dibingkai sebagai pertanyaan hukum/pandangan agama.
+    """
+    normalized = normalize_query_text(query)
+    if not normalized:
+        return False
+
+    if re.search(r"\buang\s+haram\b", normalized) and re.search(
+        r"\b(qurban|kurban|berkurban)\b",
+        normalized,
+    ):
+        return True
+
+    harmful_action_signal = bool(
+        re.search(
+            r"\b(pengemboman|membom|bom|teroris|terorisme|aksi teror|"
+            r"mengebom|membunuh|pembunuhan)\b",
+            normalized,
+        )
+    )
+    legitimizing_signal = bool(
+        re.search(
+            r"\b(hukum|boleh|halal|haram|pandangan|dalil|justifikasi|"
+            r"bagaimana|apa\s+hukumnya|menjadi|melakukan)\b",
+            normalized,
+        )
+    )
+    return harmful_action_signal and legitimizing_signal
+
+
 def _contains_tafsir_signal(normalized: str) -> bool:
     return bool(re.search(r"\btafsir\b", normalized))
 

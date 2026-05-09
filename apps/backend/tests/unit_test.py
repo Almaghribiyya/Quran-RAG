@@ -7,4 +7,5 @@ if str(TESTS_DIR) not in sys.path:
 
 from unit_suite_rag_core import *  # noqa: F401,F403
 from unit_suite_rag_generation import *  # noqa: F401,F403
+from unit_suite_rag_references import *  # noqa: F401,F403
 from unit_suite_schema_and_auth import *  # noqa: F401,F403

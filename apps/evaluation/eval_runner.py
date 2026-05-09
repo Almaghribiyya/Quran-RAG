@@ -64,48 +64,11 @@ CORE_INTENT_PRIORITY = (
     "ask_quran_metadata",
     "ask_kisah",
 )
-HIGH_VALUE_TOPICS = (
-    "riba",
-    "shalat",
-    "orang tua",
-    "musa",
-    "al-ikhlas",
-)
-RAGAS_CASE_LIMIT = 10
-PREFERRED_RAGAS_CASE_IDS = (
-    1,
-    2,
-    4,
-    7,
-    8,
-    9,
-    10,
-    16,
-    20,
-    21,
-)
+RAGAS_CASE_LIMIT = 20
 
 
 def _estimate_tokens_from_chars(total_chars: int) -> int:
     return max(0, math.ceil(max(0, total_chars) / 4))
-
-
-def _compute_case_priority(case: Dict[str, Any]) -> tuple[int, int, int, int]:
-    intent = str(case.get("intent_target", "")).strip().lower()
-    topic = str(case.get("topik", "")).strip().lower()
-    requires_history = bool(case.get("requires_history"))
-    top_k = int(case.get("top_k", 3) or 3)
-    question_len = len(str(case.get("pertanyaan", "")).strip())
-
-    try:
-        intent_rank = CORE_INTENT_PRIORITY.index(intent)
-    except ValueError:
-        intent_rank = len(CORE_INTENT_PRIORITY) + 5
-
-    high_value_rank = 0 if any(token in topic for token in HIGH_VALUE_TOPICS) else 1
-    followup_rank = 0 if requires_history else 1
-    cost_rank = max(1, top_k) * max(1, question_len)
-    return (intent_rank, high_value_rank, followup_rank, cost_rank)
 
 
 def _select_ragas_cases(
@@ -119,32 +82,21 @@ def _select_ragas_cases(
         and str(c.get("eval_mode", "ragas")).lower() == "ragas"
     ]
 
-    if max_positive_cases <= 0:
-        max_positive_cases = RAGAS_CASE_LIMIT
-    max_positive_cases = min(max_positive_cases, RAGAS_CASE_LIMIT)
+    limit = max_positive_cases if max_positive_cases > 0 else RAGAS_CASE_LIMIT
+    limit = min(limit, RAGAS_CASE_LIMIT)
 
-    if max_positive_cases >= len(positive_cases):
-        return positive_cases
+    if limit >= len(positive_cases):
+        return sorted(positive_cases, key=lambda case: int(case.get("id", 0) or 0))
 
     selected: list[Dict[str, Any]] = []
     used_ids: set[Any] = set()
 
-    preferred_cases = [
-        case
-        for case_id in PREFERRED_RAGAS_CASE_IDS
-        for case in positive_cases
-        if case.get("id") == case_id and case.get("id") not in used_ids
-    ]
-    for case in preferred_cases:
-        selected.append(case)
-        used_ids.add(case.get("id"))
-        if len(selected) >= max_positive_cases:
-            return selected[:max_positive_cases]
-
+    # Pastikan intent inti tetap tercakup dulu.
     for intent in CORE_INTENT_PRIORITY:
         match = next(
             (
-                case for case in positive_cases
+                case
+                for case in positive_cases
                 if str(case.get("intent_target", "")).strip().lower() == intent
                 and case.get("id") not in used_ids
             ),
@@ -154,44 +106,26 @@ def _select_ragas_cases(
             continue
         selected.append(match)
         used_ids.add(match.get("id"))
-        if len(selected) >= max_positive_cases:
-            return selected[:max_positive_cases]
+        if len(selected) >= limit:
+            return selected[:limit]
 
-    followup_cases = sorted(
-        [
-            case for case in positive_cases
-            if bool(case.get("requires_history")) and case.get("id") not in used_ids
-        ],
-        key=_compute_case_priority,
-    )
-    for case in followup_cases[:2]:
-        selected.append(case)
-        used_ids.add(case.get("id"))
-        if len(selected) >= max_positive_cases:
-            return selected[:max_positive_cases]
-
+    # Lalu isi sisanya berdasarkan urutan id agar deterministik.
     remaining = sorted(
         [case for case in positive_cases if case.get("id") not in used_ids],
-        key=_compute_case_priority,
+        key=lambda case: int(case.get("id", 0) or 0),
     )
     for case in remaining:
         selected.append(case)
-        used_ids.add(case.get("id"))
-        if len(selected) >= max_positive_cases:
+        if len(selected) >= limit:
             break
 
-    return selected[:max_positive_cases]
+    return selected[:limit]
 
 
 def _resolve_effective_max_positive_cases(raw_value: int) -> int:
-    if raw_value != RAGAS_CASE_LIMIT:
-        logger.info(
-            "Runner evaluasi dikunci ke %d kasus agar hemat token dan waktu; "
-            "nilai EVAL_MAX_POSITIVE_CASES=%d akan diabaikan.",
-            RAGAS_CASE_LIMIT,
-            raw_value,
-        )
-    return RAGAS_CASE_LIMIT
+    if raw_value <= 0:
+        return RAGAS_CASE_LIMIT
+    return min(raw_value, RAGAS_CASE_LIMIT)
 
 
 def _get_firebase_api_key() -> str:

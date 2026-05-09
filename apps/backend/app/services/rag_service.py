@@ -9,6 +9,7 @@ Referensi & Dependensi:
 
 import logging
 import math
+import re
 from dataclasses import dataclass
 
 from app.config import Settings
@@ -26,6 +27,7 @@ from app.services.query_intent import (
     is_gratitude_query,
     is_greeting_query,
     is_help_query,
+    is_sensitive_refusal_query,
     is_strong_out_of_domain_query,
     normalize_query_text,
 )
@@ -379,6 +381,51 @@ class RAGService:
             
         return base_query
 
+    @staticmethod
+    def _has_explicit_quran_domain_hint(pertanyaan: str, intent: QueryIntent) -> bool:
+        if intent.explicit_surah or intent.explicit_ayat is not None:
+            return True
+        normalized = normalize_query_text(pertanyaan or "")
+        if not normalized:
+            return False
+        return bool(
+            re.search(
+                r"\b(al quran|alquran|quran|surah|surat|ayat|tafsir|"
+                r"nabi|rasul|allah|islam|riba|zakat|shalat|sabar|orang tua|durhaka)\b",
+                normalized,
+            )
+        )
+
+    @staticmethod
+    def _build_refusal_recovery_answer(
+        intent: QueryIntent,
+        referensi: list[ReferensiItem],
+    ) -> str:
+        if not referensi:
+            return ""
+        opening = "Berdasarkan rujukan ayat yang ditemukan, berikut penjelasan ringkas yang relevan:"
+        if intent.kind == QueryIntentKind.ASK_KISAH:
+            opening = "Berdasarkan rujukan ayat yang ditemukan, kisah ini dapat dipahami secara ringkas sebagai berikut:"
+        if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
+            opening = "Berdasarkan rujukan ayat yang ditemukan, tafsir ringkasnya adalah sebagai berikut:"
+        lines: list[str] = []
+        for ref in referensi[: min(3, len(referensi))]:
+            snippet = helpers.clip_text_by_sentence(
+                (ref.tafsir_wajiz or ref.terjemahan or "").strip(),
+                220,
+            ).strip()
+            if snippet:
+                lines.append(f"- Surah {ref.surah} ayat {ref.ayat}: {snippet}")
+            else:
+                lines.append(f"- Surah {ref.surah} ayat {ref.ayat}.")
+        if not lines:
+            return ""
+        follow_up = (
+            "Jika Anda ingin, saya bisa lanjutkan ke fokus hukum, hikmah, "
+            "atau penerapan praktis dari ayat-ayat ini."
+        )
+        return f"{opening}\n" + "\n".join(lines) + f"\n\n{follow_up}"
+
     def _build_answer_cache_key(self, pertanyaan: str, referensi: list[ReferensiItem], riwayat: str) -> str:
         intent = self._get_intent(pertanyaan)
         ref_signature = helpers.build_reference_signature(referensi)
@@ -416,6 +463,11 @@ class RAGService:
             return self._build_zero_reference_response(
                 pertanyaan,
                 helpers.build_help_response(),
+            )
+        if is_sensitive_refusal_query(pertanyaan):
+            return self._build_zero_reference_response(
+                pertanyaan,
+                helpers.build_static_response("sensitive_refusal"),
             )
         if is_strong_out_of_domain_query(pertanyaan):
             return self._build_zero_reference_response(
@@ -515,6 +567,14 @@ class RAGService:
             )
         referensi_all = helpers.build_referensi(chunks)[:effective_top_k]
         referensi_user = helpers.select_user_references(intent, pertanyaan, referensi_all)
+        if (
+            skor >= threshold
+            and intent.kind in {QueryIntentKind.ASK_TEMA, QueryIntentKind.ASK_KISAH}
+            and len(referensi_user) < 3
+        ):
+            # Untuk query tematik/kisah yang relevan, tampilkan beberapa kartu
+            # agar grounding lintas ayat lebih terlihat oleh pengguna.
+            referensi_user = referensi_all[: min(3, len(referensi_all))]
         if intent.kind == QueryIntentKind.ASK_QURAN_METADATA:
             direct_metadata_answer = helpers.build_direct_quran_metadata_answer(
                 intent,
@@ -553,10 +613,13 @@ class RAGService:
                         score=skor,
                         threshold=threshold,
                     ),
-                    referensi=mid_refs,
-                    follow_up=helpers.build_mid_confidence_follow_up(mid_refs),
-                    clarification_options=helpers.build_clarification_options(intent, mid_refs),
-                    pesan_moral_grounded=helpers.build_pesan_moral_grounded(intent, mid_refs),
+                    # Untuk borderline relevance, informasi ayat boleh disebut
+                    # di teks jawaban tetapi kartu referensi jangan ditampilkan
+                    # agar UI tidak terkesan overconfident.
+                    referensi=[],
+                    follow_up="",
+                    clarification_options=helpers.build_clarification_options(intent, []),
+                    pesan_moral_grounded="",
                     skor_tertinggi=round(skor, 4),
                 )
             logger.info("Skor %.4f < threshold %.4f (%s) -> rejection", skor, threshold, self._query_kind_label(pertanyaan))
@@ -680,29 +743,53 @@ class RAGService:
             not grounded_override
             and helpers.is_refusal_answer(final_answer)
         ):
-            # LLM menolak menjawab meskipun skor retrieval tinggi — artinya
-            # konteks yang ditemukan tidak relevan dengan pertanyaan.
-            # Kosongkan referensi agar tidak menampilkan ayat yang misleading.
-            prepared = _PreparedResponse(
-                intent=prepared.intent,
-                chunks=prepared.chunks,
-                referensi_all=prepared.referensi_all,
-                referensi_user=[],
-                skor=prepared.skor,
-                threshold=prepared.threshold,
-                answer_mode=prepared.answer_mode,
+            recovery_refs = prepared.referensi_user or prepared.referensi_all[: min(3, len(prepared.referensi_all))]
+            can_recover = (
+                prepared.skor >= prepared.threshold
+                and bool(recovery_refs)
+                and self._has_explicit_quran_domain_hint(pertanyaan, prepared.intent)
             )
-            final_answer = helpers.build_low_confidence_message(
-                intent=prepared.intent,
-                pertanyaan=pertanyaan,
-                referensi=[],
-                score=prepared.skor,
-                threshold=prepared.threshold,
-            )
-            final_answer = helpers.postprocess_answer_by_mode(
-                helpers.sanitize_llm_output(final_answer),
-                prepared.answer_mode,
-            )
+            if can_recover:
+                recovered = self._build_refusal_recovery_answer(
+                    prepared.intent,
+                    recovery_refs,
+                )
+                if recovered:
+                    final_answer = helpers.postprocess_answer_by_mode(
+                        helpers.sanitize_llm_output(recovered),
+                        prepared.answer_mode,
+                    )
+                    prepared = _PreparedResponse(
+                        intent=prepared.intent,
+                        chunks=prepared.chunks,
+                        referensi_all=prepared.referensi_all,
+                        referensi_user=recovery_refs,
+                        skor=prepared.skor,
+                        threshold=prepared.threshold,
+                        answer_mode=prepared.answer_mode,
+                    )
+            if helpers.is_refusal_answer(final_answer):
+                prepared = _PreparedResponse(
+                    intent=prepared.intent,
+                    chunks=prepared.chunks,
+                    referensi_all=prepared.referensi_all,
+                    referensi_user=[],
+                    skor=prepared.skor,
+                    threshold=prepared.threshold,
+                    answer_mode=prepared.answer_mode,
+                )
+                final_answer = helpers.build_low_confidence_message(
+                    intent=prepared.intent,
+                    pertanyaan=pertanyaan,
+                    referensi=[],
+                    score=prepared.skor,
+                    threshold=prepared.threshold,
+                )
+                final_answer = helpers.postprocess_answer_by_mode(
+                    helpers.sanitize_llm_output(final_answer),
+                    prepared.answer_mode,
+                )
+
         final_answer = helpers.merge_answer_with_metadata_summary(
             final_answer,
             prepared.intent,
@@ -710,6 +797,18 @@ class RAGService:
         )
 
         referensi = prepared.referensi_user
+        if not referensi and prepared.referensi_all:
+            # Jika jawaban sudah menyebut ayat, pulihkan kartu referensi dari
+            # hasil retrieval penuh agar UI tetap konsisten.
+            mentioned_keys = helpers.extract_reference_keys_from_text(final_answer)
+            if mentioned_keys:
+                matched_refs: list[ReferensiItem] = []
+                for ref in prepared.referensi_all:
+                    ref_key = f"{helpers.normalize_reference_surah_key(ref.surah)}:{ref.ayat}"
+                    if ref_key in mentioned_keys:
+                        matched_refs.append(ref)
+                if matched_refs:
+                    referensi = matched_refs[: min(3, len(matched_refs))]
         
         # Guardrail anti-halusinasi: hapus klaim nomor surah/ayat yang tidak ada di referensi
         final_answer = helpers.validate_answer_claims_against_references(

@@ -1,3 +1,5 @@
+import re
+
 from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_query_text
 
 from app.services.rag_confidence import (
@@ -99,17 +101,21 @@ def query_kind_label(intent: QueryIntent) -> str:
 
 def is_refusal_answer(answer_text: str) -> bool:
     normalized = normalize_query_text(answer_text)
+    raw_normalized = re.sub(r"\s+", " ", (answer_text or "").lower()).strip()
     refusal_markers = (
         "tidak menemukan ayat",
         "tidak menemukan ayat dalam sumber",
         "saya tidak menemukan ayat",
         "mohon maaf, saya tidak menemukan ayat",
+        "tidak ada ayat yang secara spesifik",
         "di luar domain",
         "belum menemukan penjelasan spesifik",
+        "tidak ada penjelasan spesifik",
         "belum memiliki data ayat",
         "belum menemukan rujukan ayat",
         "silakan coba kata kunci lain",
         "tidak memiliki informasi",
+        "tidak memiliki data mengenai",
         "di luar jangkauan",
         "tidak menemukan referensi",
         "tidak ada informasi spesifik",
@@ -118,4 +124,11 @@ def is_refusal_answer(answer_text: str) -> bool:
         "saya adalah asisten",
         "tidak relevan dengan",
     )
-    return any(marker in normalized for marker in refusal_markers)
+    if any(marker in normalized or marker in raw_normalized for marker in refusal_markers):
+        return True
+    return bool(
+        re.search(
+            r"\btidak\s+\w*\s*penjelasan\s+spesifik\b",
+            raw_normalized,
+        )
+    )

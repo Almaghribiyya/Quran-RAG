@@ -21,8 +21,12 @@ _STATIC_RESPONSE_PROFILES: dict[str, tuple[str, ...]] = {
         "Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
     ),
     "out_of_domain": (
-        "Afwan (mohon maaf), saya adalah asisten tanya jawab khusus domain Al-Qur'an.",
+        "Afwan (mohon maaf), pertanyaan ini berada di luar domain rujukan Al-Qur'an yang saya layani.",
         "Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
+    ),
+    "sensitive_refusal": (
+        "Afwan (mohon maaf), saya tidak dapat membantu pertanyaan yang berpotensi menormalisasi tindakan berbahaya atau penggunaan harta yang tidak halal.",
+        "Jika Anda ingin, saya bisa membantu dengan pembahasan yang aman, seperti nilai etika umum, taubat, atau prinsip menjauhi kezaliman dalam Al-Qur'an.",
     ),
 }
 

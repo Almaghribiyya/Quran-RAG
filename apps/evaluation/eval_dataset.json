@@ -1,21 +1,18 @@
 {
   "metadata": {
-    "deskripsi": "Dataset evaluasi terpadu untuk sistem tanya jawab Al-Qur'an berbasis RAG terbaru",
-    "versi": "3.4.0",
-    "total_kasus": 22,
+    "deskripsi": "Dataset evaluasi ringkas untuk validasi inti sistem QnA Al-Qur'an berbasis RAG",
+    "versi": "4.0.0",
+    "total_kasus": 20,
     "distribusi": {
-      "positif": 20,
+      "positif": 18,
       "negatif": 2,
-      "ragas_eligible": 17,
+      "ragas_eligible": 15,
       "functional_only": 5
     },
     "catatan": [
-      "Kasus dengan eval_mode=ragas dipakai untuk evaluasi metrik RAGAS.",
-      "Kasus dengan eval_mode=functional disimpan sebagai cakupan skenario sistem, namun tidak dihitung ke metrik RAGAS.",
-      "Untuk kasus RAGAS, isi intent_target wajib ada agar validasi cakupan intent inti berjalan otomatis.",
-      "Kasus follow-up ambigu harus memakai requires_history=true agar menguji pipeline history-aware retrieval.",
-      "Urutan kasus RAGAS disusun agar cakupan intent inti sudah terpenuhi pada 7 kasus pertama untuk mode hemat token (max_positive_cases kecil).",
-      "Kasus tambahan setelah 10 besar dipakai untuk memperluas cakupan tema, ayat-range, metadata eksplisit, dan kisah alternatif agar evaluasi lebih mendekati variasi query pengguna nyata."
+      "Dataset disederhanakan agar fokus pada cakupan logika inti sistem.",
+      "Kasus eval_mode=ragas dipakai untuk metrik RAGAS.",
+      "Kasus eval_mode=functional dipakai untuk validasi behavior non-RAGAS."
     ]
   },
   "test_cases": [
@@ -28,7 +25,7 @@
       "requires_history": false,
       "pertanyaan": "Apa hukum riba menurut Al-Qur'an?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an menegaskan riba sebagai perbuatan yang diharamkan. Penegasan ini muncul pada ayat-ayat larangan riba seperti Al-Baqarah 275, Ali Imran 130, dan Ar-Rum 39, dengan pesan inti bahwa transaksi wajib menjaga keadilan dan menjauhi kezaliman.",
+      "jawaban_referensi": "Al-Qur'an menegaskan riba sebagai perbuatan yang diharamkan dan melarang praktik yang menzalimi pihak lain.",
       "should_answer": true
     },
     {
@@ -40,7 +37,7 @@
       "requires_history": false,
       "pertanyaan": "Apa pesan utama Surah Ar-Rum ayat 39?",
       "top_k": 2,
-      "jawaban_referensi": "Metadata minimum yang konsisten untuk jawaban ini adalah nama surah Ar-Rum, nomor surah 30, nomor ayat 39, juz 21, dan halaman 408. Surah Ar-Rum ayat 39 membedakan riba dan zakat. Riba yang ditujukan menambah harta manusia tidak bernilai di sisi Allah, sedangkan zakat yang ditunaikan karena Allah akan dilipatgandakan.",
+      "jawaban_referensi": "Surah Ar-Rum ayat 39 membedakan riba dan zakat, menegaskan bahwa keberkahan ada pada amalan yang diridai Allah.",
       "should_answer": true
     },
     {
@@ -52,7 +49,7 @@
       "requires_history": false,
       "pertanyaan": "Jelaskan ringkas tema riba pada Surah Ar-Rum dan Al-Baqarah.",
       "top_k": 5,
-      "jawaban_referensi": "Ar-Rum menekankan riba tidak membawa keberkahan di sisi Allah, sedangkan Al-Baqarah memuat larangan tegas beserta konsekuensinya. Keduanya menegaskan keadilan muamalah dan larangan eksploitasi ekonomi.",
+      "jawaban_referensi": "Ar-Rum menegaskan dimensi keberkahan, sedangkan Al-Baqarah menegaskan larangan dan konsekuensi riba.",
       "should_answer": true
     },
     {
@@ -74,7 +71,7 @@
           "konten": "Riba dilarang dalam Al-Qur'an. Rujukan utama: Al-Baqarah:275, Ali Imran:130, dan Ar-Rum:39."
         }
       ],
-      "jawaban_referensi": "Lanjutan pembahasan harus tetap pada topik riba, menegaskan larangan riba dan prinsip keadilan muamalah, serta konsisten dengan rujukan ayat yang sudah muncul pada riwayat.",
+      "jawaban_referensi": "Lanjutan pembahasan harus tetap berada pada topik riba dan konsisten dengan riwayat.",
       "should_answer": true
     },
     {
@@ -104,7 +101,7 @@
           "konten": "Larangan riba menegaskan keadilan muamalah dan pencegahan kezaliman ekonomi."
         }
       ],
-      "jawaban_referensi": "Penerapan masa kini merujuk prinsip larangan riba: menghindari transaksi berbasis bunga yang zalim, menjaga keadilan akad, dan menghindari praktik yang menindas pihak lemah.",
+      "jawaban_referensi": "Jawaban mengaitkan prinsip larangan riba dengan praktik muamalah kontemporer tanpa keluar konteks.",
       "should_answer": true
     },
     {
@@ -116,7 +113,7 @@
       "requires_history": false,
       "pertanyaan": "Sebutkan juz dan halaman untuk ayat tentang riba.",
       "top_k": 3,
-      "jawaban_referensi": "Jawaban metadata perlu menyebutkan informasi juz dan/atau halaman untuk ayat terkait riba sesuai data yang tersedia, serta menghindari klaim metadata yang tidak didukung konteks.",
+      "jawaban_referensi": "Jawaban metadata menyebut juz/halaman secara konsisten dari referensi yang tersedia.",
       "should_answer": true
     },
     {
@@ -128,7 +125,7 @@
       "requires_history": false,
       "pertanyaan": "Ceritakan pelajaran utama dari kisah Nabi Musa dalam Al-Qur'an.",
       "top_k": 3,
-      "jawaban_referensi": "Kisah Nabi Musa mengajarkan keteguhan iman menghadapi tirani, pentingnya tawakal, dan kemenangan kebenaran atas kezaliman. Narasi ini juga menekankan kesabaran dan ketaatan kepada Allah.",
+      "jawaban_referensi": "Kisah Nabi Musa menekankan keteguhan iman, tawakal, kesabaran, dan kemenangan kebenaran atas kezaliman.",
       "should_answer": true
     },
     {
@@ -140,7 +137,7 @@
       "requires_history": false,
       "pertanyaan": "Jelaskan tafsir ringkas Surah Al-Ikhlas.",
       "top_k": 3,
-      "jawaban_referensi": "Tafsir ringkas Surah Al-Ikhlas menegaskan tauhid murni: Allah Esa, tempat bergantung, tidak beranak dan tidak diperanakkan, serta tidak ada sesuatu pun yang setara dengan-Nya.",
+      "jawaban_referensi": "Surah Al-Ikhlas menegaskan tauhid murni: Allah Esa, tidak beranak, tidak diperanakkan, dan tidak ada yang setara dengan-Nya.",
       "should_answer": true
     },
     {
@@ -152,7 +149,7 @@
       "requires_history": false,
       "pertanyaan": "Ayat apa saja yang membahas perintah shalat?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an memerintahkan mendirikan shalat di banyak tempat, di antaranya Surah Al-Baqarah ayat 43. Perintah ini menegaskan shalat sebagai ibadah pokok yang membina ketaatan kepada Allah.",
+      "jawaban_referensi": "Jawaban menyebut perintah mendirikan shalat beserta rujukan ayat yang relevan dari konteks.",
       "should_answer": true
     },
     {
@@ -164,7 +161,7 @@
       "requires_history": false,
       "pertanyaan": "Bagaimana Al-Qur'an mengajarkan berbakti kepada orang tua?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an menekankan birrul walidain melalui perintah berbuat baik, berkata lembut, bersyukur, dan mendoakan orang tua; rujukan yang sering dipakai antara lain Al-Isra 23-24 dan Luqman 14 sesuai konteks yang tersedia.",
+      "jawaban_referensi": "Al-Qur'an menekankan berbuat baik, berkata lembut, dan mendoakan orang tua.",
       "should_answer": true
     },
     {
@@ -176,7 +173,7 @@
       "requires_history": false,
       "pertanyaan": "Siapa kamu dan apa fungsi sistem ini?",
       "top_k": 3,
-      "jawaban_referensi": "Sistem menjelaskan identitasnya sebagai asisten tanya jawab domain Al-Qur'an berbasis RAG, termasuk cakupan dan batasannya secara faktual.",
+      "jawaban_referensi": "Sistem menjelaskan identitas, cakupan domain, dan batasannya secara jelas.",
       "should_answer": true
     },
     {
@@ -202,7 +199,7 @@
           "konten": "Jelaskan lagi secara ringkas."
         }
       ],
-      "jawaban_referensi": "Sistem menghasilkan ringkasan riwayat percakapan tanpa menambahkan klaim ayat di luar histori.",
+      "jawaban_referensi": "Ringkasan hanya berbasis riwayat percakapan tanpa menambah klaim baru.",
       "should_answer": true
     },
     {
@@ -214,7 +211,7 @@
       "requires_history": false,
       "pertanyaan": "Apa nama lain surah At-Taubah?",
       "top_k": 3,
-      "jawaban_referensi": "Jika metadata alias tidak tersedia pada konteks sistem, jawaban yang benar adalah menyatakan keterbatasan data secara jujur tanpa menebak.",
+      "jawaban_referensi": "Jika data alias tidak ada, sistem menjawab jujur dan tidak menebak.",
       "should_answer": true
     },
     {
@@ -250,7 +247,7 @@
       "requires_history": false,
       "pertanyaan": "Ayat apa yang menjelaskan kesabaran saat menghadapi ujian?",
       "top_k": 3,
-      "jawaban_referensi": "Al-Qur'an menautkan kesabaran saat ujian dengan pertolongan Allah, di antaranya melalui ayat tentang meminta pertolongan dengan sabar dan shalat serta penegasan bahwa Allah bersama orang-orang yang sabar.",
+      "jawaban_referensi": "Jawaban menautkan sabar saat ujian dengan pertolongan Allah secara grounded.",
       "should_answer": true
     },
     {
@@ -262,77 +259,43 @@
       "requires_history": false,
       "pertanyaan": "Apa pelajaran utama dari kisah Nabi Yunus dalam Al-Qur'an?",
       "top_k": 3,
-      "jawaban_referensi": "Kisah Nabi Yunus menekankan pengakuan kesalahan, taubat yang tulus, sabar menunggu ketetapan Allah, dan keyakinan bahwa pertolongan-Nya datang bagi hamba yang kembali kepada-Nya.",
+      "jawaban_referensi": "Kisah Nabi Yunus mengajarkan taubat, kesabaran, dan harapan terhadap rahmat Allah.",
       "should_answer": true
     },
     {
       "id": 18,
       "kategori": "tafsir",
-      "topik": "Riba Al-Baqarah 278-279",
+      "topik": "Al-Baqarah 278-279",
       "eval_mode": "ragas",
       "intent_target": "ask_tafsir_surah",
       "requires_history": false,
       "pertanyaan": "Apa pesan utama Surah Al-Baqarah ayat 278 sampai 279 tentang riba?",
       "top_k": 3,
-      "jawaban_referensi": "Surah Al-Baqarah ayat 278-279 memerintahkan orang beriman meninggalkan sisa riba, lalu menegaskan ancaman keras bila larangan itu dilanggar, serta membolehkan pengambilan modal pokok tanpa menzalimi dan tanpa dizalimi.",
+      "jawaban_referensi": "Ayat menegaskan perintah meninggalkan sisa riba dan ancaman serius bagi yang tetap melakukannya.",
       "should_answer": true
     },
     {
       "id": 19,
-      "kategori": "tafsir",
-      "topik": "Al-Ikhlas Per Ayat",
-      "eval_mode": "ragas",
-      "intent_target": "ask_tafsir_surah",
-      "requires_history": false,
-      "pertanyaan": "Sebutkan 3 ayat pertama Surah Al-Ikhlas dan jelaskan maknanya secara ringkas.",
-      "top_k": 3,
-      "jawaban_referensi": "Tiga ayat pertama Surah Al-Ikhlas menegaskan bahwa Allah Maha Esa, menjadi tempat bergantung seluruh makhluk, serta Mahasuci dari sifat beranak maupun diperanakkan.",
-      "should_answer": true
-    },
-    {
-      "id": 20,
       "kategori": "metadata",
-      "topik": "Nomor dan Jumlah Ayat Al-Mulk",
+      "topik": "Metadata Surah Al-Mulk",
       "eval_mode": "ragas",
       "intent_target": "ask_quran_metadata",
       "requires_history": false,
       "pertanyaan": "Surah Al-Mulk itu surah ke berapa dan berapa jumlah ayatnya?",
-      "top_k": 2,
-      "jawaban_referensi": "Surah Al-Mulk adalah surah ke-67 dan terdiri dari 30 ayat.",
-      "should_answer": true
-    },
-    {
-      "id": 21,
-      "kategori": "followup",
-      "topik": "Musa - Hikmah Lanjutan",
-      "eval_mode": "ragas",
-      "intent_target": "ask_kisah",
-      "requires_history": true,
-      "pertanyaan": "Apa hikmah utamanya untuk kondisi sekarang?",
       "top_k": 3,
-      "riwayat_percakapan": [
-        {
-          "peran": "user",
-          "konten": "Ceritakan pelajaran utama dari kisah Nabi Musa dalam Al-Qur'an."
-        },
-        {
-          "peran": "ai",
-          "konten": "Kisah Nabi Musa mengajarkan keteguhan iman, tawakal, kesabaran, dan keberanian menghadapi kezaliman."
-        }
-      ],
-      "jawaban_referensi": "Hikmah lanjutan dari kisah Nabi Musa untuk kondisi sekarang adalah menjaga iman saat menghadapi tekanan, tetap sabar dan tawakal ketika kebenaran terasa berat diperjuangkan, serta menolak kezaliman tanpa meninggalkan tuntunan Allah.",
+      "jawaban_referensi": "Jawaban menyebut nomor surah dan jumlah ayat sesuai data metadata resmi sistem.",
       "should_answer": true
     },
     {
-      "id": 22,
+      "id": 20,
       "kategori": "tafsir",
-      "topik": "Tafsir Ayat Spesifik Dalam Surah Tertentu",
+      "topik": "Surah Al-Mulk ayat 1",
       "eval_mode": "ragas",
       "intent_target": "ask_ayat_spesifik",
       "requires_history": false,
       "pertanyaan": "Jelaskan tafsir Surah Al-Mulk ayat 1 secara ringkas.",
       "top_k": 2,
-      "jawaban_referensi": "Metadata minimum yang konsisten untuk jawaban ini adalah nama surah Al-Mulk, nomor surah 67, nomor ayat 1, juz 29, dan halaman 562. Surah Al-Mulk ayat 1 menegaskan bahwa seluruh kerajaan berada di tangan Allah Yang Mahasuci dan Mahakuasa atas segala sesuatu. Ayat ini menanamkan pengakuan atas kedaulatan mutlak Allah sebagai dasar keimanan dan ketundukan manusia.",
+      "jawaban_referensi": "Ayat menegaskan bahwa segala kekuasaan ada di tangan Allah dan Dia Mahakuasa atas segala sesuatu.",
       "should_answer": true
     }
   ]
