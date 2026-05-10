@@ -1,6 +1,6 @@
 /// Why: File ini merupakan layer service utama untuk berinteraksi dengan API RAG Backend.
 /// Kegunaan & Manfaat: Menyediakan boundary tunggal (Single Responsibility) untuk memanggil model LLM, memparsing Server-Sent Events (SSE), menangani autentikasi token, serta melontarkan domain-specific exceptions.
-/// 
+///
 /// Referensi & Dependensi:
 /// - Dart HTTP Package: https://pub.dev/packages/http
 /// - Server-Sent Events (SSE): https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
@@ -41,11 +41,9 @@ class NlpService {
   final String baseUrl;
   final Future<String?> Function()? _authTokenProvider;
 
-  NlpService({
-    String? baseUrl,
-    Future<String?> Function()? authTokenProvider,
-  })  : baseUrl = baseUrl ?? ApiConfig.baseUrl,
-        _authTokenProvider = authTokenProvider;
+  NlpService({String? baseUrl, Future<String?> Function()? authTokenProvider})
+    : baseUrl = baseUrl ?? ApiConfig.baseUrl,
+      _authTokenProvider = authTokenProvider;
 
   // WHY: Pesan exception dari package http/dart:io tidak konsisten lintas platform.
   // Normalisasi ini mencegah aksi Stop user salah ditampilkan sebagai error jaringan.
@@ -92,7 +90,8 @@ class NlpService {
       if (detail is List && detail.isNotEmpty) {
         final first = detail.first;
         if (first is Map<String, dynamic>) {
-          final loc = (first['loc'] as List?)
+          final loc =
+              (first['loc'] as List?)
                   ?.map((item) => item.toString())
                   .join('.')
                   .toLowerCase() ??
@@ -122,7 +121,8 @@ class NlpService {
       final directDetail = (decoded is Map<String, dynamic>)
           ? (decoded['detail'] ?? '').toString().trim()
           : '';
-      if (directDetail.isNotEmpty && directDetail.toLowerCase() != 'unprocessable entity') {
+      if (directDetail.isNotEmpty &&
+          directDetail.toLowerCase() != 'unprocessable entity') {
         return directDetail;
       }
 
@@ -160,10 +160,7 @@ class NlpService {
     }
 
     if (statusCode == 422) {
-      throw NlpException(
-        _messageFrom422(responseBody),
-        statusCode: 422,
-      );
+      throw NlpException(_messageFrom422(responseBody), statusCode: 422);
     }
 
     throw NlpException(
@@ -316,6 +313,8 @@ class NlpService {
           'Koneksi gagal. Periksa koneksi internet Anda.',
         );
       } on NlpCancelledException {
+        rethrow;
+      } on NlpException {
         rethrow;
       } catch (e) {
         if (_looksLikeClientCancellation(e)) {

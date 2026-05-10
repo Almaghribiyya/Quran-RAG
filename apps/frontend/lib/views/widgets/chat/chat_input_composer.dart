@@ -121,6 +121,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 128),
                           child: TextField(
+                            key: const Key('chat_question_field'),
                             controller:
                                 context.read<ChatViewModel>().textController,
                             focusNode: _focusNode,
@@ -159,6 +160,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                               );
                             }
                             return _SendButton(
+                              key: const Key('chat_send_button'),
                               enabled: _hasText,
                               onPressed: _send,
                             );
@@ -192,7 +194,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
 
 // tombol kirim dengan animasi tekan
 class _SendButton extends StatefulWidget {
-  const _SendButton({required this.enabled, required this.onPressed});
+  const _SendButton({super.key, required this.enabled, required this.onPressed});
 
   final bool enabled;
   final VoidCallback onPressed;

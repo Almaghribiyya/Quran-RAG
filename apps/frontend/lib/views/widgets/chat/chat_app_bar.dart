@@ -66,6 +66,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 // avatar profil
                 GestureDetector(
+                  key: const Key('chat_profile_button'),
                   onTap: onProfilePressed,
                   child: Container(
                     width: 36,

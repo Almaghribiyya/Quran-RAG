@@ -81,6 +81,7 @@ class ProfileView extends StatelessWidget {
             const SizedBox(height: 48),
             // Actions
             _ProfileTile(
+              key: const Key('profile_logout_button'),
               icon: Icons.logout,
               title: 'Keluar dari Akun',
               color: Colors.redAccent,
@@ -127,6 +128,7 @@ class _ProfileTile extends StatelessWidget {
   final Color? color;
 
   const _ProfileTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.onTap,

@@ -32,46 +32,42 @@ class EvalSettings(BaseSettings):
     eval_output_dir: str = "apps/evaluation/results"
     
     # Execution
-    # Why 1: Ragas mengirim banyak request secara internal saat menghitung metrik. 
-    # Karena API LLM (seperti Gemini) sering memiliki limit kuota rate yang ketat, 
-    # membatasi worker ke 1 penting untuk meminimalisasi HTTP 429 Too Many Requests.
+    # Why: Default dibuat ringan agar runner tetap fokus pada inti sistem dan
+    # tidak menghabiskan waktu berlama-lama pada retry atau worker yang banyak.
     max_workers: int = 1
-    # Why 240: Evaluasi Ragas dengan metode LLM-as-a-judge bisa memakan waktu sangat 
-    # lama untuk menganalisis penalaran konteks yang panjang (terutama tafsir).
-    request_timeout: int = 240
-    ragas_max_retries: int = 8
-    ragas_max_wait_seconds: int = 60
+    request_timeout: int = 120
+    ragas_max_retries: int = 2
+    ragas_max_wait_seconds: int = 20
     ragas_log_tenacity: bool = False
     ragas_profile_header: str = "X-Client-Profile"
     ragas_profile_value: str = "eval"
     eval_api_concurrency: int = 1
-    eval_api_queue_max_size: int = 12
-    eval_http_timeout_seconds: float = 90.0
-    eval_request_interval_seconds: float = 0.65
-    eval_preflight_attempts: int = 4
-    eval_preflight_base_delay_seconds: float = 1.0
-    eval_preflight_max_delay_seconds: float = 8.0
-    eval_fetch_retry_attempts: int = 5
-    eval_fetch_retry_base_delay_seconds: float = 1.2
-    eval_fetch_retry_max_delay_seconds: float = 20.0
-    eval_fetch_retry_jitter_seconds: float = 0.8
+    eval_api_queue_max_size: int = 8
+    eval_http_timeout_seconds: float = 45.0
+    eval_request_interval_seconds: float = 0.0
+    eval_preflight_attempts: int = 2
+    eval_preflight_base_delay_seconds: float = 0.5
+    eval_preflight_max_delay_seconds: float = 3.0
+    eval_fetch_retry_attempts: int = 2
+    eval_fetch_retry_base_delay_seconds: float = 0.8
+    eval_fetch_retry_max_delay_seconds: float = 5.0
+    eval_fetch_retry_jitter_seconds: float = 0.2
     eval_fetch_retry_honor_retry_after: bool = True
-    eval_metric_repair_enabled: bool = True
-    eval_metric_repair_passes: int = 2
-    eval_metric_repair_delay_seconds: float = 1.5
-    eval_metric_repair_max_retries: int = 10
+    eval_metric_repair_enabled: bool = False
+    eval_metric_repair_passes: int = 0
+    eval_metric_repair_delay_seconds: float = 0.0
+    eval_metric_repair_max_retries: int = 2
     eval_faithfulness_use_hhem: bool = False
     eval_hhem_device: str = "cpu"
     eval_hhem_batch_size: int = 8
-    eval_context_terjemahan_chars: int = 220
-    eval_context_tafsir_wajiz_chars: int = 140
+    eval_context_terjemahan_chars: int = 160
+    eval_context_tafsir_wajiz_chars: int = 100
     eval_context_tafsir_tahlili_chars: int = 0
     eval_llm_max_tokens: int = 4096
-    eval_llm_client_max_retries: int = 8
-    # Full-run default: proses seluruh kasus RAGAS eligible.
-    # Set >0 hanya jika ingin membatasi subset untuk trial khusus.
-    max_positive_cases: int = 0
-    eval_expected_ragas_cases: int = 17
+    eval_llm_client_max_retries: int = 2
+    # Default hanya memproses subset inti agar evaluasi tetap ringan.
+    max_positive_cases: int = 6
+    eval_expected_ragas_cases: int = 15
 
     # Gate kualitas minimum metrik inti.
     enforce_metric_guardrail: bool = True

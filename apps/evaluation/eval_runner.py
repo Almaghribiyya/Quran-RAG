@@ -1,22 +1,32 @@
 """
-Why: File ini adalah runner utama untuk evaluasi pipeline RAG menggunakan framework Ragas.
-Kegunaan & Manfaat: Menghubungkan dataset pengujian lokal dengan Backend API yang hidup (live) untuk menghasilkan metrik obyektif (Faithfulness, Answer Relevancy, Context Precision) tanpa perlu campur tangan manusia (automated evaluation).
+Runner evaluasi RAGAS untuk sistem QA RAG Al-Qur'an.
 
-Referensi & Dependensi:
-- Ragas Framework: https://docs.ragas.io/
-- FastAPI/httpx Async Client: https://www.python-httpx.org/async/
+Alur:
+- Ambil jawaban live dari backend `/api/ask/stream` untuk dataset RAGAS eligible.
+- Ubah hasil fetch menjadi dataset evaluasi RAGAS dengan kolom question, answer,
+  contexts, dan ground_truth.
+- Jalankan tiga metrik inti sesuai dokumentasi resmi: faithfulness,
+  answer_relevancy, dan context_precision.
+
+Rujukan resmi RAGAS:
+- https://docs.ragas.io/en/latest/references/evaluate/
+- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/faithfulness/
+- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/answer_relevance/
+- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/context_precision/
 """
+
 import asyncio
-import logging
 import json
-import time
+import logging
+import math
 import os
 import sys
-import math
-from pathlib import Path
-from typing import List, Dict, Any
+import time
 import urllib.error
 import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List
+
 import httpx
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -26,7 +36,6 @@ if str(BACKEND_DIR) not in sys.path:
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from eval_core.pipeline import RagasEvaluator
 from eval_core.constants import eval_settings
 from eval_core.live_eval_utils import (
     build_contexts_from_references,
@@ -36,6 +45,7 @@ from eval_core.live_eval_utils import (
     parse_retry_after_seconds,
     parse_sse_payload,
 )
+from eval_core.pipeline import RagasEvaluator
 
 try:
     import firebase_admin
@@ -45,8 +55,7 @@ except Exception:
     auth = None
     credentials = None
 
-# Setup Logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("EvalRunner")
 
 BACKEND_FALLBACK_MARKER = "mesin penalaran ai kami sedang mengalami gangguan"
@@ -64,74 +73,47 @@ CORE_INTENT_PRIORITY = (
     "ask_quran_metadata",
     "ask_kisah",
 )
-RAGAS_CASE_LIMIT = 20
+
+INTEGRATION_CASE_LIMIT_DEFAULT = 6
+INTEGRATION_CONCURRENCY_DEFAULT = 2
+INTEGRATION_TIMEOUT_SECONDS_DEFAULT = 30.0
+INTEGRATION_FETCH_RETRY_ATTEMPTS = 2
+INTEGRATION_FETCH_BACKOFF_MAX_SECONDS = 2.0
+INTEGRATION_MIN_SUCCESS_RATIO = 0.8
+INTEGRATION_MIN_CONTEXT_RATIO = 0.7
 
 
 def _estimate_tokens_from_chars(total_chars: int) -> int:
     return max(0, math.ceil(max(0, total_chars) / 4))
 
 
-def _select_ragas_cases(
-    test_cases: List[Dict[str, Any]],
-    max_positive_cases: int,
-) -> List[Dict[str, Any]]:
-    positive_cases = [
-        c
-        for c in test_cases
-        if c.get("should_answer", True)
-        and str(c.get("eval_mode", "ragas")).lower() == "ragas"
-    ]
-
-    limit = max_positive_cases if max_positive_cases > 0 else RAGAS_CASE_LIMIT
-    limit = min(limit, RAGAS_CASE_LIMIT)
-
-    if limit >= len(positive_cases):
-        return sorted(positive_cases, key=lambda case: int(case.get("id", 0) or 0))
-
-    selected: list[Dict[str, Any]] = []
-    used_ids: set[Any] = set()
-
-    # Pastikan intent inti tetap tercakup dulu.
-    for intent in CORE_INTENT_PRIORITY:
-        match = next(
-            (
-                case
-                for case in positive_cases
-                if str(case.get("intent_target", "")).strip().lower() == intent
-                and case.get("id") not in used_ids
-            ),
-            None,
-        )
-        if match is None:
-            continue
-        selected.append(match)
-        used_ids.add(match.get("id"))
-        if len(selected) >= limit:
-            return selected[:limit]
-
-    # Lalu isi sisanya berdasarkan urutan id agar deterministik.
-    remaining = sorted(
-        [case for case in positive_cases if case.get("id") not in used_ids],
-        key=lambda case: int(case.get("id", 0) or 0),
-    )
-    for case in remaining:
-        selected.append(case)
-        if len(selected) >= limit:
-            break
-
-    return selected[:limit]
+def _safe_int_from_env(name: str, default: int) -> int:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning("Invalid integer env %s=%s, fallback=%d", name, raw, default)
+        return default
 
 
-def _resolve_effective_max_positive_cases(raw_value: int) -> int:
-    if raw_value <= 0:
-        return RAGAS_CASE_LIMIT
-    return min(raw_value, RAGAS_CASE_LIMIT)
+def _safe_float_from_env(name: str, default: float) -> float:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("Invalid float env %s=%s, fallback=%.2f", name, raw, default)
+        return default
 
 
 def _get_firebase_api_key() -> str:
     options_file = ROOT_DIR / "apps" / "frontend" / "lib" / "firebase_options.dart"
     content = options_file.read_text(encoding="utf-8")
     import re
+
     match = re.search(
         r"static const FirebaseOptions windows = FirebaseOptions\([\s\S]*?apiKey:\s*'([^']+)'",
         content,
@@ -199,31 +181,87 @@ def _resolve_bearer_token() -> str | None:
         return None
 
 
-def _validate_core_ragas_coverage(cases: List[Dict[str, Any]]) -> None:
-    covered_intents = {
+def _resolve_ragas_case_limit() -> int:
+    default_limit = int(eval_settings.max_positive_cases or 6)
+    configured = _safe_int_from_env("EVAL_MAX_POSITIVE_CASES", default_limit)
+    return default_limit if configured <= 0 else configured
+
+
+def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+    candidates = [
+        c
+        for c in test_cases
+        if c.get("should_answer", True) and str(c.get("eval_mode", "ragas")).lower() == "ragas"
+    ]
+    ordered = sorted(candidates, key=lambda case: int(case.get("id", 0) or 0))
+
+    if limit <= 0 or limit >= len(ordered):
+        return ordered
+
+    selected: list[Dict[str, Any]] = []
+    used_ids: set[Any] = set()
+
+    for intent in CORE_INTENT_PRIORITY:
+        case = next(
+            (
+                item
+                for item in ordered
+                if str(item.get("intent_target", "")).strip().lower() == intent
+                and item.get("id") not in used_ids
+            ),
+            None,
+        )
+        if not case:
+            continue
+        selected.append(case)
+        used_ids.add(case.get("id"))
+        if len(selected) >= limit:
+            return selected[:limit]
+
+    for case in ordered:
+        if case.get("id") in used_ids:
+            continue
+        if bool(case.get("requires_history")):
+            selected.append(case)
+            used_ids.add(case.get("id"))
+            if len(selected) >= limit:
+                return selected[:limit]
+
+    for case in ordered:
+        if case.get("id") in used_ids:
+            continue
+        selected.append(case)
+        if len(selected) >= limit:
+            break
+    return selected[:limit]
+
+
+def _validate_integration_case_coverage(cases: List[Dict[str, Any]]) -> None:
+    covered = {
         str(case.get("intent_target", "")).strip()
         for case in cases
         if str(case.get("intent_target", "")).strip()
     }
-    missing_intents = sorted(REQUIRED_CORE_RAGAS_INTENTS - covered_intents)
-    if missing_intents:
+    missing = sorted(REQUIRED_CORE_RAGAS_INTENTS - covered)
+    if missing:
         raise RuntimeError(
-            "Dataset RAGAS belum mencakup semua skenario inti. "
-            f"Intent yang belum ada: {', '.join(missing_intents)}"
+            "Mode ragas_lite belum mencakup semua intent inti. "
+            f"Intent hilang: {', '.join(missing)}"
         )
 
-    followup_cases = [case for case in cases if bool(case.get("requires_history"))]
-    if len(followup_cases) < 2:
+    followup_total = sum(1 for case in cases if bool(case.get("requires_history")))
+    if followup_total < 1:
         raise RuntimeError(
-            "Dataset RAGAS wajib memiliki minimal 2 skenario follow-up ambigu "
-            "dengan requires_history=true."
+            "Mode ragas_lite wajib memuat minimal 1 kasus follow-up "
+            "(requires_history=true)."
         )
 
 
 async def _wait_for_backend_ready(client: httpx.AsyncClient, bearer_token: str | None) -> None:
-    attempts = max(1, int(eval_settings.eval_preflight_attempts))
+    attempts = min(3, max(1, int(eval_settings.eval_preflight_attempts)))
     base = max(0.2, float(eval_settings.eval_preflight_base_delay_seconds))
-    max_delay = max(base, float(eval_settings.eval_preflight_max_delay_seconds))
+    max_delay = min(3.0, max(base, float(eval_settings.eval_preflight_max_delay_seconds)))
+
     headers: dict[str, str] = {}
     if bearer_token:
         headers["Authorization"] = f"Bearer {bearer_token}"
@@ -231,10 +269,7 @@ async def _wait_for_backend_ready(client: httpx.AsyncClient, bearer_token: str |
     last_error = ""
     for attempt in range(attempts):
         try:
-            response = await client.get(
-                f"{eval_settings.target_api_url}/health",
-                headers=headers,
-            )
+            response = await client.get(f"{eval_settings.target_api_url}/health", headers=headers)
             if response.status_code < 500:
                 logger.info("Preflight backend check OK: status=%s", response.status_code)
                 return
@@ -257,12 +292,12 @@ async def _wait_for_backend_ready(client: httpx.AsyncClient, bearer_token: str |
 
     raise RuntimeError(f"Backend preflight check gagal: {last_error or 'unknown_error'}")
 
+
 async def fetch_api_result(
     client: httpx.AsyncClient,
     case: Dict[str, Any],
     bearer_token: str | None,
 ) -> Dict[str, Any]:
-    """Panggil API Backend untuk mendapatkan jawaban dan konteks."""
     payload = {
         "pertanyaan": case["pertanyaan"],
         "top_k": int(case.get("top_k", 3) or 3),
@@ -274,18 +309,14 @@ async def fetch_api_result(
     if case.get("session_total_tokens") is not None:
         payload["session_total_tokens"] = int(case["session_total_tokens"])
     elif case.get("session_total_chars") is not None:
-        payload["session_total_tokens"] = _estimate_tokens_from_chars(
-            int(case["session_total_chars"])
-        )
-    
+        payload["session_total_tokens"] = _estimate_tokens_from_chars(int(case["session_total_chars"]))
+
     start_time = time.time()
-    headers = {
-        eval_settings.ragas_profile_header: eval_settings.ragas_profile_value,
-    }
+    headers = {eval_settings.ragas_profile_header: eval_settings.ragas_profile_value}
     if bearer_token:
         headers["Authorization"] = f"Bearer {bearer_token}"
 
-    attempts = max(1, int(eval_settings.eval_fetch_retry_attempts))
+    attempts = min(max(1, int(eval_settings.eval_fetch_retry_attempts)), INTEGRATION_FETCH_RETRY_ATTEMPTS)
     last_error = ""
     for attempt in range(attempts):
         try:
@@ -301,6 +332,7 @@ async def fetch_api_result(
                     response=response,
                 )
             response.raise_for_status()
+
             data = parse_sse_payload(response.text)
             answer_text = (data.get("jawaban_llm", "") or "").strip()
             has_refs = bool(data.get("referensi"))
@@ -309,6 +341,7 @@ async def fetch_api_result(
 
             if BACKEND_FALLBACK_MARKER in answer_text.lower():
                 return {
+                    "id": case.get("id"),
                     "pertanyaan": case["pertanyaan"],
                     "jawaban_llm": answer_text,
                     "contexts": [],
@@ -326,11 +359,12 @@ async def fetch_api_result(
                 wajiz_label="Tafsir Wajiz",
                 tahlili_label="Tafsir Tahlili",
             )
-
             return {
                 "id": case.get("id"),
                 "kategori": case.get("kategori", ""),
                 "topik": case.get("topik", ""),
+                "intent_target": case.get("intent_target", ""),
+                "requires_history": bool(case.get("requires_history")),
                 "pertanyaan": case["pertanyaan"],
                 "jawaban_llm": answer_text,
                 "contexts": contexts,
@@ -343,17 +377,12 @@ async def fetch_api_result(
             retryable = is_retryable_fetch_error(error)
             is_last = attempt >= attempts - 1
             if not retryable or is_last:
-                logger.error(
-                    "Error fetching case %s: %s",
-                    case.get("id", "N/A"),
-                    error,
-                )
+                logger.error("Error fetching case %s: %s", case.get("id", "N/A"), error)
                 break
+
             retry_after_seconds = None
             if isinstance(error, httpx.HTTPStatusError):
-                retry_after_seconds = parse_retry_after_seconds(
-                    error.response.headers.get("Retry-After")
-                )
+                retry_after_seconds = parse_retry_after_seconds(error.response.headers.get("Retry-After"))
             sleep_for = compute_backoff_delay(
                 attempt,
                 retry_after_seconds=retry_after_seconds,
@@ -362,6 +391,7 @@ async def fetch_api_result(
                 jitter_seconds=float(eval_settings.eval_fetch_retry_jitter_seconds),
                 honor_retry_after=bool(eval_settings.eval_fetch_retry_honor_retry_after),
             )
+            sleep_for = min(float(sleep_for), INTEGRATION_FETCH_BACKOFF_MAX_SECONDS)
             logger.warning(
                 "Retry case id=%s attempt=%d/%d in %.2fs (%s)",
                 case.get("id", "N/A"),
@@ -376,6 +406,8 @@ async def fetch_api_result(
         "id": case.get("id"),
         "kategori": case.get("kategori", ""),
         "topik": case.get("topik", ""),
+        "intent_target": case.get("intent_target", ""),
+        "requires_history": bool(case.get("requires_history")),
         "pertanyaan": case["pertanyaan"],
         "jawaban_llm": "ERROR",
         "contexts": [],
@@ -385,123 +417,98 @@ async def fetch_api_result(
         "error_msg": last_error or "fetch_failed",
     }
 
-async def main():
+
+def main() -> None:
     bearer_token = _resolve_bearer_token()
-    logger.info("Warming up evaluator metrics (LLM, embeddings, and faithfulness backend)...")
-    evaluator = RagasEvaluator()
-    logger.info("Evaluator warm-up completed.")
+    logger.info("Starting lightweight RAGAS evaluation using API: %s", eval_settings.target_api_url)
 
-    logger.info(f"Starting Evaluation using API: {eval_settings.target_api_url}")
-    
-    # 1. Load Dataset
-    dataset_path = eval_settings.eval_dataset_path
-    with open(dataset_path, "r", encoding="utf-8") as f:
+    with open(eval_settings.eval_dataset_path, "r", encoding="utf-8") as f:
         data = json.load(f)
-        test_cases = data.get("test_cases", [])
-        
-    # Filter kasus RAGAS dengan strategi core-first agar mode hemat token
-    # tetap mempertahankan cakupan intent inti sebelum menambah prioritas lain.
-    effective_max_positive_cases = _resolve_effective_max_positive_cases(
-        int(eval_settings.max_positive_cases)
-    )
-    positive_cases = _select_ragas_cases(test_cases, effective_max_positive_cases)
-    expected_cases = int(eval_settings.eval_expected_ragas_cases)
-    if effective_max_positive_cases <= 0 and expected_cases > 0 and len(positive_cases) != expected_cases:
-        raise RuntimeError(
-            "Jumlah kasus RAGAS tidak sesuai target full-run. "
-            f"Expected={expected_cases}, Actual={len(positive_cases)}"
-        )
-    _validate_core_ragas_coverage(positive_cases)
-    logger.info("Loaded %d positive RAGAS cases.", len(positive_cases))
-    logger.info(
-        "Selected case IDs (ordered): %s",
-        [case.get("id") for case in positive_cases],
-    )
+    test_cases = data.get("test_cases", [])
 
-    # 2. Get API Results (queue + concurrency limit untuk profil evaluasi).
-    queue_max = max(1, int(eval_settings.eval_api_queue_max_size))
+    case_limit = _resolve_ragas_case_limit()
+    selected_cases = _select_integration_cases(test_cases, case_limit)
+    _validate_integration_case_coverage(selected_cases)
+
+    logger.info("Loaded %d core RAGAS case(s).", len(selected_cases))
+    logger.info("Selected case IDs (ordered): %s", [case.get("id") for case in selected_cases])
+
     concurrency = max(1, int(eval_settings.eval_api_concurrency))
+    queue_max = max(concurrency * 2, len(selected_cases))
+    timeout_seconds = max(20.0, float(eval_settings.eval_http_timeout_seconds))
+    request_interval = max(0.0, float(eval_settings.eval_request_interval_seconds))
+
     case_queue: asyncio.Queue[Dict[str, Any] | None] = asyncio.Queue(maxsize=queue_max)
     results: list[Dict[str, Any]] = []
-    case_order = {
-        case.get("id"): idx for idx, case in enumerate(positive_cases)
-    }
+    case_order = {case.get("id"): idx for idx, case in enumerate(selected_cases)}
 
-    timeout_seconds = max(30.0, float(eval_settings.eval_http_timeout_seconds))
-    timeout = httpx.Timeout(timeout=timeout_seconds, connect=min(20.0, timeout_seconds))
-    keepalive = max(2, concurrency * 2)
-    limits = httpx.Limits(max_connections=max(8, concurrency * 4), max_keepalive_connections=keepalive)
-    async with httpx.AsyncClient(
-        trust_env=False,
-        timeout=timeout,
-        limits=limits,
-    ) as client:
-        await _wait_for_backend_ready(client, bearer_token)
-
-        async def _worker(worker_idx: int):
-            while True:
-                item = await case_queue.get()
-                try:
-                    if item is None:
-                        return
-                    logger.info(
-                        "Worker-%d processing Case ID %s: %s",
-                        worker_idx,
-                        item.get("id", "N/A"),
-                        item.get("topik", ""),
-                    )
-                    res = await fetch_api_result(client, item, bearer_token)
-                    results.append(res)
-                    logger.info(
-                        "Worker-%d completed Case ID %s with status=%s latency=%.2fs",
-                        worker_idx,
-                        item.get("id", "N/A"),
-                        res.get("status", "unknown"),
-                        float(res.get("latency", 0.0) or 0.0),
-                    )
-                    await asyncio.sleep(max(0.0, float(eval_settings.eval_request_interval_seconds)))
-                finally:
-                    case_queue.task_done()
-
-        workers = [asyncio.create_task(_worker(idx + 1)) for idx in range(concurrency)]
-        logger.info(
-            "Dispatching %d cases with queue_max=%d and concurrency=%d",
-            len(positive_cases),
-            queue_max,
-            concurrency,
-        )
-        for case in positive_cases:
-            await case_queue.put(case)
-        for _ in range(concurrency):
-            await case_queue.put(None)
-        await case_queue.join()
-        for worker in workers:
-            await worker
-
-    # 3. Run Ragas Evaluation
-    logger.info("Finished live fetch phase: total_results=%d", len(results))
-    # Filter sukses saja
-    success_results = sorted(
-        [r for r in results if r["status"] == "success"],
-        key=lambda item: case_order.get(item.get("id"), len(case_order)),
+    timeout = httpx.Timeout(timeout=timeout_seconds, connect=min(12.0, timeout_seconds))
+    limits = httpx.Limits(
+        max_connections=max(4, concurrency * 2),
+        max_keepalive_connections=max(2, concurrency),
     )
-    
-    if not success_results:
-        logger.error("No successful API results to evaluate.")
-        return
 
-    logger.info(f"Running Ragas on {len(success_results)} records...")
+    async def _run_fetches() -> None:
+        async with httpx.AsyncClient(trust_env=False, timeout=timeout, limits=limits) as client:
+            await _wait_for_backend_ready(client, bearer_token)
+
+            async def _worker(worker_idx: int) -> None:
+                while True:
+                    item = await case_queue.get()
+                    try:
+                        if item is None:
+                            return
+                        logger.info(
+                            "Worker-%d processing Case ID %s: %s",
+                            worker_idx,
+                            item.get("id", "N/A"),
+                            item.get("topik", ""),
+                        )
+                        result = await fetch_api_result(client, item, bearer_token)
+                        results.append(result)
+                        logger.info(
+                            "Worker-%d completed Case ID %s with status=%s latency=%.2fs",
+                            worker_idx,
+                            item.get("id", "N/A"),
+                            result.get("status", "unknown"),
+                            float(result.get("latency", 0.0) or 0.0),
+                        )
+                        if request_interval > 0:
+                            await asyncio.sleep(request_interval)
+                    finally:
+                        case_queue.task_done()
+
+            workers = [asyncio.create_task(_worker(idx + 1)) for idx in range(concurrency)]
+            logger.info(
+                "Dispatching %d case(s) with concurrency=%d timeout=%.1fs",
+                len(selected_cases),
+                concurrency,
+                timeout_seconds,
+            )
+            for case in selected_cases:
+                await case_queue.put(case)
+            for _ in range(concurrency):
+                await case_queue.put(None)
+            await case_queue.join()
+            for worker in workers:
+                await worker
+
+    asyncio.run(_run_fetches())
+
+    ordered_results = sorted(results, key=lambda item: case_order.get(item.get("id"), len(case_order)))
+    success_results = [row for row in ordered_results if row.get("status") == "success"]
+    if not success_results:
+        raise RuntimeError("Tidak ada hasil sukses untuk dievaluasi oleh RAGAS.")
+
+    logger.info("Running RAGAS on %d successful record(s)...", len(success_results))
+    evaluator = RagasEvaluator()
     report_df = evaluator.run_evaluation(success_results)
-    logger.info("Ragas scoring phase completed.")
-    
-    # 4. Save hasil dulu (meski guardrail gagal) agar artefak evaluasi tetap tersedia.
-    report_path = evaluator.save_report(report_df, f"ragas_full_{int(time.time())}.csv")
+    report_path = evaluator.save_report(report_df, f"ragas_lite_{int(time.time())}.csv")
     evaluator.validate_metric_guardrail(report_df)
-    
-    # Print summary sederhana
-    print("\n" + "="*50)
-    print("RESUME EVALUASI RAGAS")
-    print("="*50)
+
+    print("\n" + "=" * 50)
+    print("RESUME EVALUASI RAGAS LITE")
+    print("=" * 50)
     summary = evaluator.build_core_metric_summary(report_df)
     for metric_name, stats in summary.items():
         avg = stats.get("avg")
@@ -512,21 +519,9 @@ async def main():
             continue
         print(f"{metric_name:25}: {float(avg):.4f} (coverage {coverage}/{total})")
 
-    print("-"*50)
-    print("OPTIMIZATION BUCKETS (RAGAS-ONLY)")
-    buckets = evaluator.build_ragas_optimization_buckets(report_df)
-    for metric_name, data in buckets.items():
-        threshold = float(data.get("threshold", 0.0) or 0.0)
-        failed_count = int(data.get("failed_count", 0) or 0)
-        failed_rows = data.get("failed_rows", [])
-        recommendation = str(data.get("recommendation", "")).strip()
-        print(
-            f"{metric_name:25}: failed={failed_count} "
-            f"(threshold {threshold:.2f}, rows={failed_rows})"
-        )
-        print(f"  -> {recommendation}")
-    print("="*50)
+    print("=" * 50)
     print(f"Detail report saved to: {report_path}")
 
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

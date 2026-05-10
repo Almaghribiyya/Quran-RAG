@@ -195,11 +195,7 @@ class _WelcomeViewState extends State<WelcomeView>
   }
 
   Widget _buildButtons() {
-    return Column(
-      children: [
-        GoogleSignInButton(onPressed: _handleGoogleSignIn),
-      ],
-    );
+    return GoogleSignInButton(onPressed: _handleGoogleSignIn);
   }
 
   Widget _buildLoadingOverlay() {

@@ -1,48 +1,33 @@
-# Evaluasi Performa Sistem Tanya Jawab Al-Qur'an (RAGAS Only)
+# Evaluasi RAGAS Lite Sistem Tanya Jawab Al-Qur'an
 
-Modul ini dipakai untuk evaluasi end-to-end kualitas jawaban sistem RAG Al-Qur'an.
-Status terbaru: evaluasi aktif hanya menggunakan RAGAS.
+Modul ini dipakai untuk evaluasi RAGAS yang ringan dan fokus pada inti logika sistem tanya jawab.
 
 WHY:
-- Menjaga satu jalur evaluasi aktif agar operasional sederhana, konsisten, dan mudah diaudit.
+- Menjaga satu jalur evaluasi RAGAS yang cepat, stabil, dan lebih mudah diaudit.
 
 WARNING:
-- Jangan menambah metrik non-RAGAS di dokumentasi tanpa implementasi nyata di kode.
 - Jangan ubah kontrak SSE endpoint `/api/ask/stream` tanpa sinkronisasi evaluator.
+- Default runner hanya mengambil subset kecil kasus inti agar tidak memakan waktu lama.
 
 Referensi utama:
 - `apps/evaluation/eval_runner.py`
 - `apps/evaluation/eval_core/pipeline.py`
 - `apps/evaluation/eval_core/metrics.py`
+- Dokumentasi resmi RAGAS:
+  - `https://docs.ragas.io/en/latest/references/evaluate/`
+  - `https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/faithfulness/`
+  - `https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/answer_relevance/`
+  - `https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/context_precision/`
 
 ## Ringkasan Arsitektur
 
 Eksekusi utama:
-- `eval_runner.py` -> entrypoint evaluasi
-
-Modul internal:
-- `eval_core/pipeline.py` -> orkestrasi evaluasi RAGAS
-- `eval_core/metrics.py` -> inisialisasi metrik RAGAS
-- `eval_core/constants.py` -> konfigurasi evaluator
+- `eval_runner.py` -> entrypoint evaluasi RAGAS lite
 
 Catatan arsitektur:
 - Backend target memakai endpoint tunggal: `/api/ask/stream` (SSE).
-- Evaluator melakukan parsing event SSE (`referensi`, `token`, `complete`) secara internal.
-- Tidak ada endpoint fallback lama `/api/ask` di pipeline evaluasi.
-
-## Metrik yang Dipakai Saat Ini
-
-Sesuai implementasi aktif di `eval_core/metrics.py`, metrik yang dipakai adalah:
-
-| Metrik | Sumber | Fungsi |
-|---|---|---|
-| `faithfulness` | RAGAS | Mengukur kesetiaan jawaban terhadap konteks retrieval |
-| `answer_relevancy` | RAGAS | Mengukur relevansi jawaban terhadap pertanyaan |
-| `context_precision` | RAGAS | Mengukur ketepatan konteks yang diambil retrieval |
-
-Catatan:
-- Metrik di luar RAGAS tidak menjadi bagian evaluasi aktif pada workspace ini.
-- Pemilihan 3 metrik ini diutamakan untuk domain high-stakes: setia pada bukti, relevan ke pertanyaan, dan presisi retrieval.
+- Runner mengambil jawaban live dari backend lalu membangun dataset RAGAS dengan kolom `question`, `answer`, `contexts`, dan `ground_truth`.
+- Tiga metrik inti yang dievaluasi adalah `faithfulness`, `answer_relevancy`, dan `context_precision`.
 
 ## Prasyarat
 
@@ -50,9 +35,7 @@ Catatan:
 2. Qdrant sudah berisi data.
 3. Python 3.10+.
 4. Dependency evaluator terpasang (`requirements.txt`).
-5. API key evaluator tersedia sesuai provider:
-- Groq: `EVAL_GROQ_API_KEY` atau `GROQ_API_KEY`
-- Gemini: `EVAL_GEMINI_API_KEY` atau `GEMINI_API_KEY`
+5. (Opsional) kredensial auth Firebase atau `EVAL_BEARER_TOKEN` bila endpoint butuh otorisasi.
 
 ## Instalasi
 
@@ -69,16 +52,14 @@ python eval_runner.py
 
 Konfigurasi dijalankan melalui environment variable dengan prefix `EVAL_`, misalnya:
 - `EVAL_TARGET_API_URL`
-- `EVAL_LLM_PROVIDER` (`groq`/`gemini`)
-- `EVAL_LLM_MODEL`
 - `EVAL_DATASET_PATH`
 - `EVAL_MAX_POSITIVE_CASES`
-- `EVAL_EXPECTED_RAGAS_CASES`
 
-Default terbaru:
-- `EVAL_MAX_POSITIVE_CASES=0` (full-run semua kasus RAGAS eligible)
-- `EVAL_EXPECTED_RAGAS_CASES=17` (guardrail jumlah kasus full-run)
-- Evaluator default: `gemini-2.5-flash`
+Default ringan:
+- `EVAL_MAX_POSITIVE_CASES=6`
+- `EVAL_API_CONCURRENCY=1`
+- `EVAL_FETCH_RETRY_ATTEMPTS=2`
+- `EVAL_METRIC_REPAIR_ENABLED=false``
 
 ## Dataset
 
@@ -86,19 +67,19 @@ Dataset aktif tunggal:
 - `apps/evaluation/eval_dataset.json`
 
 Catatan:
-- Dataset ini sudah menggabungkan skenario RAGAS + skenario fungsional terbaru.
-- Runner RAGAS hanya memproses kasus dengan:
-1. `should_answer=true`
-2. `eval_mode=ragas`
-3. `intent_target` terisi (untuk validasi cakupan skenario inti)
-4. Minimal 2 kasus `requires_history=true` (follow-up ambigu)
+- Dataset ini memuat skenario RAGAS dan fungsional, tetapi runner default hanya memilih subset inti yang kecil.
+- Subset inti diprioritaskan pada intent berikut:
+1. `ask_tema`
+2. `ask_ayat_spesifik`
+3. `ask_tafsir_surah`
+4. `ask_quran_metadata`
+5. `ask_kisah`
+- Minimal 1 kasus follow-up tetap dipertahankan agar alur percakapan multi-turn ikut teruji.
 
-Cakupan inti yang wajib ada pada kasus `eval_mode=ragas`:
-- `ask_tema`
-- `ask_ayat_spesifik`
-- `ask_tafsir_surah`
-- `ask_kisah`
-- `ask_quran_metadata`
+Cakupan metrik inti RAGAS:
+- `faithfulness` memeriksa apakah jawaban benar-benar didukung konteks.
+- `answer_relevancy` memeriksa apakah jawaban memang menjawab pertanyaan.
+- `context_precision` memeriksa apakah chunk konteks relevan ditempatkan secara tepat.
 
 Format kasus:
 
@@ -127,14 +108,11 @@ Catatan:
 Output disimpan di `apps/evaluation/results/` dengan nama file:
 
 ```text
-ragas_full_<timestamp>.csv
+ragas_lite_<timestamp>.csv
 ```
 
 ## Kebijakan Konsistensi Dokumen
 
-- Jika metrik aktif berubah, update wajib pada:
-1. `eval_core/metrics.py`
+- Jika kontrak runner berubah, update wajib pada:
+1. `eval_runner.py`
 2. `README.md` ini
-3. Lampiran/dokumen penelitian yang menyebut metrik evaluasi
-
-- Dokumentasi tidak boleh menyebut metrik yang tidak dipakai runtime.

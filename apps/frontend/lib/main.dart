@@ -13,7 +13,6 @@ import 'firebase_options.dart';
 import 'config/app_theme.dart';
 import 'viewmodels/chat_viewmodel.dart';
 import 'views/welcome_view.dart';
-import 'views/login_view.dart';
 import 'views/chat_view.dart';
 import 'views/profile_view.dart';
 
@@ -92,7 +91,6 @@ class MyApp extends StatelessWidget {
         initialRoute: '/',
         routes: {
           '/': (context) => const WelcomeView(),
-          '/login': (context) => const LoginView(),
           '/chat': (context) => const ChatView(),
           '/profile': (context) => const ProfileView(),
         },
