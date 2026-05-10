@@ -3,10 +3,12 @@
 /// 
 /// Referensi & Dependensi:
 /// - Flutter Provider/ChangeNotifier: https://flutter.dev/docs/development/data-and-backend/state-mgmt/simple
+library;
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
+import '../config/app_messages.dart';
 import '../models/message_model.dart';
 import '../services/nlp_service.dart';
 import '../services/firestore_service.dart';
@@ -16,8 +18,7 @@ import '../services/firestore_service.dart';
 // serta sinkronisasi Firestore tanpa membebani layer widget.
 class ChatViewModel extends ChangeNotifier {
   static const String _sessionBudgetExceededMessage =
-      'Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. '
-      'Silakan lanjutkan dengan membuat sesi obrolan baru.';
+      AppMessages.sessionBudgetExceeded;
 
   final TextEditingController textController = TextEditingController();
   final ScrollController scrollController = ScrollController();
@@ -93,7 +94,7 @@ class ChatViewModel extends ChangeNotifier {
         if (sessions.isEmpty) {
           final newSession = ChatSession(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
-            title: "Obrolan Baru",
+            title: AppMessages.sessionTitleNew,
             messages: [],
             createdAt: DateTime.now(),
           );
@@ -115,7 +116,7 @@ class ChatViewModel extends ChangeNotifier {
     if (isEditingMessage) cancelEditMode();
     final newSession = ChatSession(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: "Obrolan Baru",
+      title: AppMessages.sessionTitleNew,
       messages: [],
       createdAt: DateTime.now(),
     );
@@ -472,7 +473,7 @@ class ChatViewModel extends ChangeNotifier {
       sessions[sessionIndex].messages.add(
         MessageModel(
           id: DateTime.now().toString(),
-          text: 'Response dihentikan.',
+          text: AppMessages.responseStopped,
           sender: MessageSender.ai,
           timestamp: DateTime.now(),
         ),
@@ -488,7 +489,7 @@ class ChatViewModel extends ChangeNotifier {
         sessions[sessionIndex].messages.add(
           MessageModel(
             id: DateTime.now().toString(),
-            text: 'Response dihentikan.',
+            text: AppMessages.responseStopped,
             sender: MessageSender.ai,
             timestamp: DateTime.now(),
           ),
@@ -523,7 +524,7 @@ class ChatViewModel extends ChangeNotifier {
         sessions[sessionIndex].messages.add(
           MessageModel(
             id: DateTime.now().toString(),
-            text: 'Response dihentikan.',
+            text: AppMessages.responseStopped,
             sender: MessageSender.ai,
             timestamp: DateTime.now(),
           ),
@@ -532,27 +533,26 @@ class ChatViewModel extends ChangeNotifier {
       }
 
       String fallbackMsg =
-          "Maaf, terjadi kesalahan yang tidak terduga. "
-          "Silakan coba lagi.";
+          AppMessages.unexpectedError;
 
       // WHY: Deteksi error koneksi di luar NlpException (misal saat inisialisasi)
       final errStr = e.toString().toLowerCase();
       if (errStr.contains('timeoutexception') ||
           errStr.contains('server membutuhkan waktu terlalu lama')) {
         fallbackMsg =
-            "Server membutuhkan waktu terlalu lama untuk merespons. Silakan coba lagi.";
+            AppMessages.timeout;
       } else if (errStr.contains('socketexception') ||
           errStr.contains('connection failed') ||
           errStr.contains('host lookup failed') ||
           errStr.contains('handshakeException') ||
           errStr.contains('clientexception') ||
           errStr.contains('koneksi gagal')) {
-        fallbackMsg = "Koneksi gagal. Periksa koneksi internet Anda.";
+        fallbackMsg = AppMessages.connectionFailed;
       } else if (errStr.contains('server mengalami gangguan') ||
           errStr.contains('internal server error') ||
           errStr.contains('bad gateway') ||
           errStr.contains('service unavailable')) {
-        fallbackMsg = "Server mengalami gangguan. Silakan coba lagi nanti.";
+        fallbackMsg = AppMessages.serviceUnavailable;
       }
 
       lastError = fallbackMsg;

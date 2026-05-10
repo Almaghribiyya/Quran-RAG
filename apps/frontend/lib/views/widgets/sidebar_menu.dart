@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../config/app_messages.dart';
 import '../../config/app_theme.dart';
 import '../../models/message_model.dart';
 import '../../viewmodels/chat_viewmodel.dart';
@@ -209,7 +210,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
           color: isDark ? Colors.white : AppColors.slate900,
         ),
         decoration: InputDecoration(
-          hintText: 'Telusuri percakapan...',
+          hintText: AppMessages.searchConversationHint,
           hintStyle: GoogleFonts.roboto(
             fontSize: 14,
             color: isDark ? AppColors.slate500 : AppColors.slate400,
@@ -268,7 +269,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
             borderRadius: BorderRadius.circular(16),
           ),
           title: Text(
-            'Ganti Nama',
+            AppMessages.renameConversationTitle,
             style: GoogleFonts.roboto(
               fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : AppColors.slate900,
@@ -281,7 +282,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               color: isDark ? Colors.white : AppColors.slate900,
             ),
             decoration: InputDecoration(
-              hintText: 'Masukkan judul baru',
+              hintText: AppMessages.renameConversationHint,
               hintStyle: GoogleFonts.roboto(
                 color: isDark ? AppColors.slate500 : AppColors.slate400,
               ),
@@ -303,7 +304,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(
-                'Batal',
+                AppMessages.actionCancel,
                 style: GoogleFonts.roboto(
                   color: isDark ? AppColors.slate400 : AppColors.slate500,
                 ),
@@ -318,7 +319,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                 Navigator.pop(ctx);
               },
               child: Text(
-                'Simpan',
+                AppMessages.actionSave,
                 style: GoogleFonts.roboto(
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -355,7 +356,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
               const SizedBox(width: 10),
               Flexible(
                 child: Text(
-                  'Hapus Percakapan',
+                  AppMessages.deleteConversationTitle,
                   style: GoogleFonts.roboto(
                     fontWeight: FontWeight.w600,
                     color: isDark ? Colors.white : AppColors.slate900,
@@ -365,7 +366,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
             ],
           ),
           content: Text(
-            'Percakapan ini akan dihapus secara permanen dan tidak bisa dikembalikan. Lanjutkan?',
+            AppMessages.deleteConversationContent,
             style: GoogleFonts.roboto(
               fontSize: 14,
               height: 1.5,
@@ -376,7 +377,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(
-                'Batal',
+                AppMessages.actionCancel,
                 style: GoogleFonts.roboto(
                   color: isDark ? AppColors.slate400 : AppColors.slate500,
                 ),
@@ -388,7 +389,7 @@ class _SidebarMenuState extends State<SidebarMenu> {
                 Navigator.pop(ctx);
               },
               child: Text(
-                'Hapus',
+                AppMessages.actionDelete,
                 style: GoogleFonts.roboto(
                   fontWeight: FontWeight.w600,
                   color: Colors.redAccent,

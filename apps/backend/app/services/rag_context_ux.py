@@ -1,5 +1,6 @@
 import re
 
+from app import messages
 from app.models.schemas import ReferensiItem
 from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_query_text
 from app.services.rag_context_policy import query_requests_verse_reference
@@ -7,42 +8,9 @@ from app.services.rag_text import clip_text
 from app.services.surah_utils import resolve_surah_number, resolve_total_ayat, sanitize_runtime_text
 
 
-_STATIC_RESPONSE_PROFILES: dict[str, tuple[str, ...]] = {
-    "greeting": (
-        "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an.",
-        "Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
-    ),
-    "gratitude": (
-        "Sama-sama.",
-        "Jika Anda ingin, saya bisa lanjutkan dengan tafsir ayat, ringkasan surah, atau pencarian tema tertentu dalam Al-Qur'an.",
-    ),
-    "acknowledgement": (
-        "Baik.",
-        "Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
-    ),
-    "out_of_domain": (
-        "Afwan (mohon maaf), pertanyaan ini berada di luar fokus pembahasan Al-Qur'an yang saya layani.",
-        "Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
-    ),
-    "sensitive_refusal": (
-        "Afwan (mohon maaf), saya tidak dapat membantu pertanyaan yang berpotensi melegitimasi tindakan berbahaya atau penggunaan harta yang tidak halal.",
-        "Jika Anda ingin, saya bisa membantu dengan pembahasan yang aman, seperti nilai etika umum, taubat, atau prinsip menjauhi kezaliman dalam Al-Qur'an.",
-    ),
-}
-
-_HELP_CAPABILITIES: tuple[str, ...] = (
-    "Mencari ayat dari surah dan nomor ayat tertentu.",
-    "Menjelaskan tafsir ringkas suatu ayat atau beberapa ayat awal/akhir surah.",
-    "Merangkum tema seperti sabar, riba, zakat, tauhid, atau akhlak.",
-    "Menjawab metadata yang tersedia seperti juz, halaman, atau kategori surah.",
-)
-
-_HELP_EXAMPLES: tuple[str, ...] = (
-    "Tafsir Surah Al-A'la ayat 1",
-    "Sebutkan 5 ayat terakhir Surah Al-A'la",
-    "Ayat tentang sabar",
-    "Surah apa yang menjelaskan larangan riba?",
-)
+_STATIC_RESPONSE_PROFILES = messages.STATIC_RESPONSE_PROFILES
+_HELP_CAPABILITIES = messages.HELP_CAPABILITIES
+_HELP_EXAMPLES = messages.HELP_EXAMPLES
 
 
 def build_static_response(kind: str) -> str:
@@ -63,10 +31,7 @@ def build_help_response() -> str:
 
 def build_missing_surah_response(explicit_ayat: int) -> tuple[str, list[str]]:
     ayat_label = max(1, int(explicit_ayat))
-    answer = (
-        "Afwan (mohon maaf), saya membutuhkan nama surah terlebih dahulu agar bisa menjelaskan ayat yang Anda maksud. "
-        f"Silakan sebutkan nama surah untuk ayat {ayat_label} tersebut."
-    )
+    answer = messages.build_missing_surah_message(ayat_label)
     clarification_options = [
         f"Sebutkan nama surah untuk ayat {ayat_label}.",
         "Sebutkan apakah Anda ingin tafsir ringkas atau penjelasan tematik ayatnya.",
@@ -76,10 +41,7 @@ def build_missing_surah_response(explicit_ayat: int) -> tuple[str, list[str]]:
 
 
 def build_missing_context_response() -> tuple[str, list[str]]:
-    answer = (
-        "Afwan (mohon maaf), saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. "
-        "Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan."
-    )
+    answer = messages.build_missing_context_message()
     clarification_options = [
         "Sebutkan nama surah dan nomor ayat yang ingin dibahas.",
         "Sebutkan tema yang ingin dijelaskan, misalnya sabar, zakat, atau riba.",
@@ -89,16 +51,7 @@ def build_missing_context_response() -> tuple[str, list[str]]:
 
 
 def build_system_identity_answer() -> str:
-    return (
-        "Qur'an RAG adalah asisten tanya jawab khusus Al-Qur'an yang adaptif, "
-        "didukung oleh database Tafsir Kemenag RI dan teknologi pencarian semantik modern.\n\n"
-        "Manfaat aplikasi ini mencakup:\n"
-        "- **Transparansi**: Memberikan rujukan ayat dan metadata (juz, halaman) secara akurat atau mengakui jika data tidak tersedia.\n\n"
-        "Yang bisa saya bantu:\n"
-        "- Menjelaskan tafsir ayat, kisah nabi (ibrah), dan tema-tema tematik (zakat, sabar, hukum, dll).\n"
-        "- Memberikan rujukan ayat spesifik beserta metadata rincinya, termasuk jumlah surah dan kelengkapan lainnya.\n\n"
-        "Batasan: Jawaban saya murni berbasis data teks yang tersedia; saya tidak memberikan fatwa pribadi atau menambahkan informasi di luar sumber rujukan."
-    )
+    return messages.SYSTEM_IDENTITY_MESSAGE
 
 
 def build_surah_alias_metadata_answer(intent: QueryIntent, pertanyaan: str) -> str:

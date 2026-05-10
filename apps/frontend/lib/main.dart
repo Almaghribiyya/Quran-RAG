@@ -3,6 +3,7 @@
 /// 
 /// Referensi & Dependensi:
 /// - Flutter Error Handling: https://docs.flutter.dev/testing/errors
+library;
 
 import 'dart:async';
 

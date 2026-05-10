@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 
 // bubble pesan user, rata kanan dengan border transparan
@@ -39,7 +40,7 @@ class UserMessageBubble extends StatelessWidget {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Berhasil disalin'),
+        content: Text(AppMessages.copiedText),
         duration: Duration(seconds: 1),
         behavior: SnackBarBehavior.floating,
       ),
@@ -106,7 +107,7 @@ class UserMessageBubble extends StatelessWidget {
                       // tombol salin, selalu tampil
                       _SmallActionButton(
                         icon: Icons.content_copy,
-                        tooltip: 'Salin',
+                        tooltip: AppMessages.actionCopy,
                         isDark: isDark,
                         onTap: () => _handleCopy(context),
                       ),
@@ -125,7 +126,7 @@ class UserMessageBubble extends StatelessWidget {
                         const SizedBox(width: 4),
                         _SmallActionButton(
                           icon: Icons.delete_outline,
-                          tooltip: 'Hapus',
+                          tooltip: AppMessages.actionDelete,
                           isDark: isDark,
                           onTap: onDelete!,
                         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../models/message_model.dart';
 import 'ai_reference_card.dart';
@@ -32,13 +33,6 @@ class AiMessageBubble extends StatelessWidget {
     final h = message.timestamp.hour.toString().padLeft(2, '0');
     final m = message.timestamp.minute.toString().padLeft(2, '0');
     return '$h:$m';
-  }
-
-  bool _isRejectionLikeMessage(String text) {
-    final normalized = text.toLowerCase();
-    return normalized.contains('tidak menemukan ayat al-qur\'an yang cukup relevan') ||
-        normalized.contains('sistem belum memiliki data ayat') ||
-        normalized.contains('saya tidak menemukan jawaban pasti untuk pertanyaan anda');
   }
 
   String _normalizeReferenceSection(String text) {
@@ -77,7 +71,7 @@ class AiMessageBubble extends StatelessWidget {
     final normalizedText = _normalizeReferenceSection(message.text);
     final hasReferenceCards = message.verseReferences != null &&
         message.verseReferences!.isNotEmpty &&
-        !_isRejectionLikeMessage(message.text);
+        !AppMessages.looksLikeRejectionMessage(message.text);
     final displayText = hasReferenceCards
         ? _stripInlineReferenceSection(normalizedText)
         : normalizedText;
@@ -102,7 +96,7 @@ class AiMessageBubble extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        'Qur\'an RAG',
+                        AppMessages.appName,
                         style: GoogleFonts.roboto(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,

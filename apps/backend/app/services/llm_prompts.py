@@ -1,5 +1,7 @@
 from langchain_core.prompts import PromptTemplate
 
+from app import messages
+
 
 QUERY_REFINEMENT_PROMPT = PromptTemplate(
     input_variables=["query", "context_hint"],
@@ -92,10 +94,7 @@ Jawaban akhir:""",
 )
 
 
-FALLBACK_MESSAGE = (
-    "Mohon maaf, saya sedang mengalami gangguan saat menyusun jawaban akhir. "
-    "Jika tersedia, rujukan ayat terdekat tetap akan ditampilkan agar Anda masih dapat meninjau konteks yang berhasil ditemukan."
-)
+FALLBACK_MESSAGE = messages.LLM_FALLBACK_MESSAGE
 
 
 _BASE_ROLE_AND_CONSTRAINTS = """<system>

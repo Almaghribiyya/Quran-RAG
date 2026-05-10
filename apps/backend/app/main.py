@@ -12,12 +12,14 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
 from app.dependencies import init_services
+from app import messages
 from app.routers import health, ask, vector_debug, dev
 from app.routers.ask import limiter
 
@@ -48,7 +50,7 @@ def _http_error_payload(exc: HTTPException) -> dict:
             payload["detail"] = message
 
     if not message:
-        message = "Permintaan tidak dapat diproses."
+        message = messages.GENERIC_INVALID_REQUEST_MESSAGE
 
     payload["message"] = message
     return payload
@@ -127,6 +129,31 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
+@app.exception_handler(RequestValidationError)
+async def request_validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+):
+    """
+    Menormalkan error validasi request FastAPI/Pydantic agar klien tidak menerima
+    detail teknis mentah tanpa field `message`.
+    """
+    logger.warning(
+        "RequestValidationError on %s %s: %s",
+        request.method,
+        request.url.path,
+        exc.errors(),
+    )
+    return JSONResponse(
+        status_code=422,
+        content={
+            "status": "error",
+            "message": messages.build_validation_error_message(exc.errors()),
+            "detail": exc.errors(),
+        },
+    )
+
+
 @app.exception_handler(RateLimitExceeded)
 async def rate_limit_exception_handler(request: Request, exc: RateLimitExceeded):
     """
@@ -138,7 +165,7 @@ async def rate_limit_exception_handler(request: Request, exc: RateLimitExceeded)
         status_code=429,
         content={
             "status": "error",
-            "message": "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+            "message": messages.RATE_LIMIT_MESSAGE,
             "detail": str(exc),
         },
     )
@@ -153,7 +180,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     logger.error("Unhandled Exception on %s %s: %s", request.method, request.url.path, str(exc))
     return JSONResponse(
         status_code=500,
-        content={"status": "error", "message": "Terjadi kesalahan internal sistem."},
+        content={"status": "error", "message": messages.INTERNAL_SERVER_ERROR_MESSAGE},
     )
 
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../models/message_model.dart';
 
@@ -54,7 +55,7 @@ class AiReferencePopupButton extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Referensi Ayat (${references.length})',
+                            AppMessages.referenceSheetTitle(references.length),
                             style: GoogleFonts.roboto(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -63,7 +64,7 @@ class AiReferencePopupButton extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Tutup',
+                          tooltip: AppMessages.actionClose,
                           onPressed: () => Navigator.of(ctx).pop(),
                           icon: const Icon(Icons.close),
                         ),
@@ -94,9 +95,7 @@ class AiReferencePopupButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final label = references.length == 1
-        ? 'Lihat Referensi (1)'
-        : 'Lihat Referensi (${references.length})';
+    final label = AppMessages.referenceButtonLabel(references.length);
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),

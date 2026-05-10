@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import Settings, get_settings
+from app import messages
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ async def verify_firebase_token(
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token autentikasi tidak ditemukan. Silakan login terlebih dahulu.",
+            detail=messages.AUTH_TOKEN_MISSING_MESSAGE,
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -89,16 +90,13 @@ async def verify_firebase_token(
         # WHY: Pesan spesifik membantu UX klien (mis. trigger login ulang).
         error_msg = str(e).lower()
         if "used too early" in error_msg or "clock" in error_msg:
-            detail = (
-                "Waktu perangkat/server belum sinkron. "
-                "Silakan aktifkan setelan waktu otomatis lalu coba lagi."
-            )
+            detail = messages.AUTH_TOKEN_CLOCK_SKEW_MESSAGE
         elif "expired" in error_msg:
-            detail = "Token telah kedaluwarsa. Silakan login ulang."
+            detail = messages.AUTH_TOKEN_EXPIRED_MESSAGE
         elif "invalid" in error_msg or "decode" in error_msg:
-            detail = "Token tidak valid."
+            detail = messages.AUTH_TOKEN_INVALID_MESSAGE
         else:
-            detail = "Gagal memverifikasi token autentikasi."
+            detail = messages.AUTH_TOKEN_VERIFY_FAILED_MESSAGE
 
         logger.warning("Firebase token verification failed: %s", str(e))
         raise HTTPException(

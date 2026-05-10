@@ -3,11 +3,13 @@
 /// 
 /// Referensi & Dependensi:
 /// - Flutter Provider/Consumer: https://pub.dev/packages/provider
+library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../config/app_messages.dart';
 import '../config/app_theme.dart';
 import '../models/message_model.dart';
 import '../services/app_intro_service.dart';
@@ -87,13 +89,15 @@ class _ChatViewState extends State<ChatView> {
 
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(error ?? 'Terjadi kesalahan'),
+                            content: Text(
+                              error ?? AppMessages.genericShortError,
+                            ),
                             backgroundColor: Colors.red[700],
                             behavior: SnackBarBehavior.floating,
                             duration: const Duration(seconds: 4),
                             action: needsReLogin
                                 ? SnackBarAction(
-                                    label: 'Login Ulang',
+                                    label: AppMessages.reloginAction,
                                     textColor: Colors.white,
                                     onPressed: () async {
                                       await _handleReLogin(context);
@@ -207,10 +211,12 @@ class _ChatViewState extends State<ChatView> {
     required int messageIndex,
     required bool isUserMessage,
   }) async {
-    final title = isUserMessage ? 'Hapus Prompt?' : 'Hapus Jawaban AI?';
+    final title = isUserMessage
+        ? AppMessages.deletePromptTitle
+        : AppMessages.deleteAiAnswerTitle;
     final content = isUserMessage
-        ? 'Prompt ini dan jawaban AI setelahnya akan dihapus.'
-        : 'Jawaban AI ini akan dihapus dari percakapan.';
+        ? AppMessages.deletePromptContent
+        : AppMessages.deleteAiAnswerContent;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -221,11 +227,11 @@ class _ChatViewState extends State<ChatView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
+              child: const Text(AppMessages.actionCancel),
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Hapus'),
+              child: const Text(AppMessages.actionDelete),
             ),
           ],
         );

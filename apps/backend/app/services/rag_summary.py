@@ -1,6 +1,7 @@
 import re
 from typing import Iterable
 
+from app import messages
 from app.services.rag_references import (
     extract_reference_keys_from_text,
     remove_unsupported_reference_mentions,
@@ -65,7 +66,7 @@ def build_history_only_summary(riwayat_percakapan, history_turn_limit: int) -> s
         lines.append("- Topik yang ditanyakan pengguna: " + " | ".join(user_messages[-3:]))
     if ai_messages[-2:]:
         lines.append("- Inti jawaban yang sudah diberikan: " + " | ".join(ai_messages[-2:]))
-    lines.append("Silakan pilih satu poin jika Anda ingin saya lanjutkan pembahasan lebih mendalam.")
+    lines.append(messages.SUMMARY_CONTINUATION_MESSAGE)
     return validate_summary_claims_against_history("\n".join(lines), riwayat_percakapan)
 
 

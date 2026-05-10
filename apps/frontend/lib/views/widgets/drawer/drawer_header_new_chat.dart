@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 
 // tombol aksi utama "Obrolan Baru" di bagian atas drawer,
@@ -54,7 +55,7 @@ class _DrawerHeaderNewChatState extends State<DrawerHeaderNewChat> {
                 const Icon(Icons.add, color: AppColors.backgroundDark, size: 24),
                 const SizedBox(width: 8),
                 Text(
-                  'Obrolan Baru',
+                  AppMessages.sessionTitleNew,
                   style: GoogleFonts.roboto(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,

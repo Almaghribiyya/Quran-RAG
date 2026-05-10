@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 
 // tile sesi chat di dalam grouped list,
@@ -159,7 +160,7 @@ class _ChatSessionContextMenu extends StatelessWidget {
               Icon(Icons.edit_outlined, size: 18,
                   color: isDark ? AppColors.slate300 : AppColors.slate700),
               const SizedBox(width: 10),
-              Text('Ganti Nama',
+              Text(AppMessages.renameConversationTitle,
                   style: GoogleFonts.roboto(
                     fontSize: 14,
                     color: isDark ? AppColors.slate100 : AppColors.slate900,
@@ -173,7 +174,7 @@ class _ChatSessionContextMenu extends StatelessWidget {
             children: [
               const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
               const SizedBox(width: 10),
-              Text('Hapus',
+              Text(AppMessages.actionDelete,
                   style: GoogleFonts.roboto(
                     fontSize: 14,
                     color: Colors.redAccent,

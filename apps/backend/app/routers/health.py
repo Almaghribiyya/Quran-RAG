@@ -8,6 +8,7 @@ Referensi & Dependensi:
 
 from fastapi import APIRouter, Depends
 
+from app import messages
 from app.config import Settings, get_settings
 from app.dependencies import get_embedding_service
 from app.models.schemas import HealthResponse
@@ -24,7 +25,7 @@ async def root(settings: Settings = Depends(get_settings)):
     """
     return HealthResponse(
         status="ok",
-        message="Qur'an RAG Backend is running. Kunjungi /docs untuk dokumentasi REST API.",
+        message=messages.HEALTH_ROOT_MESSAGE,
         version=settings.app_version,
     )
 
@@ -42,11 +43,11 @@ async def health_check(
     if qdrant_ok:
         return HealthResponse(
             status="ok",
-            message="Semua layanan berjalan normal.",
+            message=messages.HEALTH_OK_MESSAGE,
             version=settings.app_version,
         )
     return HealthResponse(
         status="degraded",
-        message="Qdrant vector database tidak dapat dihubungi.",
+        message=messages.HEALTH_QDRANT_UNAVAILABLE_MESSAGE,
         version=settings.app_version,
     )

@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../viewmodels/chat_viewmodel.dart';
 import 'edit_mode_banner.dart';
@@ -133,7 +134,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                               height: 1.4,
                             ),
                             decoration: InputDecoration(
-                              hintText: "Tanya Qur'an RAG",
+                              hintText: AppMessages.askHint,
                               hintStyle: GoogleFonts.roboto(
                                 fontSize: 16,
                                 color: isDark
@@ -174,7 +175,7 @@ class _ChatInputComposerState extends State<ChatInputComposer> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Jawaban dihasilkan dari dataset Al-Qur\'an LPMQ Kemenag.',
+                    AppMessages.datasetDisclaimer,
                     textAlign: TextAlign.center,
                     style: GoogleFonts.roboto(
                       fontSize: 10,

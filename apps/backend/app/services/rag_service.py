@@ -12,6 +12,7 @@ import math
 import re
 from dataclasses import dataclass
 
+from app import messages
 from app.config import Settings
 from app.models.schemas import QueryResponse, ReferensiItem
 from app.services import rag_helpers as helpers
@@ -206,7 +207,7 @@ class RAGService:
             self._session_token_budget,
         )
         raise SessionBudgetExceededError(
-            helpers.SESSION_BUDGET_EXCEEDED_MESSAGE,
+            messages.SESSION_BUDGET_EXCEEDED_MESSAGE,
             current_chars=total_chars,
             max_chars=self._session_char_budget,
         )
@@ -569,22 +570,20 @@ class RAGService:
         threshold = self._get_threshold(pertanyaan)
         if not chunks:
             if intent.kind == QueryIntentKind.ASK_QURAN_METADATA and intent.explicit_surah:
-                no_data_message = (
-                    f"Afwan (mohon maaf), saya belum menemukan metadata yang cukup untuk Surah {intent.explicit_surah} "
-                    "sesuai rincian yang Anda minta. Silakan perjelas apakah Anda ingin nomor surah, jumlah ayat, juz, halaman, atau kategori surah."
+                no_data_message = messages.build_quran_metadata_no_data_message(
+                    intent.explicit_surah,
                 )
             elif intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and intent.explicit_surah and intent.explicit_ayat is not None:
-                no_data_message = (
-                    f"Afwan (mohon maaf), saya belum menemukan konteks yang cukup untuk Surah {intent.explicit_surah} ayat {intent.explicit_ayat}. "
-                    "Silakan pastikan nomor ayatnya benar atau minta tafsir/ringkasan surahnya."
+                no_data_message = messages.build_specific_verse_no_data_message(
+                    intent.explicit_surah,
+                    intent.explicit_ayat,
                 )
             elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and intent.explicit_surah:
-                no_data_message = (
-                    f"Afwan (mohon maaf), saya belum menemukan rujukan yang cukup untuk menjelaskan Surah {intent.explicit_surah} "
-                    "sesuai fokus pertanyaan Anda. Silakan perjelas ayat, bagian awal/akhir, atau tema yang ingin dibahas."
+                no_data_message = messages.build_surah_tafsir_no_data_message(
+                    intent.explicit_surah,
                 )
             else:
-                no_data_message = helpers.NO_DATA_MESSAGE
+                no_data_message = messages.NO_DATA_MESSAGE
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
@@ -751,7 +750,7 @@ class RAGService:
         final_answer = helpers.postprocess_answer_by_mode(
             helpers.sanitize_llm_output("".join(answer_buffer)),
             prepared.answer_mode,
-        ) or helpers.NO_DATA_MESSAGE
+        ) or messages.NO_DATA_MESSAGE
         final_answer = await self._apply_style_rewrite_if_enabled(
             pertanyaan=pertanyaan,
             answer_mode=prepared.answer_mode,

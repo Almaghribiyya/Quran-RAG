@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../config/app_messages.dart';
 import '../config/app_theme.dart';
 import '../services/auth_service.dart';
 import '../viewmodels/chat_viewmodel.dart';
@@ -18,7 +19,7 @@ class ProfileView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Profil Pengguna',
+          AppMessages.userProfileTitle,
           style: GoogleFonts.roboto(fontWeight: FontWeight.bold),
         ),
         elevation: 0,
@@ -64,7 +65,7 @@ class ProfileView extends StatelessWidget {
             const SizedBox(height: 24),
             // User Info
             Text(
-              user?.displayName ?? 'Pengguna',
+              user?.displayName ?? AppMessages.defaultUserName,
               style: GoogleFonts.roboto(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
@@ -83,22 +84,25 @@ class ProfileView extends StatelessWidget {
             _ProfileTile(
               key: const Key('profile_logout_button'),
               icon: Icons.logout,
-              title: 'Keluar dari Akun',
+              title: AppMessages.logoutAccountTitle,
               color: Colors.redAccent,
               onTap: () async {
                 final confirm = await showDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
-                    title: const Text('Keluar'),
-                    content: const Text('Apakah Anda yakin ingin keluar?'),
+                    title: const Text(AppMessages.logoutDialogTitle),
+                    content: const Text(AppMessages.logoutDialogContent),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Batal'),
+                        child: const Text(AppMessages.actionCancel),
                       ),
                       TextButton(
                         onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Keluar', style: TextStyle(color: Colors.redAccent)),
+                        child: const Text(
+                          AppMessages.logoutDialogTitle,
+                          style: TextStyle(color: Colors.redAccent),
+                        ),
                       ),
                     ],
                   ),

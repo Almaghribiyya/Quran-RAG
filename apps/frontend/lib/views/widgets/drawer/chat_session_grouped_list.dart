@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../models/message_model.dart';
 import 'chat_session_tile.dart';
@@ -77,7 +78,7 @@ class ChatSessionGroupedList extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            'Belum ada percakapan.\nKetuk "Obrolan Baru" untuk memulai.',
+            AppMessages.noConversationYet,
             textAlign: TextAlign.center,
             style: GoogleFonts.roboto(
               fontSize: 14,

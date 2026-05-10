@@ -14,6 +14,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel, Field
 
+from app import messages
 from app.config import get_settings, Settings
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ async def generate_custom_token(
         )
         raise HTTPException(
             status_code=403,
-            detail="Custom token endpoint disabled in production (auth_enabled=true)",
+            detail=messages.DEV_CUSTOM_TOKEN_DISABLED_MESSAGE,
         )
 
     try:
@@ -80,7 +81,7 @@ async def generate_custom_token(
     except ImportError:
         raise HTTPException(
             status_code=500,
-            detail="firebase_admin tidak terinstall. Jalankan: pip install firebase-admin",
+            detail=messages.DEV_FIREBASE_ADMIN_MISSING_MESSAGE,
         )
 
     # Cek apakah Firebase sudah diinisialisasi
@@ -106,7 +107,7 @@ async def generate_custom_token(
             logger.error("Firebase initialization failed: %s", e)
             raise HTTPException(
                 status_code=500,
-                detail=f"Failed to initialize Firebase: {str(e)}",
+                detail=messages.build_dev_firebase_init_failed_message(str(e)),
             )
 
     try:
@@ -125,5 +126,5 @@ async def generate_custom_token(
         logger.error("Failed to create custom token: %s", e)
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to create custom token: {str(e)}",
+            detail=messages.build_dev_custom_token_create_failed_message(str(e)),
         )

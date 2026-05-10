@@ -4,6 +4,7 @@
 /// Referensi & Dependensi:
 /// - Dart HTTP Package: https://pub.dev/packages/http
 /// - Server-Sent Events (SSE): https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+library;
 
 import 'dart:async';
 import 'dart:convert';
@@ -13,6 +14,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../config/app_messages.dart';
 
 // WHY: ViewModel butuh tipe error domain agar bisa mapping UI state
 // (snackbar, re-login prompt, retry hint) tanpa parsing string mentah.
@@ -35,8 +37,7 @@ class NlpCancelledException implements Exception {
 // dipusatkan di sini agar ViewModel tetap fokus pada state UI.
 class NlpService {
   static const String _sessionBudgetExceededMessage =
-      'Sesi obrolan ini sudah mencapai batas kapasitas agar percakapan tetap stabil. '
-      'Silakan lanjutkan dengan membuat sesi obrolan baru.';
+      AppMessages.sessionBudgetExceeded;
 
   final String baseUrl;
   final Future<String?> Function()? _authTokenProvider;
@@ -72,11 +73,18 @@ class NlpService {
   /// Memparsing error validasi Pydantic. Tujuan: Mengubah error teknis 422 menjadi pesan UI yang ramah pengguna.
   String _messageFrom422(String? responseBody) {
     if (responseBody == null || responseBody.trim().isEmpty) {
-      return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
+      return AppMessages.invalidRequestFallback;
     }
 
     try {
       final decoded = json.decode(responseBody);
+      final directMessage = (decoded is Map<String, dynamic>)
+          ? (decoded['message'] ?? '').toString().trim()
+          : '';
+      if (directMessage.isNotEmpty) {
+        return directMessage;
+      }
+
       final detail = decoded is Map<String, dynamic> ? decoded['detail'] : null;
 
       if (detail is Map<String, dynamic>) {
@@ -97,13 +105,24 @@ class NlpService {
                   .toLowerCase() ??
               '';
           final msg = (first['msg'] ?? '').toString().toLowerCase();
+          final ctx = first['ctx'] is Map<String, dynamic>
+              ? first['ctx'] as Map<String, dynamic>
+              : const <String, dynamic>{};
 
           if (loc.contains('pertanyaan')) {
-            if (msg.contains('at least 3')) {
-              return 'Pertanyaan terlalu pendek. Minimal 3 karakter.';
+            final minLength = (ctx['min_length'] as num?)?.toInt() ?? 0;
+            final maxLength = (ctx['max_length'] as num?)?.toInt() ?? 0;
+
+            if (msg.contains('at least') || msg.contains('too short')) {
+              if (minLength > 1) {
+                return AppMessages.minimumQuestionLength(minLength);
+              }
+              return 'Pertanyaan belum boleh kosong. Silakan tulis pertanyaan Anda terlebih dahulu.';
             }
-            if (msg.contains('at most 500')) {
-              return 'Pertanyaan terlalu panjang. Maksimal 500 karakter.';
+            if (msg.contains('at most') || msg.contains('too long')) {
+              return AppMessages.maximumQuestionLength(
+                maxLength > 0 ? maxLength : 500,
+              );
             }
             return 'Format pertanyaan tidak valid. Silakan periksa input Anda.';
           }
@@ -113,7 +132,15 @@ class NlpService {
           }
 
           if (loc.contains('riwayat_percakapan')) {
-            return 'Format riwayat percakapan tidak valid. Coba mulai sesi baru lalu kirim ulang.';
+            return 'Format riwayat percakapan tidak valid. Silakan mulai sesi baru lalu kirim ulang pertanyaan Anda.';
+          }
+
+          if (loc.contains('session_total_chars')) {
+            return 'Informasi panjang sesi tidak valid. Silakan kirim ulang pertanyaan Anda.';
+          }
+
+          if (loc.contains('session_total_tokens')) {
+            return 'Informasi token sesi tidak valid. Silakan kirim ulang pertanyaan Anda.';
           }
         }
       }
@@ -126,15 +153,9 @@ class NlpService {
         return directDetail;
       }
 
-      final directMessage = (decoded is Map<String, dynamic>)
-          ? (decoded['message'] ?? '').toString().trim()
-          : '';
-      if (directMessage.isNotEmpty) {
-        return directMessage;
-      }
     } catch (_) {}
 
-    return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
+    return AppMessages.invalidRequestFallback;
   }
 
   String _messageFromErrorBody(String? responseBody) {
@@ -165,7 +186,7 @@ class NlpService {
       final message =
           _messageFromErrorBody(responseBody).isNotEmpty
               ? _messageFromErrorBody(responseBody)
-              : 'Sesi login telah berakhir. Silakan login ulang.';
+              : AppMessages.loginExpired;
       throw NlpException(message, statusCode: 401);
     }
 
@@ -173,7 +194,7 @@ class NlpService {
       final message =
           _messageFromErrorBody(responseBody).isNotEmpty
               ? _messageFromErrorBody(responseBody)
-              : 'Terlalu banyak pertanyaan. Tunggu sebentar lalu coba lagi.';
+              : AppMessages.rateLimitExceeded;
       throw NlpException(message, statusCode: 429);
     }
 
@@ -185,7 +206,7 @@ class NlpService {
     throw NlpException(
       directMessage.isNotEmpty
           ? directMessage
-          : 'Server mengalami gangguan ($statusCode). Silakan coba lagi nanti.',
+          : AppMessages.serverStatusError(statusCode),
       statusCode: statusCode,
     );
   }
@@ -282,7 +303,7 @@ class NlpService {
       };
     }
 
-    throw const NlpException('Stream response tidak valid.');
+    throw const NlpException(AppMessages.invalidStreamResponse);
   }
 
   // WHY: Endpoint tunggal memakai SSE agar arsitektur lebih sederhana.
@@ -322,16 +343,15 @@ class NlpService {
           throw const NlpCancelledException();
         }
         throw const NlpException(
-          'Koneksi gagal. Periksa koneksi internet Anda.',
+          AppMessages.connectionFailed,
         );
       } on TimeoutException {
         throw const NlpException(
-          'Server membutuhkan waktu terlalu lama untuk merespons. '
-          'Silakan coba lagi.',
+          AppMessages.timeout,
         );
       } on SocketException {
         throw const NlpException(
-          'Koneksi gagal. Periksa koneksi internet Anda.',
+          AppMessages.connectionFailed,
         );
       } on NlpCancelledException {
         rethrow;
@@ -341,7 +361,7 @@ class NlpService {
         if (_looksLikeClientCancellation(e)) {
           throw const NlpCancelledException();
         }
-        throw NlpException('Kesalahan jaringan: $e');
+        throw const NlpException(AppMessages.serviceUnavailable);
       }
     } finally {
       // WHY: Jangan tutup client eksternal agar pembatalan tetap terkontrol.

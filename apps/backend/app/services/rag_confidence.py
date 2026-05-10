@@ -1,10 +1,8 @@
 from app.models.schemas import ReferensiItem
+from app import messages
 from app.services.query_intent import QueryIntent, QueryIntentKind
 
-MID_CONFIDENCE_MESSAGE_PREFIX = (
-    "Afwan (mohon maaf), saya menemukan indikasi ayat yang terkait, tetapi tingkat relevansinya belum cukup kuat "
-    "untuk menyimpulkan jawaban secara pasti."
-)
+MID_CONFIDENCE_MESSAGE_PREFIX = messages.MID_CONFIDENCE_MESSAGE_PREFIX
 
 
 def _clip_text(text: str, max_chars: int) -> str:
@@ -44,10 +42,7 @@ def build_mid_confidence_message(
     threshold: float,
 ) -> str:
     if not referensi:
-        return (
-            "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup relevan "
-            "untuk menjawab pertanyaan ini secara aman."
-        )
+        return messages.MID_CONFIDENCE_NO_REFERENCE_MESSAGE
     lead = referensi[0]
     snippet = _clip_text(lead.terjemahan or "", 170)
     return (
@@ -61,7 +56,7 @@ def build_mid_confidence_message(
 
 def build_mid_confidence_follow_up(referensi: list[ReferensiItem]) -> str:
     if not referensi:
-        return "Silakan perjelas maksud pertanyaan agar saya dapat mencari ayat yang lebih tepat."
+        return messages.MID_CONFIDENCE_NO_REFERENCE_FOLLOW_UP
     lead = referensi[0]
     return (
         f"Apakah Anda ingin saya fokus ke tafsir Surah {lead.surah}:{lead.ayat}, "
@@ -96,16 +91,10 @@ def build_low_confidence_message(
     if show_reference:
         lead = refs[0]
         snippet = _clip_text(lead.terjemahan or lead.tafsir_wajiz or "", 150)
-        return (
-            "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup kuat "
-            "untuk menjawab pertanyaan ini secara spesifik.\n\n"
-            f"Rujukan terdekat: Surah {lead.surah}:{lead.ayat} "
-            f"(\"{snippet}\").\n\n"
-            f"Silakan coba perjelas {focus_hint} agar pencarian lebih tepat."
+        return messages.build_low_confidence_with_reference_message(
+            surah=lead.surah,
+            ayat=lead.ayat,
+            snippet=snippet,
+            focus_hint=focus_hint,
         )
-    return (
-        "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup relevan "
-        "untuk menjawab pertanyaan ini.\n\n"
-        f"Silakan coba perjelas {focus_hint}, atau gunakan kata kunci yang lebih spesifik "
-        "terkait topik Al-Qur'an yang ingin Anda bahas."
-    )
+    return messages.build_low_confidence_without_reference_message(focus_hint)

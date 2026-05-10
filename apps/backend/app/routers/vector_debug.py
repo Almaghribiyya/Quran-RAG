@@ -7,6 +7,7 @@ point retrieval pada riset, debugging, dan pembuktian artefak akademik.
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app import messages
 from app.dependencies import get_embedding_service
 from app.middleware.firebase_auth import verify_firebase_token
 from app.models.schemas import VectorInspectRequest, VectorInspectResponse
@@ -42,7 +43,7 @@ async def inspect_vector(
     if inspected is None:
         raise HTTPException(
             status_code=404,
-            detail="Tidak ada kandidat point dari Qdrant untuk query tersebut.",
+            detail=messages.VECTOR_NOT_FOUND_MESSAGE,
         )
 
     return VectorInspectResponse(

@@ -7,15 +7,16 @@
 /// - Flutter Integration Test: https://docs.flutter.dev/testing/integration-tests
 /// - Firebase Auth: https://firebase.flutter.dev/docs/auth/start
 /// - Environment setup: FIREBASE_CUSTOM_TOKEN diperlukan dari backend service account
+library;
 
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../lib/main.dart' as app;
-import '../lib/views/welcome_view.dart';
-import '../lib/views/chat_view.dart';
+import 'package:frontend/main.dart' as app;
+import 'package:frontend/views/welcome_view.dart';
+import 'package:frontend/views/chat_view.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

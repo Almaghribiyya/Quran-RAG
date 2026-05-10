@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../config/app_messages.dart';
 import '../../../config/app_theme.dart';
 
 // baris aksi di bawah pesan AI: salin, bagikan, regenerate, hapus
@@ -33,7 +34,7 @@ class _MessageActionChipsState extends State<MessageActionChips> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Teks berhasil disalin'),
+          content: Text(AppMessages.copiedText),
           duration: Duration(seconds: 1),
           behavior: SnackBarBehavior.floating,
         ),
@@ -59,27 +60,27 @@ class _MessageActionChipsState extends State<MessageActionChips> {
         children: [
           _ActionChip(
             icon: Icons.content_copy,
-            label: 'Salin',
+            label: AppMessages.actionCopy,
             isDark: isDark,
             onTap: _handleCopy,
           ),
           _ActionChip(
             icon: Icons.share,
-            label: 'Bagikan',
+            label: AppMessages.actionShare,
             isDark: isDark,
             onTap: _handleShare,
           ),
           if (widget.onRegenerate != null)
             _ActionChip(
               icon: Icons.refresh,
-              label: 'Regenerate',
+              label: AppMessages.actionRegenerate,
               isDark: isDark,
               onTap: widget.onRegenerate!,
             ),
           if (widget.onDelete != null)
             _ActionChip(
               icon: Icons.delete_outline,
-              label: 'Hapus',
+              label: AppMessages.actionDelete,
               isDark: isDark,
               onTap: widget.onDelete!,
             ),

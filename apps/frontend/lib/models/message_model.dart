@@ -1,5 +1,7 @@
 // file: lib/models/message_model.dart
 
+import '../config/app_messages.dart';
+
 enum MessageSender { user, ai }
 
 class VerseReference {
@@ -128,7 +130,7 @@ class ChatSession {
   factory ChatSession.fromJson(Map<String, dynamic> json) {
     return ChatSession(
       id: json['id'] ?? '',
-      title: json['title'] ?? 'Obrolan Baru',
+      title: json['title'] ?? AppMessages.sessionTitleNew,
       createdAt: json['createdAt'] != null
           ? DateTime.fromMillisecondsSinceEpoch(json['createdAt'])
           : DateTime.now(),
