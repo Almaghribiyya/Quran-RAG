@@ -143,6 +143,28 @@ def test_followup_detection_and_history_usage_basic():
     assert not RAGService._should_use_history_for_query("hukum riba menurut al quran")
 
 
+def test_standalone_jelaskan_query_is_not_followup():
+    query = "jelaskan hukum berzina dalam al quran"
+    assert not RAGService._looks_like_followup_query(query)
+    assert not RAGService._should_use_history_for_query(query)
+
+
+@pytest.mark.asyncio
+async def test_history_aware_query_does_not_stick_to_previous_topic_for_new_question():
+    service = build_service()
+    intent = classify_query_intent("jelaskan hukum berzina dalam al quran")
+    history = [
+        RiwayatItem(peran="user", konten="jelaskan hukum riba dalam al quran"),
+        RiwayatItem(peran="ai", konten="Rujukan ayat: Ar-Rum:39 dan Ali Imran:130"),
+    ]
+
+    rewritten = await service._retrieval._build_history_aware_retrieval_query(intent, history)
+
+    assert rewritten == intent.retrieval_query
+    assert "konteks percakapan sebelumnya" not in rewritten
+    assert "riba" not in rewritten
+
+
 def test_semantic_theme_candidates_capture_parent_disobedience():
     intent = QueryIntent(
         kind=QueryIntentKind.ASK_TEMA,

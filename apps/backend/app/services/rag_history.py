@@ -34,7 +34,7 @@ def _clip_text_by_sentence(text: str, max_chars: int) -> str:
 
 _FOLLOWUP_MARKER_PATTERN = re.compile(
     r"\b("
-    r"lanjut(?:kan)?|jelaskan(?:\s+lagi|\s+lanjut)?|bahas(?:\s+lebih\s+(?:jauh|lanjut))?|"
+    r"lanjut(?:kan)?|jelaskan\s+(?:lagi|lanjut)|bahas(?:\s+lebih\s+(?:jauh|lanjut))?|"
     r"mendalami(?:\s+lebih\s+lanjut)?|dalami(?:\s+lebih\s+lanjut)?|lebih\s+jauh|"
     r"maksud(?:nya)?|yang\s+dimaksud|"
     r"ayat(?:nya|\s+tersebut)?|surah(?:nya|\s+tersebut)?|tema(?:nya|\s+ini)?|"
@@ -58,7 +58,6 @@ _SHORT_ACK_FOLLOWUPS = {
     "baik",
     "lanjut",
     "lanjutkan",
-    "jelaskan",
     "jelaskan lagi",
     "rincikan",
 }
