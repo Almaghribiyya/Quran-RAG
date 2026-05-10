@@ -22,6 +22,7 @@ from app.services.query_intent import (
     QueryIntent,
     QueryIntentKind,
     classify_query_intent,
+    has_quran_domain_signal,
     is_acknowledgement_query,
     is_context_dependent_followup,
     is_gratitude_query,
@@ -385,15 +386,44 @@ class RAGService:
     def _has_explicit_quran_domain_hint(pertanyaan: str, intent: QueryIntent) -> bool:
         if intent.explicit_surah or intent.explicit_ayat is not None:
             return True
-        normalized = normalize_query_text(pertanyaan or "")
-        if not normalized:
+        return has_quran_domain_signal(pertanyaan)
+
+    @staticmethod
+    def _should_use_out_of_domain_refusal(pertanyaan: str, intent: QueryIntent) -> bool:
+        if is_strong_out_of_domain_query(pertanyaan):
+            return True
+        if intent.explicit_surah or intent.explicit_ayat is not None:
             return False
-        return bool(
-            re.search(
-                r"\b(al quran|alquran|quran|surah|surat|ayat|tafsir|"
-                r"nabi|rasul|allah|islam|riba|zakat|shalat|sabar|orang tua|durhaka)\b",
-                normalized,
-            )
+        if intent.kind in {
+            QueryIntentKind.ASK_SYSTEM_IDENTITY,
+            QueryIntentKind.ASK_CONVERSATION_SUMMARY,
+            QueryIntentKind.ASK_SURAH_METADATA,
+            QueryIntentKind.ASK_ENTITY_ALIAS,
+            QueryIntentKind.ASK_QURAN_METADATA,
+        }:
+            return False
+        return not has_quran_domain_signal(pertanyaan)
+
+    def _build_final_refusal_payload(
+        self,
+        pertanyaan: str,
+        intent: QueryIntent,
+        score: float,
+        threshold: float,
+    ) -> tuple[str, list[str]]:
+        if is_sensitive_refusal_query(pertanyaan):
+            return helpers.build_static_response("sensitive_refusal"), []
+        if self._should_use_out_of_domain_refusal(pertanyaan, intent):
+            return helpers.build_static_response("out_of_domain"), []
+        return (
+            helpers.build_low_confidence_message(
+                intent=intent,
+                pertanyaan=pertanyaan,
+                referensi=[],
+                score=score,
+                threshold=threshold,
+            ),
+            helpers.build_clarification_options(intent, []),
         )
 
     @staticmethod
@@ -540,17 +570,17 @@ class RAGService:
         if not chunks:
             if intent.kind == QueryIntentKind.ASK_QURAN_METADATA and intent.explicit_surah:
                 no_data_message = (
-                    f"Saya belum menemukan metadata yang cukup untuk Surah {intent.explicit_surah} "
+                    f"Afwan (mohon maaf), saya belum menemukan metadata yang cukup untuk Surah {intent.explicit_surah} "
                     "sesuai rincian yang Anda minta. Silakan perjelas apakah Anda ingin nomor surah, jumlah ayat, juz, halaman, atau kategori surah."
                 )
             elif intent.kind == QueryIntentKind.ASK_AYAT_SPESIFIK and intent.explicit_surah and intent.explicit_ayat is not None:
                 no_data_message = (
-                    f"Saya belum menemukan konteks yang cukup untuk Surah {intent.explicit_surah} ayat {intent.explicit_ayat}. "
+                    f"Afwan (mohon maaf), saya belum menemukan konteks yang cukup untuk Surah {intent.explicit_surah} ayat {intent.explicit_ayat}. "
                     "Silakan pastikan nomor ayatnya benar atau minta tafsir/ringkasan surahnya."
                 )
             elif intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH and intent.explicit_surah:
                 no_data_message = (
-                    f"Saya belum menemukan rujukan yang cukup untuk menjelaskan Surah {intent.explicit_surah} "
+                    f"Afwan (mohon maaf), saya belum menemukan rujukan yang cukup untuk menjelaskan Surah {intent.explicit_surah} "
                     "sesuai fokus pertanyaan Anda. Silakan perjelas ayat, bagian awal/akhir, atau tema yang ingin dibahas."
                 )
             else:
@@ -623,22 +653,22 @@ class RAGService:
                     skor_tertinggi=round(skor, 4),
                 )
             logger.info("Skor %.4f < threshold %.4f (%s) -> rejection", skor, threshold, self._query_kind_label(pertanyaan))
-            # Jangan tampilkan referensi pada rejection apa pun untuk menghindari 
-            # rujukan ayat yang misleading atau halusinasi visual bagi pengguna
+            # Jangan tampilkan referensi pada rejection apa pun untuk menghindari
+            # rujukan ayat yang misleading atau halusinasi visual bagi pengguna.
             low_refs = []
+            refusal_answer, clarification_options = self._build_final_refusal_payload(
+                pertanyaan,
+                intent,
+                skor,
+                threshold,
+            )
             return QueryResponse(
                 status="success",
                 pertanyaan=pertanyaan,
-                jawaban_llm=helpers.build_low_confidence_message(
-                    intent=intent,
-                    pertanyaan=pertanyaan,
-                    referensi=low_refs,
-                    score=skor,
-                    threshold=threshold,
-                ),
+                jawaban_llm=refusal_answer,
                 referensi=low_refs,
                 follow_up=helpers.build_follow_up(intent, low_refs),
-                clarification_options=helpers.build_clarification_options(intent, low_refs),
+                clarification_options=clarification_options,
                 pesan_moral_grounded="",
                 skor_tertinggi=round(skor, 4),
             )
@@ -778,17 +808,26 @@ class RAGService:
                     threshold=prepared.threshold,
                     answer_mode=prepared.answer_mode,
                 )
-                final_answer = helpers.build_low_confidence_message(
-                    intent=prepared.intent,
-                    pertanyaan=pertanyaan,
-                    referensi=[],
-                    score=prepared.skor,
-                    threshold=prepared.threshold,
+                final_answer, refusal_clarification_options = self._build_final_refusal_payload(
+                    pertanyaan,
+                    prepared.intent,
+                    prepared.skor,
+                    prepared.threshold,
                 )
                 final_answer = helpers.postprocess_answer_by_mode(
                     helpers.sanitize_llm_output(final_answer),
                     prepared.answer_mode,
                 )
+            else:
+                refusal_clarification_options = helpers.build_clarification_options(
+                    prepared.intent,
+                    prepared.referensi_user,
+                )
+        else:
+            refusal_clarification_options = helpers.build_clarification_options(
+                prepared.intent,
+                prepared.referensi_user,
+            )
 
         final_answer = helpers.merge_answer_with_metadata_summary(
             final_answer,
@@ -828,7 +867,11 @@ class RAGService:
                 jawaban_llm=final_answer,
                 referensi=referensi,
                 follow_up=helpers.build_follow_up(prepared.intent, referensi),
-                clarification_options=helpers.build_clarification_options(prepared.intent, referensi),
+                clarification_options=(
+                    refusal_clarification_options
+                    if helpers.is_refusal_answer(final_answer)
+                    else helpers.build_clarification_options(prepared.intent, referensi)
+                ),
                 pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, referensi),
                 skor_tertinggi=round(prepared.skor, 4),
             ).model_dump(),

@@ -71,11 +71,6 @@ android {
     }
 }
 
-// Suppress obsolete Java source/target warnings from legacy dependencies
-tasks.withType<JavaCompile> {
-    options.compilerArgs.add("-Xlint:-options")
-}
-
 flutter {
     source = "../.."
 }

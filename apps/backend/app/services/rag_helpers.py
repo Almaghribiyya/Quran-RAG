@@ -72,11 +72,14 @@ from app.services.rag_text import (
 )
 
 
-NO_DATA_MESSAGE = "Sistem belum memiliki data ayat yang cukup untuk menjawab pertanyaan ini."
+NO_DATA_MESSAGE = (
+    "Afwan (mohon maaf), saya belum menemukan rujukan ayat yang cukup "
+    "untuk menjawab pertanyaan ini secara akurat."
+)
 LOW_RELEVANCE_MESSAGE = (
-    "Afwan (mohon maaf), saya adalah asisten yang dirancang khusus untuk membahas topik terkait Al-Qur'an. "
-    "Pertanyaan Anda tampaknya berada di luar domain pengetahuan saya atau saya belum menemukan "
-    "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih mendasar."
+    "Afwan (mohon maaf), fokus saya adalah membantu pembahasan terkait Al-Qur'an. "
+    "Pertanyaan Anda tampaknya berada di luar fokus tersebut atau saya belum menemukan "
+    "rujukan ayat yang cukup relevan. Silakan coba kata kunci lain yang lebih spesifik."
 )
 SESSION_BUDGET_EXCEEDED_MESSAGE = (
     "Sesi obrolan ini sudah mencapai batas maksimal panjang percakapan. "
@@ -122,6 +125,9 @@ def is_refusal_answer(answer_text: str) -> bool:
         "sebagai asisten al",
         "sebagai asisten tanya",
         "saya adalah asisten",
+        "fokus saya adalah membantu pembahasan terkait al quran",
+        "fokus pembahasan al quran",
+        "belum menemukan rujukan ayat yang cukup untuk menjawab pertanyaan ini secara akurat",
         "tidak relevan dengan",
     )
     if any(marker in normalized or marker in raw_normalized for marker in refusal_markers):

@@ -137,34 +137,55 @@ class NlpService {
     return 'Format permintaan tidak valid. Periksa pertanyaan dan coba lagi.';
   }
 
+  String _messageFromErrorBody(String? responseBody) {
+    if (responseBody == null || responseBody.trim().isEmpty) {
+      return '';
+    }
+    try {
+      final decoded = json.decode(responseBody);
+      if (decoded is Map<String, dynamic>) {
+        final message = (decoded['message'] ?? '').toString().trim();
+        if (message.isNotEmpty) return message;
+
+        final detail = decoded['detail'];
+        if (detail is String && detail.trim().isNotEmpty) {
+          return detail.trim();
+        }
+        if (detail is Map<String, dynamic>) {
+          final nestedMessage = (detail['message'] ?? '').toString().trim();
+          if (nestedMessage.isNotEmpty) return nestedMessage;
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
   Never _throwForStatus(int statusCode, {String? responseBody}) {
     if (statusCode == 401) {
-      String message = 'Sesi login telah berakhir. Silakan login ulang.';
-      if (responseBody != null && responseBody.isNotEmpty) {
-        try {
-          final body = json.decode(responseBody);
-          final detail = (body['detail'] ?? '').toString().trim();
-          if (detail.isNotEmpty) {
-            message = detail;
-          }
-        } catch (_) {}
-      }
+      final message =
+          _messageFromErrorBody(responseBody).isNotEmpty
+              ? _messageFromErrorBody(responseBody)
+              : 'Sesi login telah berakhir. Silakan login ulang.';
       throw NlpException(message, statusCode: 401);
     }
 
     if (statusCode == 429) {
-      throw const NlpException(
-        'Terlalu banyak pertanyaan. Tunggu sebentar lalu coba lagi.',
-        statusCode: 429,
-      );
+      final message =
+          _messageFromErrorBody(responseBody).isNotEmpty
+              ? _messageFromErrorBody(responseBody)
+              : 'Terlalu banyak pertanyaan. Tunggu sebentar lalu coba lagi.';
+      throw NlpException(message, statusCode: 429);
     }
 
     if (statusCode == 422) {
       throw NlpException(_messageFrom422(responseBody), statusCode: 422);
     }
 
+    final directMessage = _messageFromErrorBody(responseBody);
     throw NlpException(
-      'Server mengalami gangguan ($statusCode). Silakan coba lagi nanti.',
+      directMessage.isNotEmpty
+          ? directMessage
+          : 'Server mengalami gangguan ($statusCode). Silakan coba lagi nanti.',
       statusCode: statusCode,
     );
   }

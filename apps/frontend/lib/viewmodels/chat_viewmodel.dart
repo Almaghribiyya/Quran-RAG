@@ -57,6 +57,20 @@ class ChatViewModel extends ChangeNotifier {
     createNewSession();
   }
 
+  // WHY: Login/logout tidak boleh selalu menambah sesi kosong baru.
+  // Prioritaskan sesi yang belum dipakai, lalu fallback ke sesi terbaru.
+  String? _preferredSessionId(List<ChatSession> availableSessions) {
+    if (availableSessions.isEmpty) return null;
+
+    for (final session in availableSessions) {
+      if (session.messages.isEmpty) {
+        return session.id;
+      }
+    }
+
+    return availableSessions.first.id;
+  }
+
   // WHY: Mencegah snackbar duplikat saat widget rebuild.
   void clearError() {
     if (lastError != null || requiresReLogin) {
@@ -74,9 +88,20 @@ class ChatViewModel extends ChangeNotifier {
       final loaded = await _firestoreService.loadChatSessions(uid);
       if (loaded.isNotEmpty) {
         sessions = loaded;
-        createNewSession();
+        activeSessionId = _preferredSessionId(loaded);
       } else {
-        if (sessions.isNotEmpty) {
+        if (sessions.isEmpty) {
+          final newSession = ChatSession(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            title: "Obrolan Baru",
+            messages: [],
+            createdAt: DateTime.now(),
+          );
+          sessions = [newSession];
+          activeSessionId = newSession.id;
+          await _firestoreService.saveChatSession(uid, newSession);
+        } else {
+          activeSessionId = _preferredSessionId(sessions);
           await _firestoreService.saveChatSession(uid, sessions.first);
         }
       }
@@ -134,7 +159,11 @@ class ChatViewModel extends ChangeNotifier {
     _currentUid = null;
     textController.clear();
     isEditingMessage = false;
-    createNewSession();
+    _editingAtIndex = null;
+    pendingDeleteSessionId = null;
+    lastError = null;
+    requiresReLogin = false;
+    notifyListeners();
   }
 
   // WHY: Selaraskan history yang dikirim dengan batas backend terbaru.

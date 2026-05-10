@@ -111,7 +111,7 @@ limiter = Limiter(key_func=_user_or_ip_rate_key)
     summary="Tanya Jawab Al-Qur'an (Streaming)",
     description=(
         "Endpoint tanya jawab berbasis SSE stream. "
-        "Event types: 'referensi', 'token', 'done', 'complete'."
+        "Event types: 'referensi', 'token', 'complete'."
     ),
     responses={
         401: {"model": ErrorResponse},

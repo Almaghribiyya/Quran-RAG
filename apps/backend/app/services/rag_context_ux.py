@@ -21,11 +21,11 @@ _STATIC_RESPONSE_PROFILES: dict[str, tuple[str, ...]] = {
         "Silakan lanjutkan dengan surah, ayat, atau tema Al-Qur'an yang ingin Anda tanyakan.",
     ),
     "out_of_domain": (
-        "Afwan (mohon maaf), pertanyaan ini berada di luar domain rujukan Al-Qur'an yang saya layani.",
+        "Afwan (mohon maaf), pertanyaan ini berada di luar fokus pembahasan Al-Qur'an yang saya layani.",
         "Jika Anda ingin, silakan ubah pertanyaan ke bentuk yang terkait surah, ayat, tafsir, kisah nabi, atau tema Al-Qur'an.",
     ),
     "sensitive_refusal": (
-        "Afwan (mohon maaf), saya tidak dapat membantu pertanyaan yang berpotensi menormalisasi tindakan berbahaya atau penggunaan harta yang tidak halal.",
+        "Afwan (mohon maaf), saya tidak dapat membantu pertanyaan yang berpotensi melegitimasi tindakan berbahaya atau penggunaan harta yang tidak halal.",
         "Jika Anda ingin, saya bisa membantu dengan pembahasan yang aman, seperti nilai etika umum, taubat, atau prinsip menjauhi kezaliman dalam Al-Qur'an.",
     ),
 }
@@ -64,7 +64,7 @@ def build_help_response() -> str:
 def build_missing_surah_response(explicit_ayat: int) -> tuple[str, list[str]]:
     ayat_label = max(1, int(explicit_ayat))
     answer = (
-        "Saya membutuhkan nama surah terlebih dahulu agar bisa menjelaskan ayat yang Anda maksud. "
+        "Afwan (mohon maaf), saya membutuhkan nama surah terlebih dahulu agar bisa menjelaskan ayat yang Anda maksud. "
         f"Silakan sebutkan nama surah untuk ayat {ayat_label} tersebut."
     )
     clarification_options = [
@@ -77,7 +77,7 @@ def build_missing_surah_response(explicit_ayat: int) -> tuple[str, list[str]]:
 
 def build_missing_context_response() -> tuple[str, list[str]]:
     answer = (
-        "Saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. "
+        "Afwan (mohon maaf), saya membutuhkan konteks yang lebih spesifik agar jawaban tetap akurat. "
         "Silakan sebutkan surah, ayat, atau tema yang ingin dilanjutkan."
     )
     clarification_options = [

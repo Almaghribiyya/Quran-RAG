@@ -2,7 +2,7 @@ from app.models.schemas import ReferensiItem
 from app.services.query_intent import QueryIntent, QueryIntentKind
 
 MID_CONFIDENCE_MESSAGE_PREFIX = (
-    "Saya menemukan indikasi ayat yang terkait, tetapi tingkat relevansinya belum cukup kuat "
+    "Afwan (mohon maaf), saya menemukan indikasi ayat yang terkait, tetapi tingkat relevansinya belum cukup kuat "
     "untuk menyimpulkan jawaban secara pasti."
 )
 

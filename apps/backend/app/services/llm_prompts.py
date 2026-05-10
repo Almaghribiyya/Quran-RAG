@@ -93,9 +93,8 @@ Jawaban akhir:""",
 
 
 FALLBACK_MESSAGE = (
-    "Mohon maaf, mesin penalaran AI kami sedang mengalami gangguan. "
-    "Namun, berikut adalah ayat-ayat yang paling relevan dengan "
-    "pertanyaan Anda yang berhasil kami temukan:"
+    "Mohon maaf, saya sedang mengalami gangguan saat menyusun jawaban akhir. "
+    "Jika tersedia, rujukan ayat terdekat tetap akan ditampilkan agar Anda masih dapat meninjau konteks yang berhasil ditemukan."
 )
 
 

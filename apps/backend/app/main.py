@@ -11,10 +11,9 @@ Referensi & Dependensi:
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
@@ -29,6 +28,30 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger(__name__)
+
+
+def _http_error_payload(exc: HTTPException) -> dict:
+    detail = exc.detail
+    message = ""
+    payload: dict = {"status": "error"}
+
+    if isinstance(detail, dict):
+        message = str(detail.get("message") or "").strip()
+        if detail:
+            payload["detail"] = detail
+        code = str(detail.get("code") or "").strip()
+        if code:
+            payload["code"] = code
+    else:
+        message = str(detail or "").strip()
+        if message:
+            payload["detail"] = message
+
+    if not message:
+        message = "Permintaan tidak dapat diproses."
+
+    payload["message"] = message
+    return payload
 
 
 @asynccontextmanager
@@ -79,7 +102,6 @@ app = FastAPI(
 
 # Register limiter + handler global 429.
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # WHY: Frontend mobile/web berjalan di origin berbeda saat development.
 app.add_middleware(
@@ -89,6 +111,37 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """
+    Menormalkan HTTPException agar klien selalu menerima `status` dan `message`.
+    Tujuan: Mengurangi percabangan parsing error di frontend tanpa memutus kompatibilitas field `detail` lama.
+    """
+    logger.warning("HTTPException on %s %s: %s", request.method, request.url.path, exc.detail)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_http_error_payload(exc),
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_exception_handler(request: Request, exc: RateLimitExceeded):
+    """
+    Menyajikan pesan 429 yang ramah dan seragam.
+    Tujuan: Menyatukan nada pesan rate-limit dengan error API lain yang ditampilkan ke pengguna.
+    """
+    logger.warning("Rate limit exceeded on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=429,
+        content={
+            "status": "error",
+            "message": "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+            "detail": str(exc),
+        },
+    )
 
 
 @app.exception_handler(Exception)

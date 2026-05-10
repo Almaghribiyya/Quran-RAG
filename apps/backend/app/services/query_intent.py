@@ -81,6 +81,63 @@ sajadah sedekah shodaqoh tasbih tahajud dhuha witir tarawih i'tikaf
 dzuhur luhur ashar maghrib isya subuh fajar iqomah iqamah
 """
 
+QURAN_DOMAIN_SIGNALS: tuple[str, ...] = (
+    "quran", "surah", "surat", "ayat", "tafsir", "nabi", "rasul",
+    "riba", "zakat", "sabar", "shalat", "puasa", "tauhid", "akhirat",
+    "doa", "iman", "musa", "ibrahim", "ikhlas", "falaq",
+    "hukum", "halal", "haram", "makruh", "sunnah", "wajib", "mubah",
+    "perempuan", "wanita", "laki", "suami", "istri", "nikah", "talak",
+    "bepergian", "safar", "musafir", "mahram", "muhrim",
+    "marah", "emosi", "menahan", "mengontrol", "taubat",
+    "ibadah", "akhlak", "adab", "aurat", "hijab", "jihad", "sedekah",
+    "surga", "neraka", "syirik", "munafik", "kafir", "taqwa",
+    "rezeki", "jual", "beli", "hutang", "amanah",
+    "shalawat", "dzikir", "istighfar", "syukur", "ridha",
+    "kiamat", "mati", "kubur", "pembalasan",
+    "larangan", "perintah", "kewajiban", "anjuran",
+    "allah", "islam", "muslim", "mukmin",
+    "qurban", "kurban", "sembelih", "niat", "berniat",
+    "meninggal", "wafat", "jenazah", "mayit", "almarhum",
+    "haji", "umrah", "thawaf", "sai", "wukuf", "ihram",
+    "wasiat", "warisan", "waris", "faraidh",
+    "boleh", "tidak boleh", "diperbolehkan",
+    "pacaran", "berpacaran", "zina", "kekasih", "hubungan", "pergaulan",
+    "perhiasan", "dunia", "hisab", "mizan", "shirath",
+    "gosip", "ghibah", "selingkuh", "khianat", "pamer", "riya", "sombong",
+    "pinjol", "bunga", "bank", "rejeki", "korupsi",
+    "jilbab", "kerudung", "khimar", "tabarruj", "dandan",
+    "healing", "toxic", "childfree", "istidraj", "hijrah", "kajian",
+    "sholat", "solat", "mushola", "musholla", "ustadz", "ustad", "hadits",
+    "dhikir", "infaq", "khusnul", "istiqomah", "mubaligh",
+)
+
+STRONG_OOD_PATTERNS: tuple[str, ...] = (
+    r"\bpython\b",
+    r"\bweb\s+scraping\b",
+    r"\bprogram\b",
+    r"\bcoding\b",
+    r"\bhtml\b",
+    r"\bjavascript\b",
+    r"\bpresiden\b",
+    r"\bindonesia\b",
+    r"\bibu\s+kota\b",
+    r"\bmatematika\b",
+    r"\bfisika\b",
+    r"\bkimia\b",
+    r"\bresep\b",
+    r"\bcuaca\b",
+    r"\bsaham\b",
+    r"\bpolitik\b",
+)
+
+PRACTICAL_OOD_ACTION_PATTERN = (
+    r"\b(cara|tutorial|langkah|tips|panduan)\b.*\b"
+    r"(membuat|memasak|mengganti|memperbaiki|mencuci|merawat)\b"
+)
+PRACTICAL_OOD_OBJECT_PATTERN = (
+    r"\b(nasi|goreng|nasi goreng|seblak|mobil|motor|ban|kendaraan|mesin)\b"
+)
+
 
 def _normalize_loose_text(text: str) -> str:
     """
@@ -92,6 +149,24 @@ def _normalize_loose_text(text: str) -> str:
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     clean = re.sub(r"[^\w\s:']", " ", stripped)
     return re.sub(r"\s+", " ", clean).strip()
+
+
+def _contains_quran_domain_signal(normalized: str) -> bool:
+    if not normalized:
+        return False
+    return any(
+        re.search(rf"\b{re.escape(signal)}\b", normalized)
+        for signal in QURAN_DOMAIN_SIGNALS
+    )
+
+
+def has_quran_domain_signal(query: str) -> bool:
+    """
+    Mengecek sinyal domain Al-Qur'an dari teks mentah tanpa fuzzy correction.
+    Tujuan: Mencegah query umum berubah seolah-olah query domain hanya karena autocorrect.
+    """
+    normalized = _normalize_loose_text(query)
+    return _contains_quran_domain_signal(normalized)
 
 
 @lru_cache(maxsize=1)
@@ -149,6 +224,10 @@ def autocorrect_query_text(text: str) -> str:
 
     for pattern, replacement in QUERY_PHRASE_AUTOCORRECT:
         normalized = re.sub(pattern, replacement, normalized)
+
+    domain_anchored = _contains_quran_domain_signal(normalized)
+    if not domain_anchored:
+        return normalized
 
     vocabulary = _build_autocorrect_vocabulary()
     vocabulary_set = set(vocabulary)
@@ -331,62 +410,19 @@ def is_strong_out_of_domain_query(query: str) -> bool:
     Mendeteksi pertanyaan yang sangat di luar ranah Al-Qur'an (coding, sains, dll).
     Tujuan: Menolak secara cepat (fast-reject) agar LLM tidak perlu dipanggil untuk hal di luar domain.
     """
-    normalized = normalize_query_text(query)
+    normalized = _normalize_loose_text(query)
     if not normalized:
         return False
 
-    quran_domain_signals = (
-        "quran", "surah", "surat", "ayat", "tafsir", "nabi", "rasul",
-        "riba", "zakat", "sabar", "shalat", "puasa", "tauhid", "akhirat",
-        "doa", "iman", "musa", "ibrahim", "ikhlas", "falaq", "nas",
-        # Kata kunci tematik Islam umum agar query valid tidak false-rejected
-        "hukum", "halal", "haram", "makruh", "sunnah", "wajib", "mubah",
-        "perempuan", "wanita", "laki", "suami", "istri", "nikah", "talak",
-        "bepergian", "safar", "musafir", "mahram", "muhrim",
-        "marah", "emosi", "menahan", "mengontrol", "taubat",
-        "ibadah", "akhlak", "adab", "aurat", "hijab", "jihad", "sedekah",
-        "surga", "neraka", "syirik", "munafik", "kafir", "taqwa",
-        "rezeki", "jual", "beli", "hutang", "amanah",
-        "shalawat", "dzikir", "istighfar", "syukur", "ridha",
-        "kiamat", "mati", "kubur", "pembalasan",
-        "larangan", "perintah", "kewajiban", "anjuran",
-        "allah", "islam", "muslim", "mukmin",
-        "qurban", "kurban", "sembelih", "niat", "berniat",
-        "meninggal", "wafat", "jenazah", "mayit", "almarhum",
-        "haji", "umrah", "thawaf", "sai", "wukuf", "ihram",
-        "wasiat", "warisan", "waris", "faraidh",
-        "boleh", "tidak boleh", "diperbolehkan",
-        "pacaran", "berpacaran", "zina", "kekasih", "hubungan", "pergaulan",
-        "perhiasan", "dunia", "akhirat", "hisab", "mizan", "shirath",
-        "gosip", "ghibah", "selingkuh", "khianat", "pamer", "riya", "sombong",
-        "hutang", "pinjol", "bunga", "bank", "rejeki", "rezeki", "korupsi",
-        "jilbab", "kerudung", "hijab", "khimar", "tabarruj", "dandan",
-        "healing", "toxic", "childfree", "istidraj", "hijrah", "kajian",
-        "sholat", "solat", "mushola", "musholla", "ustadz", "ustad", "hadits",
-        "dzikir", "dhikir", "infaq", "muhrim", "khusnul", "istiqomah", "mubaligh",
-    )
-    if any(re.search(rf"\b{re.escape(signal)}\b", normalized) for signal in quran_domain_signals):
+    if _contains_quran_domain_signal(normalized):
         return False
 
-    ood_patterns = (
-        r"\bpython\b",
-        r"\bweb\s+scraping\b",
-        r"\bprogram\b",
-        r"\bcoding\b",
-        r"\bhtml\b",
-        r"\bjavascript\b",
-        r"\bpresiden\b",
-        r"\bindonesia\b",
-        r"\bibu\s+kota\b",
-        r"\bmatematika\b",
-        r"\bfisika\b",
-        r"\bkimia\b",
-        r"\bresep\b",
-        r"\bcuaca\b",
-        r"\bsaham\b",
-        r"\bpolitik\b",
-    )
-    return any(re.search(pattern, normalized) for pattern in ood_patterns)
+    if any(re.search(pattern, normalized) for pattern in STRONG_OOD_PATTERNS):
+        return True
+
+    has_practical_action = bool(re.search(PRACTICAL_OOD_ACTION_PATTERN, normalized))
+    has_practical_object = bool(re.search(PRACTICAL_OOD_OBJECT_PATTERN, normalized))
+    return has_practical_action and has_practical_object
 
 
 def is_sensitive_refusal_query(query: str) -> bool:
@@ -534,7 +570,9 @@ def classify_query_intent(query: str) -> QueryIntent:
     """
     normalized = normalize_query_text(query)
     corrected_query = normalized or query
-    explicit_surahs = detect_surahs_from_query(corrected_query)
+    explicit_surahs = detect_surahs_from_query(query)
+    if not explicit_surahs and _contains_quran_domain_signal(_normalize_loose_text(query)):
+        explicit_surahs = detect_surahs_from_query(corrected_query)
     explicit_surah = explicit_surahs[0] if explicit_surahs else None
 
     explicit_ayat = extract_ayat_number(query)

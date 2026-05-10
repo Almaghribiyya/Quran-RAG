@@ -175,7 +175,11 @@ class QueryResponse(BaseModel):
     )
     follow_up: str = Field(
         default="",
-        description="Pertanyaan lanjutan singkat bila relevan untuk percakapan adaptif.",
+        description=(
+            "Pertanyaan lanjutan singkat bila relevan. "
+            "Pada versi saat ini field ini biasanya kosong karena ajakan lanjutan "
+            "lebih sering dilebur langsung ke jawaban utama."
+        ),
     )
     clarification_options: list[str] = Field(
         default_factory=list,

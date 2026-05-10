@@ -20,7 +20,9 @@ from app.services.query_intent import (
     QueryIntentKind,
     autocorrect_query_text,
     classify_query_intent,
+    has_quran_domain_signal,
     is_greeting_query,
+    is_strong_out_of_domain_query,
     is_sensitive_refusal_query,
 )
 from app.services.rag_references import (
@@ -393,6 +395,23 @@ def test_autocorrect_keeps_core_typo_fix():
     assert corrected == "berikan penjelasan tentang al quran"
 
 
+def test_autocorrect_does_not_force_non_domain_query_into_quran_terms():
+    corrected = autocorrect_query_text("cara membuat nasi goreng")
+    assert corrected == "cara membuat nasi goreng"
+    assert not has_quran_domain_signal("cara membuat nasi goreng")
+
+
+def test_intent_does_not_misclassify_nasi_goreng_as_surah_nas():
+    intent = classify_query_intent("cara membuat nasi goreng")
+    assert intent.explicit_surah is None
+    assert intent.kind == QueryIntentKind.ASK_TEMA
+
+
+def test_general_practical_query_detected_as_out_of_domain():
+    assert is_strong_out_of_domain_query("bagaimana cara mengganti ban dalam mobil")
+    assert is_strong_out_of_domain_query("bagaimana cara membuat seblak atau mencuci motor")
+
+
 def test_special_response_for_help_is_reference_free():
     service = build_service()
     intent = classify_query_intent("bantu saya")
@@ -415,6 +434,26 @@ def test_sensitive_refusal_special_response_zero_reference():
     assert response is not None
     assert response.referensi == []
     assert "tidak dapat membantu" in response.jawaban_llm.lower()
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_out_of_domain_rejection_is_consistent_between_tokens_and_complete():
+    service = build_service()
+    events = []
+    async for event in service.stream_answer(
+        "bagaimana cara mengganti ban dalam mobil",
+        top_k=3,
+        riwayat_percakapan=[],
+    ):
+        events.append(event)
+
+    token_text = "".join(event.get("content", "") for event in events if event["type"] == "token").strip()
+    final_response = events[-1]["response"]
+
+    assert final_response["referensi"] == []
+    assert final_response["clarification_options"] == []
+    assert "di luar fokus pembahasan" in final_response["jawaban_llm"].lower()
+    assert token_text == final_response["jawaban_llm"]
 
 
 def test_context_dependent_followup_without_history_needs_clarification():
