@@ -8,11 +8,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import '../config/app_messages.dart';
 import '../config/app_theme.dart';
 import '../models/message_model.dart';
 import '../services/app_intro_service.dart';
+import '../services/auth_service.dart';
 import '../viewmodels/chat_viewmodel.dart';
 import 'widgets/chat/chat_app_bar.dart';
 import 'widgets/chat/user_message_bubble.dart';
@@ -191,13 +191,7 @@ class _ChatViewState extends State<ChatView> {
   Future<void> _handleReLogin(BuildContext context) async {
     final vm = context.read<ChatViewModel>();
 
-    try {
-      await GoogleSignIn().signOut();
-    } catch (_) {}
-
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (_) {}
+    await AuthService().signOut();
 
     vm.clearAllSessions();
 

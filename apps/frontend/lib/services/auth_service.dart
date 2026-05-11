@@ -3,19 +3,25 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../config/app_messages.dart';
+
 // WHY: AuthService menjadi boundary tunggal autentikasi agar UI/ViewModel
 // tidak berinteraksi langsung dengan SDK Firebase/Google.
 class AuthService {
   static const Duration _authTimeout = Duration(seconds: 20);
+  static const List<String> _googleScopes = <String>[
+    'email',
+    'https://www.googleapis.com/auth/userinfo.profile',
+    'openid',
+  ];
+  static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  static Future<void>? _googleInitialization;
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: [
-      'email',
-      'https://www.googleapis.com/auth/userinfo.profile',
-      'openid',
-    ],
-  );
+
+  Future<void> _ensureGoogleInitialized() {
+    return _googleInitialization ??= _googleSignIn.initialize();
+  }
 
   // WHY: Register dipisah dari login agar error mapping UI lebih eksplisit.
   Future<UserCredential?> signUpWithEmail(String email, String password) async {
@@ -44,21 +50,28 @@ class AuthService {
   // WHY: Google flow mengurangi friction onboarding dibanding form password.
   Future<UserCredential?> signInWithGoogle() async {
     try {
+      await _ensureGoogleInitialized().timeout(_authTimeout);
+
+      if (!_googleSignIn.supportsAuthenticate()) {
+        throw UnsupportedError(AppMessages.googleSignInWebUnsupported);
+      }
+
       // Memicu native consent/account picker.
-      final GoogleSignInAccount? googleUser =
-          await _googleSignIn.signIn().timeout(_authTimeout);
+      final GoogleSignInAccount googleUser =
+          await _googleSignIn
+              .authenticate(scopeHint: _googleScopes)
+              .timeout(_authTimeout);
 
-      // WHY: Null berarti user cancel; caller bisa tetap di layar login.
-      if (googleUser == null) return null;
-
-      // Ambil access token + id token dari Google.
-      final GoogleSignInAuthentication googleAuth = 
-          await googleUser.authentication.timeout(_authTimeout);
+      // Ambil id token Google untuk ditukar menjadi credential Firebase.
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw StateError(AppMessages.googleSignInFailed);
+      }
 
       // Tukar token Google menjadi credential Firebase.
       final AuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
+        idToken: idToken,
       );
 
       // Final step: sign-in ke Firebase menggunakan credential terverifikasi.
@@ -93,7 +106,10 @@ class AuthService {
 
   // WHY: Sign-out dilakukan pada dua provider untuk mencegah auto-login tak sengaja.
   Future<void> signOut() async {
-    await _googleSignIn.signOut();
+    try {
+      await _ensureGoogleInitialized().timeout(_authTimeout);
+      await _googleSignIn.signOut().timeout(_authTimeout);
+    } catch (_) {}
     await _auth.signOut();
   }
 }

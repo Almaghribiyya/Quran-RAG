@@ -11,6 +11,12 @@ class AppMessages {
       'Silakan lanjutkan dengan membuat sesi obrolan baru.';
 
   static const loginExpired = 'Sesi login telah berakhir. Silakan login ulang.';
+  static const googleSignInCancelledOrFailed =
+      'Login Google dibatalkan atau gagal.';
+  static const googleSignInTimeout = 'Login Google timeout. Coba lagi.';
+  static const googleSignInFailed = 'Login Google gagal. Silakan coba lagi.';
+  static const googleSignInWebUnsupported =
+      'Login Google melalui tombol kustom belum didukung pada web. Gunakan mode custom token untuk pengujian integrasi.';
   static const rateLimitExceeded =
       'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.';
   static const invalidRequestFallback =

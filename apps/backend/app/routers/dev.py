@@ -9,6 +9,7 @@ Referensi & Dependensi:
 """
 
 import logging
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Header
@@ -30,6 +31,37 @@ class CustomTokenResponse(BaseModel):
     expires_in: int = Field(
         default=3600,
         description="Token expiration time in seconds",
+    )
+
+
+def _resolve_firebase_credential_path(settings: Settings) -> Path:
+    """
+    Menentukan lokasi file credential Firebase untuk endpoint testing.
+    Prioritas:
+    1. `FIREBASE_CREDENTIALS_PATH` dari environment/config
+    2. Mount Docker backend saat ini: `/app/firebase-credentials.json`
+    3. Fallback path repo lokal lama untuk workflow non-Docker
+    """
+    candidates: list[Path] = []
+
+    configured = (settings.firebase_credentials_path or "").strip()
+    if configured:
+        candidates.append(Path(configured))
+
+    candidates.append(Path("/app/firebase-credentials.json"))
+    candidates.append(
+        Path(__file__).resolve().parents[3]
+        / "firebase-credentials.json"
+        / "qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json"
+    )
+
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
+    joined = ", ".join(str(path) for path in candidates)
+    raise FileNotFoundError(
+        f"Credential file not found. Checked paths: {joined}"
     )
 
 
@@ -87,22 +119,12 @@ async def generate_custom_token(
     # Cek apakah Firebase sudah diinisialisasi
     if not firebase_admin._apps:
         try:
-            from pathlib import Path
-
-            cred_file = (
-                Path(__file__).resolve().parents[3]
-                / "apps"
-                / "backend"
-                / "firebase-credentials.json"
-                / "qur-an-rag-firebase-adminsdk-fbsvc-0a8669c4cd.json"
+            cred_file = _resolve_firebase_credential_path(settings)
+            cred = credentials.Certificate(str(cred_file))
+            firebase_admin.initialize_app(
+                cred,
+                {"projectId": settings.firebase_project_id or "qur-an-rag"},
             )
-            if cred_file.exists():
-                cred = credentials.Certificate(str(cred_file))
-                firebase_admin.initialize_app(
-                    cred, {"projectId": "qur-an-rag"}
-                )
-            else:
-                raise FileNotFoundError(f"Credential file not found: {cred_file}")
         except Exception as e:
             logger.error("Firebase initialization failed: %s", e)
             raise HTTPException(

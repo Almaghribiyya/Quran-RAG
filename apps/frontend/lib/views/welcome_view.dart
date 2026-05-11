@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../config/app_messages.dart';
 import '../config/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/auth_flow_service.dart';
@@ -82,9 +83,7 @@ class _WelcomeViewState extends State<WelcomeView>
           .signInWithGoogle()
           .timeout(_authTimeout);
       if (result == null && FirebaseAuth.instance.currentUser == null) {
-        _showError(
-          'Login Google dibatalkan atau gagal. '
-        );
+        _showError(AppMessages.googleSignInCancelledOrFailed);
         return;
       }
       if (!mounted) return;
@@ -93,13 +92,15 @@ class _WelcomeViewState extends State<WelcomeView>
         firestoreService: _firestoreService,
         timeout: _ioTimeout,
       );
+    } on UnsupportedError catch (e) {
+      _showError(e.message?.toString() ?? AppMessages.googleSignInFailed);
     } on TimeoutException {
       if (FirebaseAuth.instance.currentUser == null) {
-        _showError('Login Google timeout. Coba lagi.');
+        _showError(AppMessages.googleSignInTimeout);
       }
     } catch (e) {
       if (FirebaseAuth.instance.currentUser == null) {
-        _showError('Login Google gagal. Silakan coba lagi.');
+        _showError(AppMessages.googleSignInFailed);
       }
     } finally {
       if (mounted) {
@@ -129,37 +130,60 @@ class _WelcomeViewState extends State<WelcomeView>
               opacity: _fadeAnim,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: MediaQuery.of(context).size.height * 0.9,
-                  ),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 32),
-                      // bagian atas: branding
-                      const Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isCompactHeight = constraints.maxHeight < 720;
+
+                    if (isCompactHeight) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.only(top: 24, bottom: 24),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            LogoGlowWidget(),
-                            SizedBox(height: 32),
-                            TitleSection(),
+                            const LogoGlowWidget(),
+                            const SizedBox(height: 24),
+                            const TitleSection(),
+                            const SizedBox(height: 24),
+                            const ImageGridDecoration(),
+                            const SizedBox(height: 24),
+                            _buildButtons(),
+                            const SizedBox(height: 16),
+                            const TermsText(),
                           ],
                         ),
-                      ),
-                      // bagian bawah: grid gambar + tombol
-                      Column(
+                      );
+                    }
+
+                    return ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                      child: Column(
                         children: [
-                          const ImageGridDecoration(),
                           const SizedBox(height: 32),
-                          // tombol-tombol aksi
-                          _buildButtons(),
-                          const TermsText(),
-                          const SizedBox(height: 32),
+                          // bagian atas: branding
+                          const Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                LogoGlowWidget(),
+                                SizedBox(height: 32),
+                                TitleSection(),
+                              ],
+                            ),
+                          ),
+                          // bagian bawah: grid gambar + tombol
+                          Column(
+                            children: [
+                              const ImageGridDecoration(),
+                              const SizedBox(height: 32),
+                              // tombol-tombol aksi
+                              _buildButtons(),
+                              const TermsText(),
+                              const SizedBox(height: 32),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
