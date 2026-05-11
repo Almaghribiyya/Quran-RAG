@@ -462,6 +462,22 @@ class RAGService:
         ref_signature = helpers.build_reference_signature(referensi)
         return f"{intent.normalized_query}||{ref_signature}||{normalize_query_text(riwayat)}"
 
+    @staticmethod
+    def _should_include_history_in_answer_prompt(
+        intent: QueryIntent,
+        riwayat_percakapan,
+    ) -> bool:
+        if not riwayat_percakapan:
+            return False
+        if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
+            return True
+        if intent.explicit_ayat is not None and not intent.explicit_surah:
+            return True
+        return (
+            helpers.should_use_history_for_query(intent.normalized_query)
+            or helpers.looks_like_followup_query(intent.normalized_query)
+        )
+
     async def _retrieve_chunks(self, pertanyaan: str, top_k: int, riwayat_percakapan=None):
         """Kompatibilitas private API untuk test; delegasi ke coordinator modular."""
         intent = self._get_intent(pertanyaan)
@@ -625,7 +641,12 @@ class RAGService:
                     skor_tertinggi=round(skor, 4),
                 )
         if skor < threshold:
-            if self._can_use_mid_confidence_response(intent, skor, threshold):
+            allow_mid_confidence = (
+                not self._should_use_out_of_domain_refusal(pertanyaan, intent)
+                and not is_sensitive_refusal_query(pertanyaan)
+                and self._can_use_mid_confidence_response(intent, skor, threshold)
+            )
+            if allow_mid_confidence:
                 mid_refs = referensi_user or referensi_all[:1]
                 logger.info(
                     "Skor %.4f < threshold %.4f (%s) -> mid-confidence",
@@ -712,7 +733,14 @@ class RAGService:
             evidence_sentences_per_field=self._context_evidence_sentences_per_field,
             reorder_for_lost_middle=self._context_reorder_for_lost_middle if prepared.intent.kind != QueryIntentKind.ASK_KISAH else False,
         )
-        riwayat = helpers.build_riwayat(riwayat_percakapan, self._history_turn_limit, self._max_history_item_chars, self._max_history_total_chars)
+        riwayat = ""
+        if self._should_include_history_in_answer_prompt(prepared.intent, riwayat_percakapan):
+            riwayat = helpers.build_riwayat(
+                riwayat_percakapan,
+                self._history_turn_limit,
+                self._max_history_item_chars,
+                self._max_history_total_chars,
+            )
         
         # HOTFIX: Disable cache hit check to prevent "stuck session" bug where old answers are returned.
         # cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)

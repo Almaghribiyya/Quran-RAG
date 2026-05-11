@@ -230,6 +230,24 @@ async def test_prepare_generation_returns_mid_confidence_response(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_prepare_generation_uses_strict_out_of_domain_rejection_before_mid_confidence(monkeypatch):
+    service = build_service()
+    query = "siapa penemu listrik?"
+    intent = classify_query_intent(query)
+    chunks = [Chunk(score=0.715)]
+
+    async def _fake_retrieve_chunks(*args, **kwargs):
+        return chunks, 0.715, intent
+
+    monkeypatch.setattr(service, "_retrieve_chunks", _fake_retrieve_chunks)
+    prepared = await service._prepare_generation(query, 3, [])
+    assert isinstance(prepared, QueryResponse)
+    assert prepared.referensi == []
+    assert "di luar fokus pembahasan" in prepared.jawaban_llm.lower()
+    assert prepared.clarification_options == []
+
+
+@pytest.mark.asyncio
 async def test_stream_answer_special_response_keeps_sse_contract():
     service = build_service()
     special = QueryResponse(
@@ -297,6 +315,84 @@ async def test_stream_answer_sensitive_refusal_returns_no_references():
     final_response = events[-1]["response"]
     assert final_response["referensi"] == []
     assert "tidak dapat membantu" in final_response["jawaban_llm"].lower()
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_ignores_old_history_for_new_topic_query():
+    service = build_service()
+    intent = classify_query_intent("jelaskan hukum zina dalam al quran")
+    refs = [_build_ref("An-Nur", 2)]
+    prepared = _PreparedResponse(
+        intent=intent,
+        chunks=[],
+        referensi_all=refs,
+        referensi_user=refs,
+        skor=0.88,
+        threshold=0.75,
+        answer_mode="tematik",
+    )
+    service._prepare_generation = AsyncMock(return_value=prepared)
+
+    captured = {}
+
+    async def _fake_stream(**kwargs):
+        captured["riwayat"] = kwargs.get("riwayat", "")
+        yield "Zina dilarang dalam Al-Qur'an."
+
+    service._llm.stream = _fake_stream
+    history = [
+        RiwayatItem(peran="user", konten="jelaskan hukum riba dalam al quran"),
+        RiwayatItem(peran="ai", konten="Riba dilarang dalam Surah Al-Baqarah:275."),
+    ]
+
+    events = []
+    async for event in service.stream_answer(
+        "jelaskan hukum zina dalam al quran",
+        top_k=3,
+        riwayat_percakapan=history,
+    ):
+        events.append(event)
+
+    assert captured["riwayat"] == ""
+    assert events[-1]["response"]["referensi"] == []
+
+
+@pytest.mark.asyncio
+async def test_stream_answer_keeps_history_for_explicit_followup_query():
+    service = build_service()
+    intent = classify_query_intent("bagaimana penerapannya?")
+    refs = [_build_ref("Al-Baqarah", 275)]
+    prepared = _PreparedResponse(
+        intent=intent,
+        chunks=[],
+        referensi_all=refs,
+        referensi_user=refs,
+        skor=0.88,
+        threshold=0.75,
+        answer_mode="tematik",
+    )
+    service._prepare_generation = AsyncMock(return_value=prepared)
+
+    captured = {}
+
+    async def _fake_stream(**kwargs):
+        captured["riwayat"] = kwargs.get("riwayat", "")
+        yield "Penerapannya adalah menjauhi transaksi ribawi."
+
+    service._llm.stream = _fake_stream
+    history = [
+        RiwayatItem(peran="user", konten="jelaskan hukum riba dalam al quran"),
+        RiwayatItem(peran="ai", konten="Riba dilarang dalam Surah Al-Baqarah:275."),
+    ]
+
+    async for _ in service.stream_answer(
+        "bagaimana penerapannya?",
+        top_k=3,
+        riwayat_percakapan=history,
+    ):
+        pass
+
+    assert "Pengguna: jelaskan hukum riba dalam al quran" in captured["riwayat"]
 
 
 def test_select_answer_aligned_references_keeps_only_cited_thematic_refs():
