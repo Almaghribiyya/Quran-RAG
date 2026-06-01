@@ -58,3 +58,6 @@ apps/backend/firebase-credentials.json/
 apps/data_pipeline/quran_hybrid_dataset.json
 quran_test_dataset.json
 QuranRAG.json
+
+# Local Docker orchestration config
+docker-compose.yml
