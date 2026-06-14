@@ -18,8 +18,12 @@ import 'views/chat_view.dart';
 import 'views/profile_view.dart';
 
 void main() async {
+  // Memastikan binding framework Flutter telah siap sebelum mengeksekusi operasi asinkronus awal.
+  // Tujuan: Menghindari crash saat inisialisasi plugin native (seperti Firebase) sebelum loop UI berjalan.
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Kustomisasi global komponen UI penanganan eror rendering (render-phase error interceptor).
+  // Tujuan: Menggantikan layar merah bawaan Flutter (Red Screen of Death) dengan tampilan eror yang ramah bagi pengguna akhir (user-friendly).
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return Material(
       color: AppColors.backgroundDark,
@@ -43,6 +47,7 @@ void main() async {
                   ),
                 ),
                 const SizedBox(height: 8),
+                // Ekstraksi pesan pengecualian tekstual untuk kebutuhan debug visual
                 Text(
                   details.exceptionAsString(),
                   maxLines: 4,
@@ -58,11 +63,16 @@ void main() async {
     );
   };
 
+  // Membungkus seluruh runtime aplikasi ke dalam sandboxed lingkungan asinkronus (Zone).
+  // Tujuan: Menangkap dan mencatat semua eror asinkronus yang tidak tertangkap oleh try-catch lokal (Anti-Crash Guard).
   await runZonedGuarded(() async {
+    // Inisialisasi konfigurasi dependensi layanan eksternal Firebase Cloud secara multi-platform
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
+    // Intersepsi penanganan eror internal framework Flutter (Flutter-specific error pipe).
+    // Tujuan: Meneruskan visualisasi eror ke konsol lokal sekaligus melempar objek pengecualian ke dalam pelacak Zone aktif.
     FlutterError.onError = (FlutterErrorDetails details) {
       FlutterError.presentError(details);
       Zone.current.handleUncaughtError(
@@ -71,8 +81,10 @@ void main() async {
       );
     };
 
+    // Meluncurkan pohon komponen utama aplikasi Flutter setelah seluruh pre-requisite infrastructure terpenuhi
     runApp(const MyApp());
   }, (error, stackTrace) {
+    // Blok penanganan pusat (centralized callback) untuk menangkap luapan eror yang tidak tertangani (uncaught asynchronous errors)
     debugPrint('UNCAUGHT_APP_ERROR: $error');
     debugPrint(stackTrace.toString());
   });
@@ -83,6 +95,8 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Injeksi State Management Provider di tingkat akar (root level layout injection).
+    // Tujuan: Menyediakan instansiasi objek `ChatViewModel` secara global agar status state RAG Chat dapat diakses dari halaman mana pun.
     return ChangeNotifierProvider(
       create: (_) => ChatViewModel(),
       child: MaterialApp(
@@ -90,7 +104,9 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.app,
         initialRoute: '/',
+        // Registrasi gerbang navigasi terstruktur (declarative route dictionary) aplikasi klien
         routes: {
+          // AuthStateGate bertindak sebagai pengawal kondisi login (Auth persistence gatekeeper)
           '/': (context) => const AuthStateGate(),
           '/chat': (context) => const ChatView(),
           '/profile': (context) => const ProfileView(),

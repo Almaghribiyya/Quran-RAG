@@ -30,6 +30,10 @@ class RagasEvaluator:
     """Orkestrator untuk menjalankan evaluasi Ragas secara bertahap."""
 
     def __init__(self):
+        """
+        Inisialisasi objek pengevaluasi dengan memuat metrik dasar dan konfigurasi direktori laporan.
+        Tujuan: Memastikan kontrak pemanggilan pustaka metrik aktif (`ACTIVE_RAGAS_METRICS`) terikat kuat sejak siklus pembuatan objek dimulai.
+        """
         self._metrics = init_metrics()
         ensure_active_metrics_contract(self._metrics)
         self._results_dir = eval_settings.eval_output_dir
@@ -40,6 +44,10 @@ class RagasEvaluator:
             return json.load(f)
 
     def format_as_ragas_dataset(self, test_results: List[Dict[str, Any]]) -> Dataset:
+        """
+        Mentransformasikan struktur data list dictionary mentah menjadi bentuk objek Dataset HuggingFace yang siap dikonsumsi oleh Ragas.
+        Tujuan: Menyelaraskan pemetaan kunci field bahasa Indonesia (pertanyaan, jawaban_llm) ke dalam kunci field bahasa Inggris standar Ragas (question, answer).
+        """
         formatted_data = {
             "question": [item["pertanyaan"] for item in test_results],
             "answer": [item["jawaban_llm"] for item in test_results],

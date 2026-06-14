@@ -45,6 +45,8 @@ class ChatViewModel extends ChangeNotifier {
 
   String? _currentUid;
 
+  // Mendapatkan daftar pesan pada sesi aktif saat ini.
+  // Tujuan: Menyediakan data timeline yang reaktif untuk diekspos secara aman ke layer View (UI).
   List<MessageModel> get currentChat {
     if (activeSessionId == null) return [];
     final idx = sessions.indexWhere((s) => s.id == activeSessionId);
@@ -112,6 +114,8 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Membuat sesi percakapan baru di memori lokal dan Firestore.
+  // Tujuan: Menginisialisasi kontainer riwayat chat baru yang kosong, membatalkan mode edit jika ada, dan memosisikan sesi tersebut di urutan teratas drawer.
   void createNewSession() {
     if (isEditingMessage) cancelEditMode();
     final newSession = ChatSession(
@@ -126,6 +130,8 @@ class ChatViewModel extends ChangeNotifier {
     _saveSessionToFirestore(newSession);
   }
 
+  // Mengubah fokus sesi percakapan aktif berdasarkan ID sesi yang dipilih.
+  // Tujuan: Membuka riwayat obrolan masa lalu, membatalkan mode penyuntingan aktif, dan menggeser viewport scroll secara otomatis ke titik terbawah.
   void switchSession(String sessionId) {
     if (isEditingMessage) cancelEditMode();
     activeSessionId = sessionId;
@@ -133,6 +139,8 @@ class ChatViewModel extends ChangeNotifier {
     _scrollToBottom();
   }
 
+  // Mengubah judul tampilan dari sesi percakapan tertentu.
+  // Tujuan: Memperbarui representasi nama folder/judul sesi pada memori lokal dan menyinkronkan perubahannya ke server Firestore.
   void renameSession(String sessionId, String newTitle) {
     final sessionIndex = sessions.indexWhere((s) => s.id == sessionId);
     if (sessionIndex != -1 && newTitle.isNotEmpty) {
@@ -142,6 +150,8 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus data sesi percakapan secara lokal dan cloud.
+  // Tujuan: Membersihkan ruang penyimpanan dokumen sesi, memicu fallback ke sesi tersisa, atau mengotomatisasi pembuatan sesi baru jika kontainer telah kosong total.
   void deleteSession(String sessionId) {
     if (isEditingMessage) cancelEditMode();
     sessions.removeWhere((s) => s.id == sessionId);
@@ -154,6 +164,8 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Membersihkan seluruh state, data controller, memori sesi, dan flag status internal ViewModel.
+  // Tujuan: Mengembalikan kondisi ViewModel ke kondisi awal (state reset) saat siklus logout pengguna terjadi.
   void clearAllSessions() {
     sessions.clear();
     activeSessionId = null;
@@ -264,7 +276,7 @@ class ChatViewModel extends ChangeNotifier {
     sendMessage(isRegenerate: true);
   }
 
-  // WHY: Menjaga konsistensi pasangan user->ai di timeline chat.
+  // WHY: Menjava konsistensi pasangan user->ai di timeline chat.
   void deleteMessage(int messageIndex) {
     if (activeSessionId == null || isLoading) return;
     final sessionIndex = sessions.indexWhere((s) => s.id == activeSessionId);
@@ -544,7 +556,7 @@ class ChatViewModel extends ChangeNotifier {
       } else if (errStr.contains('socketexception') ||
           errStr.contains('connection failed') ||
           errStr.contains('host lookup failed') ||
-          errStr.contains('handshakeException') ||
+          errStr.contains('handshakeexception') ||
           errStr.contains('clientexception') ||
           errStr.contains('koneksi gagal')) {
         fallbackMsg = AppMessages.connectionFailed;
@@ -598,6 +610,8 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
+  // Menggerakkan ScrollController secara asinkronus ke batas maksimum bawah viewport.
+  // Tujuan: Menjamin posisi listview otomatis meluncur ke pesan terbaru sesaat setelah pesan masuk atau dikirimkan.
   void _scrollToBottom() {
     Future.delayed(const Duration(milliseconds: 100), () {
       if (scrollController.hasClients) {

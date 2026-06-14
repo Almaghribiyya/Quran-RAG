@@ -95,6 +95,7 @@ class NlpService {
         }
       }
 
+      // Deteksi struktur array dari error validasi field Pydantic (Field-level Validation Error)
       if (detail is List && detail.isNotEmpty) {
         final first = detail.first;
         if (first is Map<String, dynamic>) {
@@ -109,6 +110,7 @@ class NlpService {
               ? first['ctx'] as Map<String, dynamic>
               : const <String, dynamic>{};
 
+          // Pemetaan pesan kesalahan spesifik untuk field input pertanyaan pengguna
           if (loc.contains('pertanyaan')) {
             final minLength = (ctx['min_length'] as num?)?.toInt() ?? 0;
             final maxLength = (ctx['max_length'] as num?)?.toInt() ?? 0;
@@ -158,6 +160,8 @@ class NlpService {
     return AppMessages.invalidRequestFallback;
   }
 
+  // Mengurai pesan kesalahan terstruktur dari body respons server.
+  // Tujuan: Mengekstrak string deskripsi galat yang tertanam di dalam kunci JSON 'message' atau 'detail'.
   String _messageFromErrorBody(String? responseBody) {
     if (responseBody == null || responseBody.trim().isEmpty) {
       return '';
@@ -181,6 +185,8 @@ class NlpService {
     return '';
   }
 
+  // Melontarkan NlpException spesifik yang disesuaikan dengan kode status HTTP server.
+  // Tujuan: Mengonversi kode respons standaran (401, 429, 422) menjadi objek eksepsi buatan lokal dengan pesan terjemahan ramah pengguna.
   Never _throwForStatus(int statusCode, {String? responseBody}) {
     if (statusCode == 401) {
       final message =
@@ -227,6 +233,7 @@ class NlpService {
     final url = Uri.parse('$normalizedBaseUrl/api/ask/stream');
     final bodyMap = <String, dynamic>{'pertanyaan': query, 'top_k': topK};
 
+    // Serialisasi map riwayat obrolan masa lalu jika tersedia ke dalam skema payload request
     if (chatHistory != null && chatHistory.isNotEmpty) {
       bodyMap['riwayat_percakapan'] = chatHistory
           .map(
@@ -248,12 +255,14 @@ class NlpService {
       ..headers.addAll(headers)
       ..body = json.encode(bodyMap);
 
+    // Mengirimkan request secara asinkronus ke gateway API backend dengan limitasi interupsi batas waktu
     final streamedResponse = await effectiveClient
         .send(request)
         .timeout(Duration(seconds: ApiConfig.timeoutSeconds));
 
     final fullBody = await streamedResponse.stream.bytesToString();
 
+    // Validasi kode status utama sebelum memproses pembacaan chunk data stream lebih jauh
     if (streamedResponse.statusCode != 200) {
       _throwForStatus(streamedResponse.statusCode, responseBody: fullBody);
     }
@@ -262,6 +271,7 @@ class NlpService {
     List<dynamic> references = [];
     double topScore = 0.0;
 
+    // Segmentasi teks per baris (line breaking) untuk mengisolasi baris data Server-Sent Events
     final lines = const LineSplitter().convert(fullBody);
     for (final line in lines) {
       if (!line.startsWith('data:')) continue;
@@ -273,6 +283,7 @@ class NlpService {
         final event = json.decode(jsonText) as Map<String, dynamic>;
         final type = (event['type'] ?? '').toString();
 
+        // Mengarahkan hasil data event sejalan dengan tipe muatan (event dispatcher loop)
         if (type == 'referensi') {
           references = (event['referensi'] as List?) ?? [];
           topScore = (event['skor_tertinggi'] as num?)?.toDouble() ?? 0.0;
@@ -290,10 +301,12 @@ class NlpService {
           }
         }
       } catch (_) {
+        // Abaikan fragmen json korup sekunder agar tidak merusak keberlanjutan rekonstruksi teks stream utama
         continue;
       }
     }
 
+    // Blok pengaman akhir (recovery block) jika sse close terpicu tanpa didahului event bertipe 'complete'
     if (answerBuffer.isNotEmpty || references.isNotEmpty) {
       return {
         'answer': answerBuffer,

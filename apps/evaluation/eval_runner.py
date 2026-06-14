@@ -1,18 +1,11 @@
 """
-Runner evaluasi RAGAS untuk sistem QA RAG Al-Qur'an.
+Why: File ini bertindak sebagai runner otomatis untuk mengeksekusi evaluasi RAGAS (Retrieval-Augmented Generation Assessment) secara live terhadap endpoint backend.
+Kegunaan & Manfaat: Menyediakan metrik kuantitatif berbasis aspek keagamaan/sains (faithfulness, answer_relevancy, context_precision) secara asinkronus (concurrency-managed), sekaligus menangani kendala preflight, retry, dan otentikasi Firebase ID token secara otomatis.
 
-Alur:
-- Ambil jawaban live dari backend `/api/ask/stream` untuk dataset RAGAS eligible.
-- Ubah hasil fetch menjadi dataset evaluasi RAGAS dengan kolom question, answer,
-  contexts, dan ground_truth.
-- Jalankan tiga metrik inti sesuai dokumentasi resmi: faithfulness,
-  answer_relevancy, dan context_precision.
-
-Rujukan resmi RAGAS:
-- https://docs.ragas.io/en/latest/references/evaluate/
-- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/faithfulness/
-- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/answer_relevance/
-- https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/context_precision/
+Referensi & Dependensi:
+- RAGAS Evaluation Framework: https://docs.ragas.io/en/latest/
+- HTTPX Async Client: https://www.python-httpx.org/async/
+- Firebase Admin SDK for Custom Token Authentication
 """
 
 import asyncio
@@ -29,6 +22,7 @@ from typing import Any, Dict, List
 
 import httpx
 
+# Injeksi path direktori secara dinamis untuk menjamin dependensi internal lintas modul (`apps.backend` dan `root`) dapat di-import dengan aman
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = ROOT_DIR / "apps" / "backend"
 if str(BACKEND_DIR) not in sys.path:
@@ -47,6 +41,7 @@ from eval_core.live_eval_utils import (
 )
 from eval_core.pipeline import RagasEvaluator
 
+# Graceful import untuk Firebase Admin SDK agar runner tidak crash jika modul opsional ini tidak diinstal di runtime environment tertentu
 try:
     import firebase_admin
     from firebase_admin import auth, credentials
@@ -55,9 +50,11 @@ except Exception:
     auth = None
     credentials = None
 
+# Konfigurasi logging terpusat untuk visualisasi penjejakan proses integrasi secara riil
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("EvalRunner")
 
+# Konstanta Pengendali Evaluasi
 BACKEND_FALLBACK_MARKER = "mesin penalaran ai kami sedang mengalami gangguan"
 REQUIRED_CORE_RAGAS_INTENTS = {
     "ask_tema",
@@ -74,6 +71,7 @@ CORE_INTENT_PRIORITY = (
     "ask_kisah",
 )
 
+# Nilai default konfigurasi integrasi pembatasan beban kerja (throttling & guard-rails)
 INTEGRATION_CASE_LIMIT_DEFAULT = 6
 INTEGRATION_CONCURRENCY_DEFAULT = 2
 INTEGRATION_TIMEOUT_SECONDS_DEFAULT = 30.0
@@ -83,11 +81,21 @@ INTEGRATION_MIN_SUCCESS_RATIO = 0.8
 INTEGRATION_MIN_CONTEXT_RATIO = 0.7
 
 
+# 1. UTALITAS PEMBANTU & PARSING LINGKUNGAN (ENV RESOLVERS)
+
 def _estimate_tokens_from_chars(total_chars: int) -> int:
+    """
+    Mengestimasi jumlah token berdasarkan kalkulasi kasar panjang karakter (rasio 1 token ~ 4 karakter).
+    Tujuan: Digunakan sebagai data bayangan (fallback tokens helper) jika client tidak mengirimkan total token riil.
+    """
     return max(0, math.ceil(max(0, total_chars) / 4))
 
 
 def _safe_int_from_env(name: str, default: int) -> int:
+    """
+    Membaca variabel lingkungan (environment variable) tipe integer secara aman dengan penanganan eror jika format salah.
+    Tujuan: Menjamin kestabilan runner dari kegagalan ValueError akibat salah konfigurasi sistem eksternal.
+    """
     raw = (os.getenv(name) or "").strip()
     if not raw:
         return default
@@ -99,6 +107,10 @@ def _safe_int_from_env(name: str, default: int) -> int:
 
 
 def _safe_float_from_env(name: str, default: float) -> float:
+    """
+    Membaca variabel lingkungan (environment variable) tipe float secara aman.
+    Tujuan: Melindungi parameter desimal (seperti batas waktu/timeout) agar selalu memiliki nilai fallback operasional.
+    """
     raw = (os.getenv(name) or "").strip()
     if not raw:
         return default
@@ -109,7 +121,13 @@ def _safe_float_from_env(name: str, default: float) -> float:
         return default
 
 
+# 2. SEKTOR SUBSISTEM OTENTIKASI & SECURITY SECURITY GUARD
+
 def _get_firebase_api_key() -> str:
+    """
+    Mengekstrak Firebase Web API Key langsung dari file dart opsi konfigurasi frontend menggunakan Regex.
+    Tujuan: Menghindari hardcoded rahasia (secret leaks) di repositori dengan membaca berkas konfigurasi tunggal yang valid.
+    """
     options_file = ROOT_DIR / "apps" / "frontend" / "lib" / "firebase_options.dart"
     content = options_file.read_text(encoding="utf-8")
     import re
@@ -124,6 +142,10 @@ def _get_firebase_api_key() -> str:
 
 
 def _build_id_token_from_service_account() -> str:
+    """
+    Menukarkan Service Account SDK dengan ID Token Firebase resmi melalui Identity Toolkit API Google.
+    Tujuan: Mengotomatisasi siklus pembuatan kredensial bypass keamanan (Bearer Auth) untuk kebutuhan otentikasi bot evaluasi internal.
+    """
     if firebase_admin is None or auth is None or credentials is None:
         raise RuntimeError("firebase_admin belum terpasang di environment evaluasi")
 
@@ -141,6 +163,7 @@ def _build_id_token_from_service_account() -> str:
         cred = credentials.Certificate(str(cred_file))
         firebase_admin.initialize_app(cred, {"projectId": "qur-an-rag"})
 
+    # Menghasilkan Token Kustom Berumur Pendek (Custom Token Generation)
     custom_token = auth.create_custom_token("eval-runner-user").decode("utf-8")
     api_key = _get_firebase_api_key()
     exchange_url = (
@@ -167,6 +190,10 @@ def _build_id_token_from_service_account() -> str:
 
 
 def _resolve_bearer_token() -> str | None:
+    """
+    Menentukan token bearer terbaik, memprioritaskan variabel env sebelum melakukan fallback ke auto-generate.
+    Tujuan: Mendukung fleksibilitas integrasi CI/CD (di mana token dapat diinjeksi via env secara langsung).
+    """
     env_token = (os.getenv("EVAL_BEARER_TOKEN") or "").strip()
     if env_token:
         logger.info("Menggunakan bearer token dari env EVAL_BEARER_TOKEN")
@@ -181,13 +208,22 @@ def _resolve_bearer_token() -> str | None:
         return None
 
 
+
+# 3. FILTRASI DATASET & VALIDASI CAKUPAN METRIK (DATASET MANAGEMENT)
+
+
 def _resolve_ragas_case_limit() -> int:
+    """Menentukan batas kuota maksimum kasus positif yang akan diuji dari pengaturan pydantic atau env."""
     default_limit = int(eval_settings.max_positive_cases or 6)
     configured = _safe_int_from_env("EVAL_MAX_POSITIVE_CASES", default_limit)
     return default_limit if configured <= 0 else configured
 
 
 def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+    """
+    Menyeleksi subset data uji berdasarkan aturan prioritas tipe intent Al-Qur'an secara seimbang.
+    Tujuan: Menjamin representasi data yang adil (fair distribution) dengan mengambil variasi intent inti terlebih dahulu sebelum dipenuhi oleh data follow-up percakapan.
+    """
     candidates = [
         c
         for c in test_cases
@@ -201,6 +237,7 @@ def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> L
     selected: list[Dict[str, Any]] = []
     used_ids: set[Any] = set()
 
+    # Tahap 1: Ambil prioritas utama dari setiap kategori intent inti (Core Intent Priority Round-robin)
     for intent in CORE_INTENT_PRIORITY:
         case = next(
             (
@@ -218,6 +255,7 @@ def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> L
         if len(selected) >= limit:
             return selected[:limit]
 
+    # Tahap 2: Ambil kasus percakapan kontekstual/multi-turn (requires_history)
     for case in ordered:
         if case.get("id") in used_ids:
             continue
@@ -227,6 +265,7 @@ def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> L
             if len(selected) >= limit:
                 return selected[:limit]
 
+    # Tahap 3: Penuhi sisa slot kuota kosong dengan data sekuensial yang tersisa
     for case in ordered:
         if case.get("id") in used_ids:
             continue
@@ -237,6 +276,10 @@ def _select_integration_cases(test_cases: List[Dict[str, Any]], limit: int) -> L
 
 
 def _validate_integration_case_coverage(cases: List[Dict[str, Any]]) -> None:
+    """
+    Melakukan asersi (integrity check) terhadap pemenuhan kriteria variasi dataset sebelum dievaluasi oleh RAGAS.
+    Tujuan: Menerapkan fail-fast mechanism; menghentikan proses sejak awal jika dataset tidak valid demi menghemat kuota token model LLM evaluator.
+    """
     covered = {
         str(case.get("intent_target", "")).strip()
         for case in cases
@@ -257,7 +300,15 @@ def _validate_integration_case_coverage(cases: List[Dict[str, Any]]) -> None:
         )
 
 
+
+# 4. OPERASI ASINKRONUS PIPELINE FETCHING (HTTP NETWORKING LAYER)
+
+
 async def _wait_for_backend_ready(client: httpx.AsyncClient, bearer_token: str | None) -> None:
+    """
+    Memastikan endpoint /health backend merespons dengan sukses sebelum melempar deretan data uji (Readiness Preflight Check).
+    Tujuan: Melindungi infrastruktur evaluasi dari kegagalan berantai akibat server target yang belum aktif sempurna.
+    """
     attempts = min(3, max(1, int(eval_settings.eval_preflight_attempts)))
     base = max(0.2, float(eval_settings.eval_preflight_base_delay_seconds))
     max_delay = min(3.0, max(base, float(eval_settings.eval_preflight_max_delay_seconds)))
@@ -298,6 +349,10 @@ async def fetch_api_result(
     case: Dict[str, Any],
     bearer_token: str | None,
 ) -> Dict[str, Any]:
+    """
+    Menembak API `/api/ask/stream` secara asinkronus, mengurai chunk stream, dan menstrukturkan hasilnya ke format RAGAS dataset.
+    Tujuan: Mengambil data jawaban riil (live generation) beserta teks referensi konteks ayat/tafsir dari core system.
+    """
     payload = {
         "pertanyaan": case["pertanyaan"],
         "top_k": int(case.get("top_k", 3) or 3),
@@ -318,6 +373,7 @@ async def fetch_api_result(
 
     attempts = min(max(1, int(eval_settings.eval_fetch_retry_attempts)), INTEGRATION_FETCH_RETRY_ATTEMPTS)
     last_error = ""
+    
     for attempt in range(attempts):
         try:
             response = await client.post(
@@ -325,6 +381,7 @@ async def fetch_api_result(
                 json=payload,
                 headers=headers,
             )
+            # Konversi status khusus (seperti 429 Rate Limit) menjadi bentuk eksepsi agar memicu logika eksponensial backoff
             if is_retryable_status(response.status_code):
                 raise httpx.HTTPStatusError(
                     message=f"Retryable status {response.status_code}",
@@ -333,12 +390,14 @@ async def fetch_api_result(
                 )
             response.raise_for_status()
 
+            # Parsing respons Server-Sent Events (SSE) menjadi dictionary payload data aplikasi
             data = parse_sse_payload(response.text)
             answer_text = (data.get("jawaban_llm", "") or "").strip()
             has_refs = bool(data.get("referensi"))
             if not answer_text and not has_refs:
                 raise RuntimeError("empty_sse_payload")
 
+            # Deteksi apakah sistem backend melakukan fallback otomatis akibat eror API eksternal LLM
             if BACKEND_FALLBACK_MARKER in answer_text.lower():
                 return {
                     "id": case.get("id"),
@@ -351,6 +410,7 @@ async def fetch_api_result(
                     "error_msg": "backend_llm_fallback",
                 }
 
+            # Rekonstruksi struktur gabungan teks referensi sebagai bahan ukur kedekatan konteks (Context Precision)
             contexts = build_contexts_from_references(
                 data.get("referensi", []),
                 terjemahan_chars=int(eval_settings.eval_context_terjemahan_chars),
@@ -380,9 +440,11 @@ async def fetch_api_result(
                 logger.error("Error fetching case %s: %s", case.get("id", "N/A"), error)
                 break
 
+            # Ekstraksi header 'Retry-After' jika tersedia untuk menghormati batasan rate-limiting server target
             retry_after_seconds = None
             if isinstance(error, httpx.HTTPStatusError):
                 retry_after_seconds = parse_retry_after_seconds(error.response.headers.get("Retry-After"))
+            
             sleep_for = compute_backoff_delay(
                 attempt,
                 retry_after_seconds=retry_after_seconds,
@@ -402,6 +464,7 @@ async def fetch_api_result(
             )
             await asyncio.sleep(sleep_for)
 
+    # Mengembalikan skema dict berstatus eror jika seluruh percobaan pemanggilan HTTP berujung gagal
     return {
         "id": case.get("id"),
         "kategori": case.get("kategori", ""),
@@ -418,10 +481,17 @@ async def fetch_api_result(
     }
 
 
+# 5. TITIK MASUK UTAMA SISTEM ORKESTRASI (MAIN RUNNER LAYER)
+
 def main() -> None:
+    """
+    Titik awal eksekusi program (entry point). Membuka dataset, mengelola antrean pekerja asinkronus,
+    menjalankan evaluasi RAGAS, dan mencetak ringkasan laporan akhir ke stdout.
+    """
     bearer_token = _resolve_bearer_token()
     logger.info("Starting lightweight RAGAS evaluation using API: %s", eval_settings.target_api_url)
 
+    # Memuat file konfigurasi skenario uji repositori lokal
     with open(eval_settings.eval_dataset_path, "r", encoding="utf-8") as f:
         data = json.load(f)
     test_cases = data.get("test_cases", [])
@@ -433,6 +503,7 @@ def main() -> None:
     logger.info("Loaded %d core RAGAS case(s).", len(selected_cases))
     logger.info("Selected case IDs (ordered): %s", [case.get("id") for case in selected_cases])
 
+    # Konfigurasi parameter kontrol konkurensi antrean asinkronus (Async Concurrency Controls)
     concurrency = max(1, int(eval_settings.eval_api_concurrency))
     queue_max = max(concurrency * 2, len(selected_cases))
     timeout_seconds = max(20.0, float(eval_settings.eval_http_timeout_seconds))
@@ -449,14 +520,16 @@ def main() -> None:
     )
 
     async def _run_fetches() -> None:
+        """Fungsi pembungkus siklus asinkronus untuk inisialisasi Client dan Worker Tasks."""
         async with httpx.AsyncClient(trust_env=False, timeout=timeout, limits=limits) as client:
             await _wait_for_backend_ready(client, bearer_token)
 
             async def _worker(worker_idx: int) -> None:
+                """Pekerja internal (internal worker thread) pengekstrak data dari antrean."""
                 while True:
                     item = await case_queue.get()
                     try:
-                        if item is None:
+                        if item is None:  # Sentinel value / penanda antrean telah habis
                             return
                         logger.info(
                             "Worker-%d processing Case ID %s: %s",
@@ -478,6 +551,7 @@ def main() -> None:
                     finally:
                         case_queue.task_done()
 
+            # Instansiasi task pool konkurensi pekerja asinkronus
             workers = [asyncio.create_task(_worker(idx + 1)) for idx in range(concurrency)]
             logger.info(
                 "Dispatching %d case(s) with concurrency=%d timeout=%.1fs",
@@ -485,27 +559,37 @@ def main() -> None:
                 concurrency,
                 timeout_seconds,
             )
+            
+            # Memasukkan elemen skenario kasus uji ke dalam antrean (Queue feeding)
             for case in selected_cases:
                 await case_queue.put(case)
+            # Memasukkan objek None sebagai tanda terminasi bagi masing-masing worker
             for _ in range(concurrency):
                 await case_queue.put(None)
+                
             await case_queue.join()
             for worker in workers:
                 await worker
 
+    # Menjalankan loop utama operasi I/O networking asinkronus
     asyncio.run(_run_fetches())
 
+    # Rekonstruksi urutan hasil agar bersesuaian dengan format index awal dataset uji
     ordered_results = sorted(results, key=lambda item: case_order.get(item.get("id"), len(case_order)))
     success_results = [row for row in ordered_results if row.get("status") == "success"]
     if not success_results:
         raise RuntimeError("Tidak ada hasil sukses untuk dievaluasi oleh RAGAS.")
 
+     
+    # 6. PENGEKSEKSIAN & GENERASI LAPORAN RAGAS PIPELINE
+    
     logger.info("Running RAGAS on %d successful record(s)...", len(success_results))
     evaluator = RagasEvaluator()
     report_df = evaluator.run_evaluation(success_results)
     report_path = evaluator.save_report(report_df, f"ragas_lite_{int(time.time())}.csv")
     evaluator.validate_metric_guardrail(report_df)
 
+    # Cetak Resume Ringkasan ke Konsol (Console Presentation Layer)
     print("\n" + "=" * 50)
     print("RESUME EVALUASI RAGAS LITE")
     print("=" * 50)

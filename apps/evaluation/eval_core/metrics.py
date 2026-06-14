@@ -1,9 +1,11 @@
-# Adaptasi Metrik Ragas untuk Domain Al-Qur'an (RAG)
-#
-# WHY:
-# - Kita mendefinisikan metrik utama yang diperlukan untuk menjawab 
-#   kebutuhan high-stakes: Faithfulness, Relevancy, dan Precision konteks.
-# - Ragas membutuhkan LLM (Evaluator) dan Embeddings untuk menghitung ini.
+"""
+Why: File ini mengadaptasi dan melokalisasi metrik evaluasi framework RAGAS agar kompatibel dengan karakteristik dataset Al-Qur'an berbahasa Indonesia.
+Kegunaan & Manfaat: Menyediakan instansiasi tiga metrik inti (Faithfulness, Answer Relevancy, Context Precision) dengan prompt terjemahan lokal yang diperketat (JSON guardrails) untuk mencegah kegagalan parsing serta memfasilitasi abstraksi wrapper LLM lintas provider (OpenAI, Groq, Gemini).
+
+Referensi & Dependensi:
+- RAGAS Custom Prompt Localization: https://docs.ragas.io/en/latest/
+- LangChain LLM Interoperability Wrappers
+"""
 
 import logging
 import os
@@ -11,6 +13,8 @@ import warnings
 from copy import deepcopy
 from pathlib import Path
 from functools import lru_cache
+
+# Meredam peringatan depresiasi import dari modul internal RAGAS demi menjaga kebersihan log evaluasi
 with warnings.catch_warnings():
     warnings.filterwarnings(
         "ignore",
@@ -27,10 +31,12 @@ from ragas.embeddings import LangchainEmbeddingsWrapper
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
+
 try:
     from langchain_groq import ChatGroq
 except Exception:
     ChatGroq = None
+
 try:
     with warnings.catch_warnings():
         warnings.filterwarnings(
@@ -47,12 +53,14 @@ from eval_core.constants import eval_settings
 logger = logging.getLogger(__name__)
 HF_CACHE_DIR = Path(__file__).resolve().parents[1] / ".hf_cache"
 
-# Source of truth metrik RAGAS aktif untuk sistem high-stakes QA.
+# Kontrak data konstan penanda metrik aktif untuk skenario pengujian high-stakes QA
 ACTIVE_RAGAS_METRICS = (
     "faithfulness",
     "answer_relevancy",
     "context_precision",
 )
+
+# Instruksi pengaman (guardrail) untuk memaksa model evaluator patuh pada skema JSON murni
 _OUTPUT_PARSER_GUARDRAIL = (
     " Return only valid JSON that matches the expected schema. "
     "Do not add markdown fences, headings, explanations, or trailing text."
@@ -60,8 +68,13 @@ _OUTPUT_PARSER_GUARDRAIL = (
 _INDONESIAN_LANGUAGE_TAG = "indonesian"
 
 
+# KELOMPOK SUBSISTEM VALIDASI KONTRAK & UTALITAS PROMPT
+
 def _resolve_metric_name(metric) -> str:
-    """Ambil nama metrik lintas versi ragas secara defensif."""
+    """
+    Mengekstrak pengenal tekstual nama metrik secara defensif dari berbagai versi pustaka RAGAS.
+    Tujuan: Menghindari kegagalan atribut runtime jika struktur kelas metrik RAGAS mengalami perubahan struktural.
+    """
     value = getattr(metric, "name", "")
     if isinstance(value, str) and value.strip():
         return value.strip()
@@ -69,7 +82,10 @@ def _resolve_metric_name(metric) -> str:
 
 
 def ensure_active_metrics_contract(metrics) -> None:
-    """Pastikan evaluator benar-benar hanya memakai 3 metrik inti."""
+    """
+    Memvalidasi jumlah dan tipe susunan metrik yang terdaftar di dalam pipeline pengujian.
+    Tujuan: Menjamin integritas hasil evaluasi agar tepat memuat 3 metrik inti tanpa ada metrik ilegal yang menyusup.
+    """
     observed = tuple(_resolve_metric_name(metric) for metric in metrics)
     if observed == ACTIVE_RAGAS_METRICS:
         return
@@ -86,6 +102,7 @@ def ensure_active_metrics_contract(metrics) -> None:
 
 
 def _append_prompt_guardrail(prompt, extra_instruction: str) -> None:
+    """Menginjeksi teks instruksi tambahan ke bagian akhir konfigurasi prompt target secara idempoten."""
     instruction = str(getattr(prompt, "instruction", "") or "").strip()
     suffix = (extra_instruction or "").strip()
     if not instruction or not suffix or suffix in instruction:
@@ -94,10 +111,17 @@ def _append_prompt_guardrail(prompt, extra_instruction: str) -> None:
 
 
 def _clone_examples(examples):
+    """Membuat salinan mendalam (deep copy) daftar data contoh few-shot prompt."""
     return deepcopy(list(examples))
 
 
+# KELOMPOK LOKALISASI PROMPT METRIK (BAHASA INDONESIA ORIENTED)
+
 def _localize_faithfulness_statement_prompt(prompt) -> None:
+    """
+    Melokalisasi instruksi dan contoh few-shot dari generator klaim atomik metrik Faithfulness.
+    Tujuan: Mengarahkan model agar menguraikan jawaban teks Al-Qur'an menjadi unit klaim mandiri berbasis Bahasa Indonesia formal.
+    """
     input_type = prompt.examples[0][0].__class__
     output_type = prompt.examples[0][1].__class__
     prompt.language = _INDONESIAN_LANGUAGE_TAG
@@ -127,6 +151,10 @@ def _localize_faithfulness_statement_prompt(prompt) -> None:
 
 
 def _localize_faithfulness_nli_prompt(prompt) -> None:
+    """
+    Melokalisasi instruksi inferensi logika alami (NLI) pada layer pengecekan fakta metrik Faithfulness.
+    Tujuan: Menyelaraskan proses pembuktian premis kebenaran klaim terhadap teks konteks rujukan (mushaf/tafsir).
+    """
     input_type = prompt.examples[0][0].__class__
     example_output = prompt.examples[0][1]
     output_type = example_output.__class__
@@ -175,6 +203,10 @@ def _localize_faithfulness_nli_prompt(prompt) -> None:
 
 
 def _localize_answer_relevancy_prompt(prompt) -> None:
+    """
+    Melokalisasi prompt pembuat pertanyaan balik (reverse question generator) untuk uji Answer Relevancy.
+    Tujuan: Menilai ketajaman fokus jawaban model; jawaban yang samar atau mengelak dipaksa memicu flag `noncommittal=1`.
+    """
     input_type = prompt.examples[0][0].__class__
     output_type = prompt.examples[0][1].__class__
     prompt.language = _INDONESIAN_LANGUAGE_TAG
@@ -207,6 +239,10 @@ def _localize_answer_relevancy_prompt(prompt) -> None:
 
 
 def _localize_context_precision_prompt(prompt) -> None:
+    """
+    Melokalisasi instrumen penilai tingkat relevansi urutan data hasil retrieval (Context Precision).
+    Tujuan: Menguji kegunaan substantif dari bongkahan teks chunk Al-Qur'an/tafsir yang terambil oleh mesin dense search.
+    """
     input_type = prompt.examples[0][0].__class__
     output_type = prompt.examples[0][1].__class__
     prompt.language = _INDONESIAN_LANGUAGE_TAG
@@ -245,13 +281,10 @@ def _localize_context_precision_prompt(prompt) -> None:
     ]
 
 
-def localize_metric_prompts_to_indonesian(metrics) -> None:
-    """Lokalisaasi prompt evaluator ke Bahasa Indonesia tanpa round-trip adaptasi.
+# KELOMPOK FUNGSI ORKESTRASI & PENGERASAN STRUKTUR (HARDENING INITIALIZERS)
 
-    WHY:
-    - Mengurangi biaya dan potensi lag tambahan sebelum evaluasi dimulai.
-    - Menyesuaikan instruksi dan few-shot examples dengan bahasa dataset aktual.
-    """
+def localize_metric_prompts_to_indonesian(metrics) -> None:
+    """Mengarahkan seluruh sub-komponen prompt metrik aktif menuju layer pelokalan Bahasa Indonesia."""
     for metric in metrics:
         metric_name = _resolve_metric_name(metric)
         if metric_name == "faithfulness":
@@ -264,7 +297,10 @@ def localize_metric_prompts_to_indonesian(metrics) -> None:
 
 
 def build_faithfulness_metric(llm):
-    """Bangun metric faithfulness dengan backend HHEM bila tersedia."""
+    """
+    Menginstansiasi komponen pengukur loyalitas data fakta (Faithfulness).
+    Tujuan: Melakukan fallback penggunaan kelas `FaithfulnesswithHHEM` berbasis model lokal (NLI scorer) jika diaktifkan di berkas konfigurasi .env.
+    """
     use_hhem = bool(eval_settings.eval_faithfulness_use_hhem)
     if use_hhem and FaithfulnesswithHHEM is not None:
         metric = FaithfulnesswithHHEM(
@@ -280,13 +316,9 @@ def build_faithfulness_metric(llm):
 
 
 def harden_metric_prompts(metrics=None) -> None:
-    """Perketat instruksi output evaluator agar parser RAGAS lebih stabil.
-
-    WHY:
-    - LangChain merekomendasikan format instructions yang lebih presisi saat
-      menghadapi OUTPUT_PARSING_FAILURE.
-    - Pada praktiknya, Gemini kadang menambahkan narasi bebas atau output yang
-      tidak persis sesuai schema sehingga perlu guardrail JSON-only.
+    """
+    Menginjeksi aturan restriksi format keluaran JSON-only ke seluruh prompt metrik.
+    Tujuan: Memitigasi kecenderungan model tertentu (seperti keluarga Gemini/Llama) yang terkadang menyertakan backticks markdown (```json) yang memicu eror parser internal RAGAS.
     """
     metrics = list(metrics or [])
     if not metrics:
@@ -332,9 +364,15 @@ def harden_metric_prompts(metrics=None) -> None:
                 ),
             )
 
+
+# KELOMPOK INSTANSIASI CLIENT MODEL (LLM & EMBEDDINGS LAYER)
+
 @lru_cache(maxsize=1)
 def get_evaluator_llm():
-    """Bangun wrapper LLM evaluator berdasarkan provider yang dipilih."""
+    """
+    Membangun koneksi tunggal (Singleton via cached loop) ke API provider LLM Evaluator pilihan.
+    Tujuan: Menyediakan gerbang interaksi inferensi otomatis ke OpenAI, Groq, atau Gemini dengan parameter suhu 0.0 demi konsistensi deterministik nilai evaluasi.
+    """
     provider = (eval_settings.llm_provider or "openai").strip().lower()
 
     if provider == "openai":
@@ -396,7 +434,12 @@ def get_evaluator_llm():
         f"Provider evaluator tidak didukung: {provider}. Gunakan 'openai', 'groq', atau 'gemini'."
     )
 
+
 def _configure_hf_cache_runtime() -> None:
+    """
+    Menata variabel lingkungan subsistem HuggingFace Hub secara dinamis sebelum melakukan pengunduhan weights.
+    Tujuan: Menghilangkan dependensi proxy internal jaringan universitas/kantor, membatasi isolasi penyimpanan direktori lokal cache, serta mengaktifkan modus offline jika snapshot model sudah lengkap terunduh.
+    """
     HF_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     if bool(eval_settings.eval_clear_proxy_for_model_downloads):
         for key in (
@@ -409,10 +452,10 @@ def _configure_hf_cache_runtime() -> None:
         ):
             os.environ[key] = ""
         os.environ.setdefault("NO_PROXY", "localhost,127.0.0.1,::1")
-    # Arahkan cache ke workspace agar tidak menulis ke home dir host.
+        
     os.environ.setdefault("HF_HOME", str(HF_CACHE_DIR))
     os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(HF_CACHE_DIR))
-    # Jika cache sudah ada, pakai mode offline agar tidak HEAD request berulang.
+    
     if eval_settings.eval_hf_offline_if_cached:
         snapshot_dir = HF_CACHE_DIR / "models--intfloat--multilingual-e5-base" / "snapshots"
         if snapshot_dir.exists():
@@ -422,32 +465,39 @@ def _configure_hf_cache_runtime() -> None:
 
 @lru_cache(maxsize=1)
 def get_evaluator_embeddings():
-    """Membangun wrapper Embeddings Ragas (E5 Multilingual)."""
+    """
+    Memuat arsitektur model representasi vektor E5 Multilingual lokal ke dalam CPU.
+    Tujuan: Menyediakan kalkulasi kedekatan jarak kosinus (Cosine Distance) kalimat jawaban terhadap pertanyaan pada penghitungan relevansi.
+    """
     _configure_hf_cache_runtime()
     embeddings = HuggingFaceEmbeddings(
         model_name=eval_settings.eval_embedding_model,
         cache_folder=str(HF_CACHE_DIR),
-        model_kwargs={'device': 'cpu'}, # E5 ringan di CPU
+        model_kwargs={'device': 'cpu'},
     )
     return LangchainEmbeddingsWrapper(embeddings)
 
+
 @lru_cache(maxsize=1)
 def init_metrics():
-    """Inisialisasi metrik Ragas dengan evaluator yang tepat."""
+    """
+    Pipeline orkestrator yang merakit, melokalisasi, memperketat, dan memvalidasi seluruh metrik operasional RAGAS.
+    Tujuan: Berfungsi sebagai gerbang inisialisasi eksternal (bootstrapping layer) bagi runner utama untuk memperoleh daftar objek metrik yang siap pakai.
+    """
     llm = get_evaluator_llm()
     embeddings = get_evaluator_embeddings()
 
-    # Bangun metric per-run agar custom prompt dan backend faithfulness stabil.
+    # 1. Konstruksi metrik pembuktian basis kebenaran fakta konteks (Faithfulness)
     active_faithfulness = build_faithfulness_metric(llm)
 
-    # Metrik Relevancy: Seberapa relevan jawaban ke pertanyaan.
+    # 2. Konstruksi metrik kedekatan semantik jawaban model (Answer Relevancy)
     active_answer_relevancy = deepcopy(answer_relevancy)
     active_answer_relevancy.llm = llm
     active_answer_relevancy.embeddings = embeddings
-    # Groq tidak mendukung multi-sample n>1 pada endpoint ini.
+    # Groq tidak menyokong parameter sampling bercabang (n > 1) sehingga diatur ke modus strict 1
     active_answer_relevancy.strictness = 1
 
-    # Metrik Context Precision: ketepatan konteks retrieval yang dipakai menjawab.
+    # 3. Konstruksi metrik evaluasi keakuratan pemosisian urutan dokumen rujukan (Context Precision)
     active_context_precision = deepcopy(context_precision)
     active_context_precision.llm = llm
     if hasattr(active_context_precision, "strictness"):
@@ -458,10 +508,9 @@ def init_metrics():
         active_answer_relevancy,
         active_context_precision,
     ]
+    
+    # Menjalankan rantai penguatan instruksi bahasa lokal dan asersi kesesuaian kontrak skema sebelum dilempar ke pool eksekutor
     localize_metric_prompts_to_indonesian(metrics)
     harden_metric_prompts(metrics)
     ensure_active_metrics_contract(metrics)
     return metrics
-
-# TODO: Tambahkan custom Faithfulness check khusus untuk Quran 
-# (misal: verifikasi nomor ayat via regex)

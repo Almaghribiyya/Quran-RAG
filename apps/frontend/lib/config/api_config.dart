@@ -27,7 +27,7 @@ abstract final class ApiConfig {
   static const int sessionCharBudget = 36000;
   static const int sessionTokenBudget = 9000;
 
-  /// Konfigurasi Retry & Delay (TA-Safe)
+  /// Konfigurasi Retry & Delay
   static const int maxRetries = 2;
   static const int retryDelayMs = 1500;
 

@@ -1,7 +1,14 @@
-// file: lib/models/message_model.dart
+
+// Why: File ini mendefinisikan layer model data (Data Model Layer) untuk representasi pesan obrolan, sesi chat, dan struktur referensi ayat Al-Qur'an pada sisi klien (Flutter).
+// Kegunaan & Manfaat: Menyediakan enkapsulasi kontrak objek data (DTO/Data Transfer Object), enkoder/dekoder JSON yang robust dengan jaminan null-safety, serta pemetaan tipe data asinkron dari payload backend. File ini memastikan bahwa state manajemen obrolan lokal (lokal persistence/SQLite/Hydrated BLoC) dan frontend UI selalu sinkron dengan format data RAG dari backend server.
+
+// Referensi & Dependensi:
+// - Dart Serialization: https://dart.dev/guides/libraries/library-tour#json
+// - Flutter Model-View-ViewModel (MVVM) Data Layer
 
 import '../config/app_messages.dart';
 
+/// Representasi aktor pengirim pesan obrolan.
 enum MessageSender { user, ai }
 
 class VerseReference {
@@ -35,10 +42,13 @@ class VerseReference {
     this.catatanKaki = '',
   });
 
+  /// Factory constructor untuk mengonversi dokumen JSON objek dari API menjadi instance VerseReference.
+  /// Tujuan: Mengamankan parsing runtime dari potensi type-mismatch dengan menyediakan nilai default (fallback) yang aman.
   factory VerseReference.fromJson(Map<String, dynamic> json) {
     return VerseReference(
       surahName: json['surah'] ?? '',
       nomorSurah: json['nomor_surah'] ?? 0,
+      // Mengonversi paksa data ayat menjadi bentuk string untuk menangani variasi format kueri (range/tunggal)
       ayatNumber: (json['ayat'] ?? '').toString(),
       juz: json['juz'] ?? 0,
       halaman: json['halaman'] ?? 0,
@@ -53,6 +63,8 @@ class VerseReference {
     );
   }
 
+  /// Mengonversi instance VerseReference menjadi representasi map JSON terstruktur.
+  /// Tujuan: Digunakan saat melakukan penyimpanan lokal (local caching/session serialization).
   Map<String, dynamic> toJson() => {
     'surah': surahName,
     'nomor_surah': nomorSurah,
@@ -87,6 +99,8 @@ class MessageModel {
     this.verseReferences,
   });
 
+  /// Factory constructor untuk melakukan deserialisasi data pesan obrolan tunggal.
+  /// Tujuan: Melakukan pemetaan string peran aktor ('ai'/'user') ke dalam bentuk Flutter strongly-typed Enum, serta mengonversi timestamp epoch milidetik menjadi objek DateTime lokal.
   factory MessageModel.fromJson(Map<String, dynamic> json) {
     return MessageModel(
       id: json['id'] ?? '',
@@ -96,6 +110,7 @@ class MessageModel {
       timestamp: json['timestamp'] != null
           ? DateTime.fromMillisecondsSinceEpoch(json['timestamp'])
           : DateTime.now(),
+      // Melakukan pemetaan rekursif (nested mapping) untuk array koleksi objek rujukan ayat
       verseReferences: json['verseReferences'] != null
           ? (json['verseReferences'] as List)
                 .map((v) => VerseReference.fromJson(v))
@@ -104,6 +119,7 @@ class MessageModel {
     );
   }
 
+  /// Mengonversi objek pesan ke bentuk Map JSON primitif.
   Map<String, dynamic> toJson() => {
     'id': id,
     'text': text,
@@ -127,6 +143,8 @@ class ChatSession {
     required this.createdAt,
   }) : messages = messages ?? [];
 
+  /// Factory constructor untuk memuat satu bundle sesi riwayat percakapan penuh (Chat Session Tree).
+  /// Tujuan: Menyediakan struktur data log percakapan yang lengkap (termasuk komposer instansiasi pesan bertingkat) saat aplikasi memuat ulang daftar riwayat sidebar.
   factory ChatSession.fromJson(Map<String, dynamic> json) {
     return ChatSession(
       id: json['id'] ?? '',
@@ -142,6 +160,7 @@ class ChatSession {
     );
   }
 
+  /// Mengonversi seluruh riwayat sesi percakapan (termasuk list pesan tersemat) ke format JSON untuk sinkronisasi penyimpanan lokal persistent.
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
