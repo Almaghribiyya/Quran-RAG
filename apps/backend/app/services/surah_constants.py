@@ -1,35 +1,34 @@
+"""
+Why: File ini mendefinisikan kamus data konstanta (lookup tables) dan ekspresi reguler (regex) statis untuk penyeragaman teks, normalisasi karakter rusak (mojibake), serta validasi metadata Al-Qur'an.
+Kegunaan & Manfaat: Menyediakan data referensi kanonikal yang cepat (O(1) lookup) untuk fase pembersihan string runtime, pemetaan nomor surah, dan pencegahan eror akibat variasi transliterasi latin atau karakter non-standar.
+
+Referensi & Dependensi:
+- Standar Penomoran dan Jumlah Ayat Mushaf Standar Indonesia (Kemenag).
+- Encoding & Mojibake Character Mapping Table.
+"""
+
+import re
+
+
+# 1. NORMALISASI ENCODING (ANTI-MOJIBAKE)
+
+
+# Kamus konversi untuk memperbaiki kegagalan encoding teks (mojibake) dan simbol non-standar.
+# Tujuan: Memastikan karakter aneh atau rusak hasil pembacaan pustaka eksternal kembali ke bentuk string/tanda baca latin yang bersih.
 BROKEN_TEXT_REPLACEMENTS = {
-    "\u0091": "'",
-    "\u0092": "'",
-    "\u0093": '"',
-    "\u0094": '"',
-    "\u0096": "-",
-    "\u0097": "-",
-    "\u00a0": " ",
-    "\u00b3": "i",
-    "\u00b5": "u",
-    "\u2032": "'",
-    "Ã¢â‚¬Â²": "'",
-    "Ã¢â‚¬Ëœ": "'",
-    "Ã¢â‚¬â„¢": "'",
-    "Ã¢â‚¬Å“": '"',
-    "Ã¢â‚¬Â": '"',
-    "Ã‚Â±": "a",
-    "Ã‚Â²": "u",
-    "Ã‚Â³": "i",
-    "Ã‚Âµ": "u",
-    "Ã‚Â¡": "s",
-    "Ã‚Â¦": "h",
-    "Ã‚Â¥": "h",
-    "Ã‚Â£": "kh",
-    "Ã‚Â¤": "z",
-    "Ã‚Â©": "i",
-    "Ã‚Â®": "a",
-    "Ã‚Â¯": "t",
-    "Ã‚Â°": "t",
+    "\u0091": "'", "\u0092": "'", "\u0093": '"', "\u0094": '"', "\u0096": "-", "\u0097": "-", "\u00a0": " ", "\u00b3": "i", "\u00b5": "u", "\u2032": "'", "Ã¢â‚¬Â²": "'",
+    "Ã¢â‚¬Ëœ": "'", "Ã¢â‚¬â„¢": "'", "Ã¢â‚¬Å“": '"', "Ã¢â‚¬Â": '"', "Ã‚Â±": "a",
+    "Ã‚Â²": "u", "Ã‚Â³": "i", "Ã‚Âµ": "u", "Ã‚Â¡": "s", "Ã‚Â¦": "h", "Ã‚Â¥": "h",
+    "Ã‚Â£": "kh", "Ã‚Â¤": "z", "Ã‚Â©": "i", "Ã‚Â®": "a", "Ã‚Â¯": "t", "Ã‚Â°": "t",
 }
 
 
+
+# 2. METADATA KANONIKAL AL-QUR'AN
+
+
+# Pemetaan nomor urut surah (1-114) ke nama resmi/kanonikal berbahasa Indonesia.
+# Tujuan: Digunakan oleh sistem pencocokan intent pencarian dan standardisasi field respons API `nama_surah`.
 SURAH_CANONICAL_NAMES: dict[int, str] = {
     1: "Al-Fatihah",
     2: "Al-Baqarah",
@@ -147,7 +146,8 @@ SURAH_CANONICAL_NAMES: dict[int, str] = {
     114: "An-Nas",
 }
 
-
+# Pemetaan batas maksimum jumlah ayat untuk setiap surah dalam Al-Qur'an.
+# Tujuan: Berperan sebagai sistem validasi (boundary check) untuk mencegah query rentang ayat ilegal yang berada di luar batas asli dokumen (misal: Al-Fatihah ayat 8).
 SURAH_TOTAL_AYAT: dict[int, int] = {
     1: 7,
     2: 286,
@@ -266,6 +266,12 @@ SURAH_TOTAL_AYAT: dict[int, int] = {
 }
 
 
+
+# 3. STRATEGI REGEX & NORMALISASI VARIANT PENCARIAN
+
+
+# Ekspresi reguler berupa stopword / token generik pencarian Al-Qur'an dalam Bahasa Indonesia.
+# Tujuan: Digunakan untuk mengisolasi keyword substantif dengan menyingkirkan kata tanya dan preposisi yang sering muncul pada raw query pengguna.
 COMMON_QUERY_WORDS_REGEX = (
     r"\b(apa|bagaimana|jelaskan|sebutkan|isi|kandungan|tentang|tentangnya|"
     r"makna|arti|artinya|surah|surat|dalam|pada|di|ke|nomor|no|alquran|"
@@ -273,6 +279,8 @@ COMMON_QUERY_WORDS_REGEX = (
 )
 
 
+# Kamus konversi untuk meratakan (flattening) variasi karakter diakritik latin Al-Qur'an menjadi karakter standar ascii 1D.
+# Tujuan: Menjamin akurasi fungsi deteksi nama surah berbasis teks agar variasi tanda baca seperti 'ain, hamzah, atau macron tidak menggagalkan string matching logika internal.
 LATIN_VARIANT_REPLACEMENTS = {
     "á¹£": "s",
     "á¹¡": "s",

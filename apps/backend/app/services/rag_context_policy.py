@@ -1,4 +1,15 @@
+"""
+Why: File ini mengelola seluruh aturan kebijakan konteks (Context Policy Layer) untuk menyeleksi, menyaring, memprioritaskan, dan menyeimbangkan data chunk hasil retrieval.
+Kegunaan & Manfaat: Menyediakan pemetaan pola proksi istilah sosial digital/modern (seperti judi online, pinjol, mental health) ke konsep Al-Qur'an, melakukan klasterisasi koherensi ayat menggunakan pembobotan interseksi token, serta menerapkan alokasi berimbang (Round-Robin) untuk query yang melibatkan banyak surah (multi-surah). File ini memastikan referensi ayat yang disajikan ke LLM dan pengguna akhir memiliki relevansi tematik yang tinggi serta distribusi data yang adil dan valid.
+
+Referensi & Dependensi:
+- Information Retrieval Evaluation & Coherence: https://qdrant.tech/articles/building-useful-search/
+- Pydantic Response Schema Contract: `app.models.schemas.ReferensiItem`
+- Query Intent Enum Definition: `app.services.query_intent.QueryIntent`
+"""
+
 import re
+from dataclasses import dataclass
 
 from app.models.schemas import ReferensiItem
 from app.services.query_intent import QueryIntent, QueryIntentKind, normalize_query_text
@@ -9,50 +20,18 @@ from app.services.rag_references import (
 )
 from app.services.surah_utils import resolve_total_ayat
 
+# Daftar kata henti (stopwords) spesifik untuk penyaringan kata kunci saat proses klasterisasi referensi.
 _REFERENCE_SELECTION_STOPWORDS = {
-    "apa",
-    "bagaimana",
-    "mengapa",
-    "kenapa",
-    "jelaskan",
-    "tolong",
-    "tentang",
-    "dalam",
-    "yang",
-    "dan",
-    "atau",
-    "untuk",
-    "dengan",
-    "menurut",
-    "pada",
-    "itu",
-    "ini",
-    "al",
-    "quran",
-    "alquran",
-    "surah",
-    "surat",
-    "ayat",
-    "rujukan",
-    "referensi",
-    "kartu",
-    "hukum",
-    "tema",
-    "tafsir",
-    "kisah",
-    "ringkas",
-    "maksud",
-    "pandangan",
+    "apa", "bagaimana","mengapa","kenapa","jelaskan","tolong","tentang","dalam","yang",
+    "dan","atau","untuk","with","menurut","pada","itu","ini","al","quran","alquran","surah","surat","ayat","rujukan","referensi","kartu","hukum","tema","tafsir","kisah","ringkas","maksud","pandangan",
 }
 
+# Kamus proksi konversi teks angka manual berbahasa Indonesia menjadi tipe data integer numerik.
 _NUMBER_WORDS = {
-    "satu": 1,
-    "dua": 2,
-    "tiga": 3,
-    "empat": 4,
-    "lima": 5,
+    "satu": 1,"dua": 2,"tiga": 3,"empat": 4,"lima": 5,
 }
 
+# Pola Ekspresi Reguler (RegEx) komprehensif untuk memetakan kata kunci pengguna (termasuk istilah modern) ke dalam topik Al-Qur'an.
 _REFERENCE_TOPIC_PATTERNS: dict[str, str] = {
     # --- 1. RUKUN ISLAM & IBADAH MAHDHAH ---
     "salat": r"\b(salat|sholat|shalat|sembahyang|mendirikan salat|khusyuk|sujud|ruku)\b",
@@ -185,6 +164,10 @@ _REFERENCE_TOPIC_PATTERNS: dict[str, str] = {
 
 
 def query_requests_verse_reference(normalized_query: str) -> bool:
+    """
+    Mendeteksi apakah pengguna secara eksplisit meminta ayat atau dalil rujukan teks Al-Qur'an.
+    Tujuan: Menentukan klasifikasi perilaku hilir untuk menampilkan atau menyembunyikan penanda kartu ayat rujukan.
+    """
     return bool(
         re.search(
             r"\b(ayat|rujukan|referensi|dalil|surah\s+berapa|surat\s+berapa|teks\s+arab)\b",
@@ -194,6 +177,10 @@ def query_requests_verse_reference(normalized_query: str) -> bool:
 
 
 def extract_requested_reference_count(normalized_query: str) -> int | None:
+    """
+    Mengekstraksi jumlah nominal spesifik ayat rujukan yang diminta pengguna dalam string query (baik numerik maupun teks kata bilangan).
+    Tujuan: Memberikan fleksibilitas pada sistem untuk membatasi jumlah keluaran kartu ayat sesuai permintaan tekstual user (maksimal 5).
+    """
     if not normalized_query:
         return None
     match = re.search(
@@ -209,6 +196,10 @@ def extract_requested_reference_count(normalized_query: str) -> int | None:
 
 
 def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
+    """
+    Menghitung batas nilai top_k dinamis untuk retrieval dokumen berdasarkan intent kueri yang terdeteksi.
+    Tujuan: Mengoptimalkan efisiensi token window dengan memperluas top_k pada pencarian lingkup luas (seperti tafsir surah penuh) atau mempersempitnya pada kueri identitas sistem.
+    """
     safe_top_k = max(1, min(requested_top_k, 5))
     if intent.explicit_ayat_range:
         return max(safe_top_k, min(len(intent.explicit_ayat_range), 5))
@@ -232,6 +223,10 @@ def resolve_top_k(intent: QueryIntent, requested_top_k: int) -> int:
 
 
 def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
+    """
+    Menetapkan batas final jumlah kartu rujukan ayat yang diizinkan untuk dikembalikan ke sisi pengguna (UI response boundary).
+    Tujuan: Menjamin penyembunyikan rujukan (return 0) pada jenis kueri ringkasan obrolan serta kueri metadata yang tidak membutuhkan lampiran ayat.
+    """
     normalized = normalize_query_text(pertanyaan)
     requests_refs = query_requests_verse_reference(normalized)
     requested_count = extract_requested_reference_count(normalized)
@@ -261,6 +256,10 @@ def resolve_user_reference_limit(intent: QueryIntent, pertanyaan: str) -> int:
 
 
 def _tokenize_reference_selection_text(text: str) -> set[str]:
+    """
+    Memecah teks rujukan menjadi kumpulan token kata unik berukuran minimal 3 karakter dengan eliminasi kata henti (stopwords).
+    Tujuan: Menyiapkan representasi korpus kata bersih untuk kalkulasi interseksi kemiripan leksikal teks.
+    """
     normalized = normalize_query_text(text or "")
     if not normalized:
         return set()
@@ -269,6 +268,10 @@ def _tokenize_reference_selection_text(text: str) -> set[str]:
 
 
 def _reference_selection_text(ref: ReferensiItem) -> str:
+    """
+    Menggabungkan seluruh field tekstual dari objek rujukan (nama surah, terjemahan, tafsir wajiz/tahlili, catatan kaki) menjadi satu string tunggal.
+    Tujuan: Menyediakan korpus teks gabungan yang utuh untuk dianalisis kecocokan polanya terhadap kueri dasar.
+    """
     return " ".join(
         part
         for part in (
@@ -283,6 +286,10 @@ def _reference_selection_text(ref: ReferensiItem) -> str:
 
 
 def _reference_topic_patterns_for_query(normalized_query: str) -> list[str]:
+    """
+    Memilih daftar ekspresi reguler topik utama yang cocok berdasarkan analisis awal kata kunci kueri mentah.
+    Tujuan: Mempercepat kalkulasi pencocokan pola tematik krusial (seperti kasus sensitif: riba, pencurian, hubungan orang tua-anak) pada tahap pemeringkatan klaster.
+    """
     patterns: list[str] = []
     query = normalized_query or ""
     if re.search(r"\briba\b", query):
@@ -304,6 +311,10 @@ def _select_coherent_reference_cluster(
     referensi: list[ReferensiItem],
     ref_limit: int,
 ) -> list[ReferensiItem]:
+    """
+    Menyeleksi sekumpulan item rujukan yang paling koheren secara leksikal dan tematik terhadap kueri pengguna serta item rujukan utama (lead item).
+    Tujuan: Mencegah terpilihnya rujukan melompat (outliers) dengan menerapkan skema skoring gabungan berbasis tuple-ranking (jumlah hit pola, irisan kueri, irisan lead, kesamaan surah, skor dense).
+    """
     if not referensi or ref_limit <= 0:
         return []
     if len(referensi) <= ref_limit:
@@ -325,12 +336,14 @@ def _select_coherent_reference_cluster(
         )
         same_surah = 1.0 if ref.surah == lead.surah else 0.0
         score = float(ref.skor_kemiripan or 0.0)
+        
+        # Penyusunan metrik peringkat multi-kriteria untuk pengurutan komparatif yang deterministik
         rank = (
             (pattern_hits * 2) + query_overlap + lead_overlap + same_surah,
             pattern_hits,
             query_overlap,
             same_surah,
-            score - (idx * 0.0001)
+            score - (idx * 0.0001)  # Mengurangi nilai sangat kecil sebagai penalti berbasis urutan ranking retrieval asli
         )
         scored.append((rank, ref))
 
@@ -353,6 +366,10 @@ def select_user_references(
     pertanyaan: str,
     referensi: list[ReferensiItem],
 ) -> list[ReferensiItem]:
+    """
+    Fungsi utama eksternal untuk menyaring daftar referensi ayat rujukan pengguna sesuai batasan kuota limitasi sistem.
+    Tujuan: Menjalankan algoritma pengklasteran koheren (coherent clustering) secara selektif hanya untuk pencarian jenis tematik, kisah, dan tafsir surah.
+    """
     if not referensi:
         return []
     ref_limit = resolve_user_reference_limit(intent, pertanyaan)
@@ -368,10 +385,18 @@ def select_user_references(
 
 
 def build_reference_signature(referensi: list[ReferensiItem]) -> str:
+    """
+    Membuat string penanda (signature key) unik gabungan dari pasangan nama_surah:nomor_ayat dipisahkan karakter pipa (|).
+    Tujuan: Menyediakan hash representasi ringkas dari seluruh koleksi referensi aktif untuk keperluan audit jejak pencarian atau caching.
+    """
     return "|".join(f"{r.surah}:{r.ayat}" for r in referensi)
 
 
 def prioritize_history_references_for_followup(chunks, intent: QueryIntent, riwayat_percakapan):
+    """
+    Mengevaluasi dan menata ulang urutan data chunk hasil retrieval untuk memprioritaskan dokumen yang pernah dibahas pada giliran obrolan sebelumnya (history-aware context alignment).
+    Tujuan: Mempertahankan fokus konteks perbincangan multi-turn (follow-up query) agar jawaban LLM tetap berkesinambungan dan konsisten.
+    """
     if not chunks or not riwayat_percakapan:
         return chunks
     if intent.explicit_surah or intent.explicit_ayat is not None:
@@ -390,6 +415,10 @@ def prioritize_history_references_for_followup(chunks, intent: QueryIntent, riwa
 
 
 def deduplicate_chunks(raw_chunks):
+    """
+    Menghilangkan duplikasi data chunk yang memiliki nomor surah dan nomor ayat yang sama persis (deduplication filter).
+    Tujuan: Menjamin integritas data agar tidak ada ayat kembar yang masuk berulang kali ke jendela konteks prompt LLM akibat variasi query expansion.
+    """
     seen = set()
     unique = []
     for chunk in raw_chunks:
@@ -401,6 +430,10 @@ def deduplicate_chunks(raw_chunks):
 
 
 def filter_chunks_by_intent(chunks, intent: QueryIntent):
+    """
+    Melakukan penyaringan (hard-filtering) koleksi chunk berdasarkan batasan surah, rentang ayat, atau nomor ayat tunggal yang didefinisikan secara eksplisit oleh pengguna.
+    Tujuan: Mengisolasi korpus data rujukan agar bersih dari ayat luar batas yang lolos dari pencarian semantik bebas.
+    """
     filtered = chunks
     if intent.explicit_surah:
         allowed_surahs = set(intent.explicit_surahs or [intent.explicit_surah])
@@ -414,9 +447,14 @@ def filter_chunks_by_intent(chunks, intent: QueryIntent):
 
 
 def balance_multi_surah_chunks(chunks, intent: QueryIntent, top_k: int):
+    """
+    Menyeimbangkan porsi sebaran data chunk dari berbagai surah menggunakan skema penggabungan berputar (Round-Robin Allocation).
+    Tujuan: Mencegah dominasi satu surah tertentu (yang kebetulan memiliki skor densitas tinggi) pada query perbandingan multi-surah, sehingga representasi data tetap berimbang dari masing-masing pihak surah.
+    """
     if len(intent.explicit_surahs) < 2:
         return chunks[:top_k]
 
+    # Mengelompokkan chunk ke dalam wadah (bucket) terpisah berdasarkan nama surah masing-masing
     grouped = {name: [] for name in intent.explicit_surahs}
     for chunk in chunks:
         if chunk.nama_surah in grouped:
@@ -427,6 +465,8 @@ def balance_multi_surah_chunks(chunks, intent: QueryIntent, top_k: int):
     selected = []
     used = set()
     max_rounds = max((len(bucket) for bucket in grouped.values()), default=0)
+    
+    # Pendistribusian berputar (interleaving) chunk dari tiap wadah surah secara bergantian
     for idx in range(max_rounds):
         if len(selected) >= top_k:
             break
@@ -442,6 +482,7 @@ def balance_multi_surah_chunks(chunks, intent: QueryIntent, top_k: int):
                 used.add(key)
                 selected.append(candidate)
 
+    # Mengambil sisa kandidat cadangan dari daftar asli jika kuota top_k belum terpenuhi sepenuhnya
     if len(selected) < top_k:
         remaining = [chunk for chunk in chunks if f"{chunk.nama_surah}:{chunk.ayat}" not in used]
         remaining.sort(key=lambda item: item.score, reverse=True)
@@ -453,6 +494,10 @@ def balance_multi_surah_chunks(chunks, intent: QueryIntent, top_k: int):
 
 
 def detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
+    """
+    Mengklasifikasikan mode format jawaban (answer generation token mode) yang paling relevan untuk diolah oleh sistem pembuatan prompt hilir.
+    Tujuan: Mengatur struktur pembungkus luaran respons (misalnya dialihkan ke mode metadata khusus, rangkuman, multi-surah, tafsir mendalam, atau tematik standar).
+    """
     normalized = normalize_query_text(pertanyaan)
     if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
         return "conversation_summary"
@@ -474,10 +519,12 @@ def detect_answer_mode(intent: QueryIntent, pertanyaan: str) -> str:
 
 
 def _to_unit_interval(score: float) -> float:
+    """Mengunci nilai skor numerik agar selalu berada dalam interval matematika tertutup standar kemiripan [0.0, 1.0]."""
     return max(0.0, min(1.0, float(score)))
 
 
 def _safe_int(value, default: int = 0) -> int:
+    """Melakukan casting objek input menjadi tipe data integer secara aman guna menangani fatal error ValueError runtime."""
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -485,6 +532,10 @@ def _safe_int(value, default: int = 0) -> int:
 
 
 def build_referensi(chunks) -> list[ReferensiItem]:
+    """
+    Mentransformasikan kumpulan objek chunk data internal hasil seleksi akhir ke dalam bentuk daftar skema kontrak respons ReferensiItem.
+    Tujuan: Menstandardisasi output data (termasuk pembulatan skor cosine 4 digit di belakang koma) agar siap dikonsumsi secara konsisten oleh layer API / client frontend.
+    """
     return [
         ReferensiItem(
             # Tampilkan skor semantic (dense) asli dari retrieval.

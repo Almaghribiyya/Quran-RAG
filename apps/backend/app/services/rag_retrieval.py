@@ -17,6 +17,7 @@ from app.services.query_intent import QueryIntent, QueryIntentKind
 
 logger = logging.getLogger(__name__)
 
+# Daftar kata henti fokus (focus stopwords) yang komprehensif untuk menyaring noise bahasa chatbot non-semantik.
 _FOCUS_TOKEN_STOPWORDS = {
     "apa", "siapa", "bagaimana", "mengapa", "kenapa", "jelaskan", "tolong", 
     "dalam", "tentang", "yang", "dan", "atau", "untuk", "dengan", "menurut", 
@@ -45,7 +46,7 @@ _FOCUS_TOKEN_STOPWORDS = {
     # Rujukan & Noun Teks
     "maksud", "maksudnya", "tujuan", "tujuannya", "dalil", "dasar", "rujukan", 
     "referensi", "sumber", "ayatnya", "surahnya", "suratnya", "teks", "bacaan", 
-    "lafaz", "arab", "terjemah", "terjemahannya", "tafsirnya", "maknanya", "artinya"
+    "lafaz", "arab", "terjemah", "terjemahannya", "tafsirnya", "maknanya", "artinya",
 
     # KATA GANTI ORANG (Pronoun)
     "saya", "aku", "kita", "kami", "kamu", "anda", "kalian", "mereka", "dia", "beliau",
@@ -61,7 +62,7 @@ _FOCUS_TOKEN_STOPWORDS = {
     
     # KATA PARTIKEL, SAMBUNG & BAHASA CHAT (Filler words)
     "kan", "kok", "yah", "lho", "yaudah", "oke", "emang", "emangnya", "buat", "bagi", 
-    "oleh", "pun", "cuma", "hanya", "saja", "tuh", "nih"
+    "oleh", "pun", "cuma", "hanya", "saja", "tuh", "nih",
 
     # SALAM & BASA-BASI AI
     "assalamualaikum", "waalaikumsalam", "bismillah", "alhamdulillah", "astaghfirullah",
@@ -84,7 +85,7 @@ _FOCUS_TOKEN_STOPWORDS = {
     "dsb", "dll", "dst", "dkk", "tuh", "deh", "loh", "toh"
 }
 
-
+# Pola RegEx pemetaan fokus semantik (proksi kueri modern dan istilah fikih) untuk validasi silang teks ayat.
 _SEMANTIC_FOCUS_PATTERNS: dict[str, str] = {
     "riba": r"\b(riba|bunga|ribawi)\b",
     "mencuri": r"\b(mencuri|pencuri|pencurian|curi|maling|potong)\b",
@@ -95,7 +96,6 @@ _SEMANTIC_FOCUS_PATTERNS: dict[str, str] = {
     "waris": r"\b(waris|warisan|harta peninggalan|wasiat|faraid)\b",
     "nikah": r"\b(nikah|pernikahan|kawin|menikah|suami|istri)\b",
     "zina": r"\b(zina|pezina|selingkuh|perbuatan keji)\b",
-
 
     # IBADAH & RUKUN ISLAM
     "salat": r"\b(salat|sholat|shalat|sembahyang|mendirikan salat)\b",
@@ -359,9 +359,12 @@ _SEMANTIC_FOCUS_PATTERNS: dict[str, str] = {
 }
 
 
-
 @dataclass(frozen=True)
 class RetrievalConfig:
+    """
+    Kontrak parameter pengaturan penentu batas perilaku orkestrasi pencarian asinkron.
+    Tujuan: Menjamin imutabilitas data konfigurasi disepanjang siklus hidup pemicuan pipeline retrieval.
+    """
     enable_ambiguous_query_rewrite: bool
     enable_retrieval_escalation: bool
     enable_semantic_theme_bridge: bool
@@ -397,6 +400,10 @@ class RetrievalCoordinator:
 
     @staticmethod
     def _merge_chunks_by_key(*chunk_lists: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """
+        Menggabungkan beberapa list chunk data dan melakukan dedup instan berdasarkan kecocokan kunci `Surah:Ayat`.
+        Tujuan: Menjamin hanya chunk dengan nilai skor densitas tertinggi yang dipertahankan jika terjadi tabrakan kunci rujukan.
+        """
         merged: dict[str, RetrievedChunk] = {}
         for chunk_list in chunk_lists:
             for chunk in chunk_list:
@@ -433,6 +440,10 @@ class RetrievalCoordinator:
 
     @staticmethod
     def _contains_implicit_thematic_signal(normalized_query: str) -> bool:
+        """
+        Menganalisis indikasi adanya sinyal tematik implisit melalui gabungan kata hubung relasional dan token kata domain Al-Qur'an.
+        Tujuan: Menyediakan deteksi lapis dua untuk menyaring kueri naratif pengguna yang tidak menyebutkan dalil secara langsung.
+        """
         query = normalized_query or ""
         if not query:
             return False
@@ -455,6 +466,7 @@ class RetrievalCoordinator:
 
     @staticmethod
     def _has_deictic_surah_marker(normalized_query: str) -> bool:
+        """Memeriksa keberadaan kata tunjuk deiktik penunjuk surah/ayat seperti 'ini', 'itu', atau 'tersebut' dalam teks kueri."""
         return bool(
             re.search(
                 r"\b(?:surah|surat|ayat)\s+(?:ini|itu|tersebut)\b",
@@ -516,7 +528,7 @@ class RetrievalCoordinator:
         refined = await self._llm.refine_search_query(pertanyaan, context_hint=context_hint)
         refined = refined.strip()
         if refined and refined not in candidates:
-            candidates.append(refined)
+            box = candidates; box.append(refined)
         return candidates
 
     @staticmethod
@@ -718,6 +730,7 @@ class RetrievalCoordinator:
 
     @staticmethod
     def _extract_focus_keywords(normalized_query: str) -> set[str]:
+        """Mengekstrak kumpulan token kata kunci inti dari string query ter-normalisasi dengan mengabaikan stopword fokus."""
         tokens = set(re.findall(r"[a-z0-9']{3,}", normalized_query or ""))
         keywords: set[str] = set()
         for token in tokens:
@@ -728,6 +741,7 @@ class RetrievalCoordinator:
 
     @staticmethod
     def _chunk_searchable_text(chunk: RetrievedChunk) -> str:
+        """Menggabungkan teks nama surah, terjemahan, dan potongan tafsir chunk menjadi satu string huruf kecil untuk operasional korelasi kata."""
         return (
             (
                 (chunk.nama_surah or "")
@@ -741,6 +755,7 @@ class RetrievalCoordinator:
         )
 
     def _semantic_focus_patterns_for_query(self, normalized_query: str) -> list[str]:
+        """Mengidentifikasi dan mengembalikan daftar pola RegEx tematik krusial yang terdeteksi di dalam kueri dasar pengguna."""
         patterns: list[str] = []
         query = normalized_query or ""
         if re.search(r"\briba\b", query):
@@ -761,6 +776,7 @@ class RetrievalCoordinator:
         chunk: RetrievedChunk,
         patterns: list[str],
     ) -> bool:
+        """Memvalidasi apakah teks gabungan dari sebuah chunk memenuhi seluruh kecocokan ekspresi reguler pola fokus semantik."""
         text = self._chunk_searchable_text(chunk)
         return all(re.search(pattern, text, flags=re.IGNORECASE) for pattern in patterns)
 
@@ -769,6 +785,10 @@ class RetrievalCoordinator:
         chunk: RetrievedChunk,
         intent: QueryIntent,
     ) -> tuple[float, float, float]:
+        """
+        Menghitung skor peringkat korelasi berbobot (tuple ranking score) untuk sebuah chunk data terhadap kueri aktif.
+        Tujuan: Menyusun urutan berprioritas komposit berdasarkan: total hit pola semantik (primer), total hit kata kunci fokus (sekunder), dan skor retrieval asli (tersier).
+        """
         text = self._chunk_searchable_text(chunk)
         patterns = self._semantic_focus_patterns_for_query(intent.normalized_query)
         pattern_hits = sum(
@@ -789,6 +809,10 @@ class RetrievalCoordinator:
         chunks: list[RetrievedChunk],
         intent: QueryIntent,
     ) -> bool:
+        """
+        Mendeteksi ketidakcocokan (mismatch) fatal antara kata kunci fokus pertanyaan dengan isi korpus teks kelompok kandidat ayat rujukan teratas.
+        Tujuan: Menjadi tameng pelindung (*semantic drift protection*) untuk mendeteksi pergeseran konteks makna semantik hasil vector search.
+        """
         if not chunks:
             return True
         focus_keywords = self._extract_focus_keywords(intent.normalized_query)
@@ -915,20 +939,27 @@ class RetrievalCoordinator:
     ) -> tuple[list[RetrievedChunk], float]:
         """
         Orkestrasi utama pencarian dokumen.
-        Tujuan: Menjalankan siklus retrieval awal, evaluasi, eskalasi (jika perlu), dan penyaringan hasil akhir menjadi sekumpulan kandidat ayat.
+        Tujuan: Menjalanakan siklus retrieval awal, evaluasi, eskalasi (jika perlu), dan penyaringan hasil akhir menjadi sekumpulan kandidat ayat.
         """
+        # Langkah 1: Resolusi nama surah kontekstual dari log obrolan jika user mengirim query follow-up parsial
         contextual_surah_name = self._resolve_contextual_surah_name(intent, riwayat_percakapan)
+        
+        # Langkah 2: Bangun query teks pencarian awal dengan memperhitungkan keterkaitan histori interaksi
         retrieval_query = await self._build_history_aware_retrieval_query(
             intent,
             riwayat_percakapan,
             contextual_surah_name=contextual_surah_name,
         )
+        
+        # Langkah 3: Kumpulkan seluruh kandidat variasi query ekspansi dan hasil penulisan ulang LLM
         candidate_queries = await self._collect_candidate_queries(
             pertanyaan,
             intent,
             retrieval_query,
             riwayat_percakapan,
         )
+        
+        # Langkah 4: Jalankan pencarian semantik paralel lintang-kueri ke database vektor Qdrant
         raw: list[RetrievedChunk] = []
         for query_text in candidate_queries:
             retrieved = await self._retrieve_with_query(
@@ -939,6 +970,7 @@ class RetrievalCoordinator:
             )
             raw = self._merge_chunks_by_key(raw, retrieved)
 
+        # Langkah 5: Gerbang Mitigasi Kegagalan #1 (Zero hits fallback rewrite)
         if not raw:
             refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, 0.0, threshold)
             if refined_query and refined_query != retrieval_query:
@@ -952,6 +984,7 @@ class RetrievalCoordinator:
         if not raw:
             return [], 0.0
 
+        # Langkah 6: Gerbang Mitigasi Kegagalan #2 (Instantly query refinement if top hit below threshold)
         top_score = max(chunk.score for chunk in raw)
         refined_query = await self._refine_retrieval_query_if_needed(pertanyaan, intent, top_score, threshold)
         if refined_query and refined_query != retrieval_query:
@@ -964,6 +997,7 @@ class RetrievalCoordinator:
             raw = self._merge_chunks_by_key(raw, refined_raw)
             top_score = max(chunk.score for chunk in raw)
 
+        # Langkah 7: Jalur Ekskalasi Indeks Kemiripan (HNSW ef expansion / Exact search) jika nilai berada di area kritis (borderline)
         if self._needs_retrieval_escalation(intent, top_score, threshold):
             escalated = await self._retrieve_with_query(
                 candidate_queries[0],
@@ -976,6 +1010,7 @@ class RetrievalCoordinator:
             raw = self._merge_chunks_by_key(raw, escalated)
             top_score = max(chunk.score for chunk in raw)
 
+        # Langkah 8: Gerbang Mutu Akhir (Quality Gate Fallback Retry) jika terdeteksi penyimpangan topik semantik (semantic drift)
         if self._is_poor_retrieval_quality(raw, top_score, threshold, intent):
             quality_hint = (
                 f"mode=quality_gate_retry; kind={intent.kind.value}; "
@@ -997,21 +1032,24 @@ class RetrievalCoordinator:
                 raw = self._merge_chunks_by_key(raw, retry_chunks)
                 top_score = max(chunk.score for chunk in raw) if raw else 0.0
 
+        # Langkah 9: Pascapemrosesan (post-processing) gabungan, dedup, penapisan rentang intent, dan perapian baris berimbang lintas-surah
         chunks = helpers.deduplicate_chunks(raw)
         scoped_chunks = helpers.filter_chunks_by_intent(chunks, intent)
         if scoped_chunks:
             chunks = scoped_chunks
         chunks = helpers.prioritize_history_references_for_followup(chunks, intent, riwayat_percakapan)
+        
+        # Pengurutan ulang final berdasarkan kombinasi nilai hit pola semantik komposit
         chunks.sort(key=lambda item: self._chunk_focus_rank(item, intent), reverse=True)
         final_chunks = helpers.balance_multi_surah_chunks(chunks, intent, top_k)
         final_score = top_score
+        
+        # Langkah 10: Jaring pengaman overconfident jika kata kunci utama meleset total dari klaster teks rujukan aktif
         history_sensitive_followup = bool(riwayat_percakapan) and (
             helpers.should_use_history_for_query(intent.normalized_query)
             or helpers.looks_like_followup_query(intent.normalized_query)
         )
         if self._has_focus_keyword_mismatch(final_chunks, intent) and not history_sensitive_followup:
-            # Jika hasil akhir tetap tidak benar-benar match dengan fokus kueri,
-            # paksa jalur borderline agar downstream tidak menampilkan kartu
-            # referensi yang overconfident.
+            # Memotong paksa nilai akhir berada di bawah threshold agar hilir (downstream UI) menampilkan rute klarifikasi mid/low confidence
             final_score = min(final_score, max(0.0, threshold - 0.01))
         return final_chunks, final_score

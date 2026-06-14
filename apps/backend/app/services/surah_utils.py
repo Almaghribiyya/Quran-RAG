@@ -1,3 +1,13 @@
+"""
+Why: File ini mengelola logika utilitas dan heuristik pemetaan surah (surah resolution), pembersihan variasi teks input, perluasan query (query expansion), serta pencocokan indeks cerita tokoh Al-Qur'an (story hinting).
+Kegunaan & Manfaat: Menyediakan fungsi parsing cerdas untuk mendeteksi intensi pencarian pengguna baik berdasarkan nama surah, nomor surah, maupun kisah tokoh/peristiwa sejarah secara efisien melalui mekanisme LRU Caching guna meminimalkan latensi pencarian pada core RAG pipeline.
+
+Referensi & Dependensi:
+- LRU Cache Optimization: `functools.lru_cache`
+- Unicode Normalization Forms: `unicodedata.normalize`
+- Constants Layer: `app.services.surah_constants`
+"""
+
 import re
 import unicodedata
 from functools import lru_cache
@@ -11,10 +21,18 @@ from app.services.surah_constants import (
     SURAH_TOTAL_AYAT,
 )
 
+# Pra-kompilasi regex pattern global untuk efisiensi eksekusi berulang pada runtime
 COMMON_QUERY_WORDS_PATTERN = re.compile(COMMON_QUERY_WORDS_REGEX)
 
 
+# 1. LAYER FUNGSI NORMALISASI & SANITASI TEKS
+
+
 def normalize_alias(text: str) -> str:
+    """
+    Melakukan normalisasi Unicode (dekomposisi diakritik) dan pembersihan karakter non-alphanumeric.
+    Tujuan: Menyamakan variasi penulisan teks arab-latin dari input mentah dengan membuang harakat/tanda baca sekunder agar proses komparasi string menjadi adil.
+    """
     decomposed = unicodedata.normalize("NFKD", text or "")
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     lowered = stripped.lower()
@@ -24,12 +42,20 @@ def normalize_alias(text: str) -> str:
 
 
 def strip_query_markers(text: str) -> str:
+    """
+    Menghilangkan karakter pemisah khusus seperti tanda petik tunggal, tanda hubung, dan underscore.
+    Tujuan: Menghasilkan string polos yang seragam guna mendukung kecocokan token kata secara penuh pada struktur indeks pemetaan surah.
+    """
     cleaned = normalize_alias(text)
     cleaned = cleaned.replace("'", "").replace("-", " ").replace("_", " ")
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def to_common_indonesian_variant(text: str) -> str:
+    """
+    Mengonversi karakter diakritik latin Al-Qur'an spesifik ke representasi fonetik Bahasa Indonesia standar.
+    Tujuan: Memetakan penulisan akademis (e.g., "á¹£á¸") ke format pencarian lokal yang umum diketik pengguna Indonesia (e.g., "sd").
+    """
     variant = text or ""
     for source, target in LATIN_VARIANT_REPLACEMENTS.items():
         variant = variant.replace(source, target)
@@ -37,6 +63,10 @@ def to_common_indonesian_variant(text: str) -> str:
 
 
 def sanitize_runtime_text(text: str) -> str:
+    """
+    Membersihkan mojibake teks payload dan membuang kontrol karakter non-printable unicode.
+    Tujuan: Menjamin payload metadata teks yang dilempar dari database/sistem internal ke layer presentation telah bersih dari malformat encoding.
+    """
     if not text:
         return ""
     cleaned = str(text)
@@ -47,12 +77,23 @@ def sanitize_runtime_text(text: str) -> str:
     return cleaned.strip()
 
 
+# 
+# 2. LAYER CACHING & PEMBANGKITAN IN-MEMORY MAP (SINGLETON-LIKE)
+
 @lru_cache(maxsize=4096)
 def normalize_alias_cached(text: str) -> str:
+    """
+    Bungkus (wrapper) fungsi `normalize_alias` yang dilengkapi memori jangka pendek (cache).
+    Tujuan: Menghindari rekalkulasi Unicode penulisan string yang berulang dalam siklus request multi-turn yang intensif.
+    """
     return normalize_alias(text)
 
 
 def _build_surah_name_map() -> dict[str, str]:
+    """
+    Membangun peta inversi relasi dari variasi penulisan nama/alias ke nama resmi kanonikal surah.
+    Tujuan: Mengotomatisasi registrasi permutasi nama surah (dengan/tanpa spasi, dengan/tanpa prefix "al-", dsb.) saat startup aplikasi.
+    """
     mapping: dict[str, str] = {}
 
     def register(alias: str, official: str) -> None:
@@ -68,6 +109,7 @@ def _build_surah_name_map() -> dict[str, str]:
         register(common_variant, official)
         register(common_variant.replace(" ", ""), official)
 
+        # Otomasi pemangkasan prefix artikel (e.g., "Al-Baqarah" didaftarkan juga sebagai "Baqarah")
         prefixes = {"al", "an", "ar", "as", "at", "ad", "az", "ash", "aq", "a"}
         parts = normalized.split()
         if parts and parts[0] in prefixes:
@@ -86,14 +128,22 @@ def _build_surah_name_map() -> dict[str, str]:
     return mapping
 
 
+# Eksekusi instansiasi in-memory lookup table statis saat file di-load pertama kali
 SURAH_NAME_MAP: dict[str, str] = _build_surah_name_map()
+# Pengurutan kunci pencarian dari string terpanjang demi mencegah kelemahan pencocokan parsial substring (greedy match mitigation)
 SURAH_NAME_ALIASES_SORTED: list[str] = sorted(SURAH_NAME_MAP, key=len, reverse=True)
 SURAH_CANONICAL_TO_NUMBER: dict[str, int] = {
     name: number for number, name in SURAH_CANONICAL_NAMES.items()
 }
 
 
+# 3. LAYER RESOLUTION METADATA SURAH
+
 def resolve_surah_number(surah_name: str) -> Optional[int]:
+    """
+    Mengonversi input teks string nama surah menjadi index integer nomor resmi surah (1-114).
+    Tujuan: Menghubungkan variasi input tekstual user ke index numerik terstruktur yang dibutuhkan untuk pencarian filter metadata Vector DB.
+    """
     if not surah_name:
         return None
 
@@ -107,6 +157,7 @@ def resolve_surah_number(surah_name: str) -> Optional[int]:
     if direct is not None:
         return direct
 
+    # Jaringan penyelamat akhir (fallback loop) jika lookup instan pada dictionary gagal mendeteksi kecocokan
     for number, official in SURAH_CANONICAL_NAMES.items():
         if normalize_alias_cached(official) == normalized_input:
             return number
@@ -114,13 +165,23 @@ def resolve_surah_number(surah_name: str) -> Optional[int]:
 
 
 def resolve_total_ayat(surah_name: str) -> Optional[int]:
+    """
+    Mengambil jumlah total ayat suatu surah berdasarkan argumen nama surah.
+    Tujuan: Memfasilitasi pengecekan batas integral ayat pada endpoint RAG sebelum query dilempar ke layer database.
+    """
     surah_number = resolve_surah_number(surah_name)
     if surah_number is None:
         return None
     return SURAH_TOTAL_AYAT.get(surah_number)
 
 
+# 4. LAYER HEURISTIK INDEKS KISAH (STORY TARGET HINTS)
+
 def story_target_surah_hints(query: str) -> set[str]:
+    """
+    Memetakan kata kunci nama tokoh, nabi, rasul, or peristiwa penting ke nama surah terkait (inverted story index).
+    Tujuan: Memberikan petunjuk filter kontekstual (metadata hints) pada arsitektur RAG ketika user menanyakan kisah/topik naratif tanpa menyebutkan nama surah secara eksplisit.
+    """
     normalized = normalize_alias_cached(query or "")
     hints: set[str] = set()
 
@@ -221,12 +282,19 @@ def story_target_surah_hints(query: str) -> set[str]:
     return hints
 
 
+# 5. LAYER DETEKSI QUERY (EXTRACTOR PIPELINE)
+
 @lru_cache(maxsize=2048)
 def detect_surah_from_query(query: str) -> Optional[str]:
+    """
+    Mendeteksi entitas surah tunggal terbaik dari teks pertanyaan user.
+    Tujuan: Mengekstrak referensi eksplisit baik berupa nomor index (e.g., "surah ke-2") maupun pencarian nama alias tekstual menggunakan pencocokan berpola regex word-boundary.
+    """
     if not query:
         return None
 
     lowered = query.lower()
+    # Deteksi pola penulisan berbasis indeks numerik eksplisit
     number_match = re.search(
         r"\b(?:surah|surat)\s*(?:ke\s*[-:]?\s*)?(\d{1,3})\b",
         lowered,
@@ -237,13 +305,16 @@ def detect_surah_from_query(query: str) -> Optional[str]:
             return SURAH_CANONICAL_NAMES[number]
 
     normalized_query = strip_query_markers(query)
+    # Eliminasi kata penanya umum untuk mencegah interferensi bias pencocokan
     cleaned_query = COMMON_QUERY_WORDS_PATTERN.sub(" ", normalized_query)
     cleaned_query = re.sub(r"\s+", " ", cleaned_query).strip()
 
+    # Tahap 1: Pencarian berbasis string bersih (tanpa kata penanya)
     for alias in SURAH_NAME_ALIASES_SORTED:
         if re.search(rf"\b{re.escape(alias)}\b", cleaned_query):
             return SURAH_NAME_MAP[alias]
 
+    # Tahap 2: Fallback ke raw query ternormalisasi jika Tahap 1 terlampau agresif memotong token
     for alias in SURAH_NAME_ALIASES_SORTED:
         if re.search(rf"\b{re.escape(alias)}\b", normalized_query):
             return SURAH_NAME_MAP[alias]
@@ -253,6 +324,10 @@ def detect_surah_from_query(query: str) -> Optional[str]:
 
 @lru_cache(maxsize=2048)
 def detect_surahs_from_query(query: str, max_matches: int = 3) -> list[str]:
+    """
+    Mengekstrak multi-entitas surah dari query yang memuat beberapa rujukan surah sekaligus.
+    Tujuan: Mendukung query lintas dokumen (e.g., "Bandingkan ayat puasa di al baqarah dan ali imran") dengan mengembalikan list surah sesuai urutan kemunculannya di teks.
+    """
     if not query:
         return []
 
@@ -263,6 +338,7 @@ def detect_surahs_from_query(query: str, max_matches: int = 3) -> list[str]:
     ranked_hits: list[tuple[int, str]] = []
     seen: set[str] = set()
 
+    # Melakukan pemindaian berlapis (multi-scope loop) pada teks bersih dan teks normalisasi
     for scope_text in (cleaned_query, normalized_query):
         if not scope_text:
             continue
@@ -273,14 +349,20 @@ def detect_surahs_from_query(query: str, max_matches: int = 3) -> list[str]:
             canonical = SURAH_NAME_MAP[alias]
             if canonical in seen:
                 continue
+            # Rekam posisi start indeks karakter teks asli sebagai bobot pengurutan sekuensial
             ranked_hits.append((match.start(), canonical))
             seen.add(canonical)
 
+    # Urutkan berdasarkan urutan kemunculan surah di dalam query awal (kiri ke kanan)
     ranked_hits.sort(key=lambda item: item[0])
     return [canonical for _, canonical in ranked_hits[: max(1, max_matches)]]
 
 
 def expand_query_variants(query: str, max_variants: int = 5) -> list[str]:
+    """
+    Membangun daftar permutasi variasi kalimat (query expansion) dari satu input kueri.
+    Tujuan: Menyediakan kumpulan teks variasi string (e.g., variasi tanpa kata tanya, variasi tanpa spasi, versi kanonikal surah) untuk dieksekusi secara simultan oleh asinkronous Dense Retrieval DB demi mendongkrak recall rate pencarian semantik.
+    """
     if not query:
         return []
 
@@ -293,14 +375,17 @@ def expand_query_variants(query: str, max_variants: int = 5) -> list[str]:
             seen.add(normalized)
             variants.append(normalized)
 
+    # Varian 1: Query dasar setelah penanda dipangkas
     base = strip_query_markers(query)
     add_variant(base)
 
+    # Varian 2 & 3: Teks padat tanpa stopword pencarian umum (versi berjarak dan versi rapat)
     compact = COMMON_QUERY_WORDS_PATTERN.sub(" ", base)
     compact = re.sub(r"\s+", " ", compact).strip()
     add_variant(compact)
     add_variant(compact.replace(" ", ""))
 
+    # Varian 4 & 5: Injeksi nama resmi surah kanonikal hasil ekstraksi jika terdeteksi di query
     for surah in detect_surahs_from_query(query, max_matches=max_variants):
         canonical = strip_query_markers(surah)
         add_variant(canonical)

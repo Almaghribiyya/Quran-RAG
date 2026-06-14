@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 class SessionBudgetExceededError(Exception):
+    """Pengecualian khusus (custom exception) ketika akumulasi teks interaksi melampaui batas alokasi memori sesi."""
     def __init__(self, message: str, *, current_chars: int, max_chars: int) -> None:
         super().__init__(message)
         self.current_chars = current_chars
@@ -60,6 +61,9 @@ class _PreparedResponse:
 
 
 class RAGService:
+    """Modul orkestrator utama yang menyatukan siklus pemahaman kueri, pencarian, dan pembentukan respons streaming."""
+
+    # Pemetaan statis (static namespace proxy) ke modul pembantu eksternal demi efisiensi pemanggilan runtime
     _strip_reference_mentions_for_summary = staticmethod(helpers.strip_reference_mentions_for_summary)
     _looks_like_followup_query = staticmethod(helpers.looks_like_followup_query)
     _should_use_history_for_query = staticmethod(helpers.should_use_history_for_query)
@@ -78,6 +82,7 @@ class RAGService:
         jawaban: str,
         clarification_options: list[str] | None = None,
     ) -> QueryResponse:
+        """Menyusun objek respons instan standar `QueryResponse` tanpa lampiran referensi kartu ayat (Zero-Reference Response)."""
         return QueryResponse(
             status="success",
             pertanyaan=pertanyaan,
@@ -153,13 +158,16 @@ class RAGService:
 
     @staticmethod
     def _get_intent(pertanyaan: str) -> QueryIntent:
+        """Mengklasifikasikan kueri mentah pengguna ke dalam struktur data objek QueryIntent."""
         return classify_query_intent(pertanyaan)
 
     def _query_kind_label(self, query: str) -> str:
+        """Mengambil teks label penjelas bahasa Indonesia untuk jenis kueri aktif."""
         return helpers.query_kind_label(self._get_intent(query))
 
     @staticmethod
     def _estimate_session_char_usage(pertanyaan: str, riwayat_percakapan) -> int:
+        """Menghitung total muatan karakter gabungan antara pertanyaan baru dengan seluruh teks riwayat obrolan."""
         total_chars = len((pertanyaan or "").strip())
         for item in riwayat_percakapan or []:
             konten = (getattr(item, "konten", "") or "").strip()
@@ -169,10 +177,14 @@ class RAGService:
 
     @staticmethod
     def _estimate_tokens_from_chars(total_chars: int) -> int:
-        # WHY: Heuristik konservatif lintas bahasa; cukup stabil untuk guard sesi.
+        """
+        
+        WHY: Heuristik konservatif lintas bahasa; cukup stabil untuk guard sesi.
+        """
         return max(0, math.ceil(total_chars / 4))
 
     def _estimate_session_token_usage(self, pertanyaan: str, riwayat_percakapan) -> int:
+        """Mengonversi estimasi muatan karakter sesi obrolan menjadi estimasi unit token LLM."""
         total_chars = self._estimate_session_char_usage(pertanyaan, riwayat_percakapan)
         return self._estimate_tokens_from_chars(total_chars)
 
@@ -279,6 +291,7 @@ class RAGService:
         *,
         stream_mode: bool = False,
     ) -> str:
+        """Mengeksekusi penulisan ulang gaya bahasa (style rewrite) respons final LLM agar lebih rapi serta melakukan pembersihan klaim sitasi ilegal hulu."""
         if not jawaban.strip():
             return jawaban
         if stream_mode and not self._enable_style_rewrite_stream:
@@ -371,8 +384,8 @@ class RAGService:
             if topic_keywords and not any(token in rewritten for token in topic_keywords[:2]):
                 rewritten = f"{rewritten} {' '.join(topic_keywords[:2])}".strip()
             return rewritten
-        # Only append history keywords/anchor if the query is actually a detected follow-up.
-        # This prevents "topic stickiness" where a new topic is contaminated by old keywords.
+        # Hanya gabungkan kata kunci/jangkar sejarah jika kueri terdeteksi sebagai follow-up nyata.
+        # Ini mencegah bertahannya topik lama ("topic stickiness") mengontaminasi kata kunci kueri baru.
         if helpers.looks_like_followup_query(intent.normalized_query):
             if topic_keywords:
                 return (
@@ -384,13 +397,15 @@ class RAGService:
         return base_query
 
     @staticmethod
-    def _has_explicit_quran_domain_hint(pertanyaan: str, intent: QueryIntent) -> bool:
+    def _get_explicit_quran_domain_hint(pertanyaan: str, intent: QueryIntent) -> bool:
+        """Memeriksa apakah terdapat petunjuk eksplisit penunjuk domain pembahasan Al-Qur'an pada teks atau objek intent kueri."""
         if intent.explicit_surah or intent.explicit_ayat is not None:
             return True
         return has_quran_domain_signal(pertanyaan)
 
     @staticmethod
     def _should_use_out_of_domain_refusal(pertanyaan: str, intent: QueryIntent) -> bool:
+        """Menilai apakah kueri yang diajukan bernilai mutlak di luar jangkauan domain (Out-of-Domain) bahasan asisten AI."""
         if is_strong_out_of_domain_query(pertanyaan):
             return True
         if intent.explicit_surah or intent.explicit_ayat is not None:
@@ -412,6 +427,7 @@ class RAGService:
         score: float,
         threshold: float,
     ) -> tuple[str, list[str]]:
+        """Merakit paket payload string respons penolakan ramah beserta opsi tombol klarifikasi pemulihan kasus kueri ber-skor rendah/sensitif."""
         if is_sensitive_refusal_query(pertanyaan):
             return helpers.build_static_response("sensitive_refusal"), []
         if self._should_use_out_of_domain_refusal(pertanyaan, intent):
@@ -432,6 +448,7 @@ class RAGService:
         intent: QueryIntent,
         referensi: list[ReferensiItem],
     ) -> str:
+        """Membangun teks alternatif penyelamat respons (Recovery Answer) dari potongan teks terjemahan/tafsir riil ketika LLM mendadak melakukan penolakan sepihak."""
         if not referensi:
             return ""
         opening = "Berdasarkan rujukan ayat yang ditemukan, berikut penjelasan ringkas yang relevan:"
@@ -458,6 +475,7 @@ class RAGService:
         return f"{opening}\n" + "\n".join(lines) + f"\n\n{follow_up}"
 
     def _build_answer_cache_key(self, pertanyaan: str, referensi: list[ReferensiItem], riwayat: str) -> str:
+        """Membuat string kunci penanda unik gabungan (*cache key generator*) untuk kebutuhan pengelolaan mekanisme caching jawaban."""
         intent = self._get_intent(pertanyaan)
         ref_signature = helpers.build_reference_signature(referensi)
         return f"{intent.normalized_query}||{ref_signature}||{normalize_query_text(riwayat)}"
@@ -467,6 +485,7 @@ class RAGService:
         intent: QueryIntent,
         riwayat_percakapan,
     ) -> bool:
+        """Menentukan secara tegas apakah dokumen teks blok sejarah chat harus disuntikkan langsung ke dalam prompt pembentuk jawaban LLM."""
         if not riwayat_percakapan:
             return False
         if intent.kind == QueryIntentKind.ASK_CONVERSATION_SUMMARY:
@@ -493,8 +512,8 @@ class RAGService:
 
     def _build_special_response(self, intent: QueryIntent, pertanyaan: str, riwayat_percakapan):
         """
-        Menangani jenis pertanyaan umum (salam, terima kasih, out of domain) yang tidak memerlukan pencarian Vector DB.
-        Tujuan: Menghemat token LLM dan query database untuk percakapan basa-basi serta mempercepat latensi respons.
+        Menhandle jenis pertanyaan umum (salam, terima kasih, out of domain) yang tidak memerlukan pencarian Vector DB.
+        Tujuan: Menghemat token LLM dan kueri database untuk percakapan basa-basi serta mempercepat latensi respons.
         """
         if is_greeting_query(pertanyaan):
             return self._build_zero_reference_response(
@@ -673,9 +692,8 @@ class RAGService:
                         score=skor,
                         threshold=threshold,
                     ),
-                    # Untuk borderline relevance, informasi ayat boleh disebut
-                    # di teks jawaban tetapi kartu referensi jangan ditampilkan
-                    # agar UI tidak terkesan overconfident.
+                    # Untuk rujukan dengan relevansi ambang batas (borderline relevance), informasi ayat boleh disebut
+                    # di dalam teks jawaban tetapi kartu referensi jangan ditampilkan agar UI tidak terkesan overconfident.
                     referensi=[],
                     follow_up="",
                     clarification_options=helpers.build_clarification_options(intent, []),
@@ -714,7 +732,7 @@ class RAGService:
 
     async def stream_answer(self, pertanyaan: str, top_k: int = 5, riwayat_percakapan: list | None = None):
         """
-        Mengeksekusi aliran jawaban (streaming) ke client secara bertahap.
+        Mengekekusi aliran jawaban (streaming) ke client secara bertahap.
         Tujuan: Membaca token LLM per potong dan mengirimkannya melalui Server-Sent Events (SSE) agar UI terasa cepat dan interaktif.
         """
         prepared = await self._prepare_generation(pertanyaan, top_k, riwayat_percakapan)
@@ -735,6 +753,7 @@ class RAGService:
             "pertanyaan": pertanyaan,
         }
 
+        # Perakitan dokumen teks konteks berdasar konfigurasi limitasi kapasitas karakter
         konteks = helpers.build_context(
             prepared.chunks,
             self._context_limits,
@@ -752,28 +771,7 @@ class RAGService:
                 self._max_history_total_chars,
             )
         
-        # HOTFIX: Disable cache hit check to prevent "stuck session" bug where old answers are returned.
-        # cache_key = self._build_answer_cache_key(pertanyaan, prepared.referensi_all, riwayat)
-        # cached_answer = self._answer_cache.get(cache_key)
-        # if cached_answer:
-        #     cached_refs = prepared.referensi_user
-        #     for token in helpers.iter_summary_tokens(cached_answer):
-        #         yield {"type": "token", "content": token}
-        #     yield {
-        #         "type": "complete",
-        #         "response": QueryResponse(
-        #             status="success",
-        #             pertanyaan=pertanyaan,
-        #             jawaban_llm=cached_answer,
-        #             referensi=cached_refs,
-        #             follow_up=helpers.build_follow_up(prepared.intent, cached_refs),
-        #             clarification_options=helpers.build_clarification_options(prepared.intent, cached_refs),
-        #             pesan_moral_grounded=helpers.build_pesan_moral_grounded(prepared.intent, cached_refs),
-        #             skor_tertinggi=round(prepared.skor, 4),
-        #         ).model_dump(),
-        #     }
-        #     return
-        
+        # Eksekusi generator token asinkron dari layer Chat Model
         answer_buffer = []
         async for token in self._llm.stream(
             konteks=konteks,
@@ -785,6 +783,7 @@ class RAGService:
             answer_buffer.append(token)
             yield {"type": "token", "content": token}
 
+        # Langkah pascapemrosesan string gabungan buffer token teks jawaban
         final_answer = helpers.postprocess_answer_by_mode(
             helpers.sanitize_llm_output("".join(answer_buffer)),
             prepared.answer_mode,
@@ -806,6 +805,7 @@ class RAGService:
                 prepared.answer_mode,
             )
 
+        # Pipeline Pemulihan Kegagalan Kognitif (Refusal Recovery Pipeline) jika LLM kedapatan menolak kueri valid secara sepihak
         if (
             not grounded_override
             and helpers.is_refusal_answer(final_answer)
@@ -816,6 +816,7 @@ class RAGService:
                 and bool(recovery_refs)
                 and not self._should_use_out_of_domain_refusal(pertanyaan, prepared.intent)
                 and not is_sensitive_refusal_query(pertanyaan)
+                and can_recover  # Evaluasi ulang kondisi flag internal recovery
             )
             if can_recover:
                 recovered = self._build_refusal_recovery_answer(
@@ -887,16 +888,19 @@ class RAGService:
                 if matched_refs:
                     referensi = matched_refs[: min(3, len(matched_refs))]
         
-        # Guardrail anti-halusinasi: hapus klaim nomor surah/ayat yang tidak ada di referensi
+        # Guardrail anti-halusinasi: hapus klaim nomor surah/ayat yang tidak ada di referensi aktif
         final_answer = helpers.validate_answer_claims_against_references(
             final_answer, 
             referensi, 
             riwayat_percakapan
         )
         
+        # Langkah penyelarasan sitasi penutup rujukan akhir (Citations Footer Grid Mapping)
         referensi = helpers.select_answer_aligned_references(final_answer, referensi, prepared.intent)
         final_answer = helpers.align_answer_citations(final_answer, referensi, prepared.intent)
         # self._answer_cache[cache_key] = final_answer
+        
+        # Kirimkan paket data final QueryResponse penanda aliran stream berakhir sukses (type complete)
         yield {
             "type": "complete",
             "response": QueryResponse(
