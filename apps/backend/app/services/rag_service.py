@@ -627,7 +627,17 @@ class RAGService:
                 referensi_user or referensi_all,
             )
             if direct_metadata_answer:
-                metadata_refs = referensi_user or referensi_all[: min(3, len(referensi_all))]
+                global_metadata_fields = {
+                    "jumlah_surah",
+                    "jumlah_juz",
+                    "jumlah_halaman",
+                    "jumlah_ayat_quran",
+                }
+                requested_metadata_fields = set(intent.requested_metadata_fields or [])
+                if not intent.explicit_surah and requested_metadata_fields & global_metadata_fields:
+                    metadata_refs = []
+                else:
+                    metadata_refs = referensi_user or referensi_all[: min(3, len(referensi_all))]
                 if helpers.is_refusal_answer(direct_metadata_answer):
                     metadata_refs = []
                 return QueryResponse(
@@ -804,7 +814,8 @@ class RAGService:
             can_recover = (
                 prepared.skor >= prepared.threshold
                 and bool(recovery_refs)
-                and self._has_explicit_quran_domain_hint(pertanyaan, prepared.intent)
+                and not self._should_use_out_of_domain_refusal(pertanyaan, prepared.intent)
+                and not is_sensitive_refusal_query(pertanyaan)
             )
             if can_recover:
                 recovered = self._build_refusal_recovery_answer(

@@ -56,13 +56,16 @@ class LLMSettings:
     Tujuan: Mengatur API key, model utama, fallback, serta parameter hiper LLM (temperature, token output).
     """
     # Konfigurasi provider/model LLM.
-    llm_provider: str = Field("gemini", alias="LLM_PROVIDER")
-    llm_fallback_provider: str = Field("", alias="LLM_FALLBACK_PROVIDER")
-    gemini_api_key: str = Field("", alias="GEMINI_API_KEY")
+    llm_provider: str = Field("openai", alias="LLM_PROVIDER")
+    llm_fallback_provider: str = Field("groq", alias="LLM_FALLBACK_PROVIDER")
+    openai_api_key: str = Field("", alias="OPENAI_API_KEY")
+    # gemini_api_key: str = Field("", alias="GEMINI_API_KEY")
     groq_api_key: str = Field("", alias="GROQ_API_KEY")
-    llm_primary_model: str = Field("gemini-2.5-flash", alias="LLM_PRIMARY_MODEL")
-    llm_fallback_model: str = Field("gemini-2.0-flash", alias="LLM_FALLBACK_MODEL")
-    llm_temperature: float = Field(0.3, alias="LLM_TEMPERATURE")
+    llm_primary_model: str = Field("gpt-4o", alias="LLM_PRIMARY_MODEL")
+    llm_fallback_model: str = Field(
+        "llama-3.3-70b-versatile", alias="LLM_FALLBACK_MODEL"
+    )
+    llm_temperature: float = Field(0.1, alias="LLM_TEMPERATURE")
     llm_max_output_tokens: int = Field(6144, alias="LLM_MAX_OUTPUT_TOKENS")
 
 
@@ -161,7 +164,7 @@ class ProviderThrottleSettings:
     """
     # Provider-side throttle (token-bucket + burst + concurrency).
     llm_provider_chat_rpm: int = Field(
-        120,
+        12,
         alias="LLM_PROVIDER_CHAT_RPM",
         description="Batas request per menit ke provider LLM untuk profil chat.",
     )

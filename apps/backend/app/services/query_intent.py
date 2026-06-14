@@ -49,11 +49,39 @@ class QueryIntent(BaseModel):
 
 
 QUERY_PHRASE_AUTOCORRECT: tuple[tuple[str, str], ...] = (
-    (r"\bbgmn\b", "bagaimana"),
-    (r"\bttg\b", "tentang"),
-    (r"\bdgn\b", "dengan"),
-    (r"\bdr\b", "dari"),
-    (r"\balqur['\s]*an\b", "al quran"),
+    # --- KATA GANTI & ORANG ---
+    (r"\b(?:sy|gw|gue|gua)\b", "saya"), (r"\b(?:lu|loe|lw)\b", "kamu"),
+    (r"\b(?:qta|kt)\b", "kita"), (r"\bmrk\b", "mereka"), (r"\borg\b", "orang"),
+    (r"\blaki\b", "laki laki"), (r"\bcewe(?:k)?\b", "perempuan"), (r"\bcowo(?:k)?\b", "laki laki"),
+
+    # --- KATA TANYA ---
+    (r"\b(?:bgmn|gmn|gimana|gmana)\b", "bagaimana"), (r"\b(?:knp|napa|ngapa)\b", "kenapa"),
+    (r"\bkpn\b", "kapan"), (r"\bbrp\b", "berapa"), (r"\b(?:dmn|dimn)\b", "dimana"),
+    (r"\bkmn\b", "kemana"), (r"\b(?:syp|sp)\b", "siapa"), (r"\bap\b", "apa"),
+
+    # --- KATA KERJA & KEADAAN ---
+    (r"\b(?:bs|bsa)\b", "bisa"), (r"\bblh\b", "boleh"), (r"\b(?:mw|mo|mao)\b", "mau"),
+    (r"\b(?:tdk|nggak|gak|ga|g)\b", "tidak"), (r"\b(?:udh|udah|sdh)\b", "sudah"),
+    (r"\b(?:blm|belom|blom)\b", "belum"), (r"\b(?:gpp|gapapa)\b", "tidak apa apa"),
+    (r"\bbnr\b", "benar"), (r"\bslh\b", "salah"), (r"\bjg\b", "juga"), 
+    (r"\baja\b", "saja"), (r"\bbnyk\b", "banyak"), (r"\bdkt\b", "dekat"),
+    (r"\bjauh\b", "jauh"), (r"\b(?:bgt|bngt|banget)\b", "sangat"), (r"\btrs\b", "terus"),
+    (r"\blg\b", "lagi"), (r"\b(?:nnti|ntar)\b", "nanti"), (r"\bdpt\b", "dapat"),
+    (r"\bhrs\b", "harus"), (r"\bkrj\b", "kerja"), (r"\bmksd\b", "maksud"),
+    (r"\btau\b", "tahu"), (r"\bkasih\b", "beri"), (r"\b(?:klo bs|kalo bisa)\b", "kalau bisa"),
+
+    # --- KATA SAMBUNG & PREPOSISI ---
+    (r"\byg\b", "yang"), (r"\b(?:klo|kalo|klw|kl)\b", "kalau"), (r"\b(?:krn|karna)\b", "karena"),
+    (r"\b(?:tp|tpi)\b", "tapi"), (r"\bjd\b", "jadi"), (r"\butk\b", "untuk"),
+    (r"\bdlm\b", "dalam"), (r"\bttg\b", "tentang"), (r"\b(?:dgn|dg)\b", "dengan"),
+    (r"\bdr\b", "dari"), (r"\bpd\b", "pada"), (r"\b(?:sm|sama)\b", "dengan"),
+    (r"\b(?:kek|kyk|kayak)\b", "seperti"), (r"\bbuat\b", "untuk"), (r"\bbw\b", "bawa"),
+
+    # --- ISTILAH AGAMA YANG SERING TYPO ---
+    (r"\balqur['\s]*an\b", "al quran"), (r"\bqur['\s]*an\b", "quran"),
+    (r"\bsholat|solat\b", "salat"), (r"\b(?:wudhu|wudu)\b", "wudu"),
+    (r"\b(?:hadis|hadist)\b", "hadits"), (r"\b(?:ustad|ustadz|ustaz)\b", "ustadz"),
+    (r"\b(?:insyaallah|insya allah|insha allah)\b", "insyaallah"),
 )
 
 # WHY: Kosakata domain dibuat dari korpus kecil + alias surah agar autocorrect
@@ -79,6 +107,21 @@ infaq infak insyaallah insya allah insha allah muhrim mahram khusnul husnul
 sunnah sunat akhlak ahlak ikhtiar ihtiar istiqomah istiqamah mubaligh mubalig
 sajadah sedekah shodaqoh tasbih tahajud dhuha witir tarawih i'tikaf
 dzuhur luhur ashar maghrib isya subuh fajar iqomah iqamah
+jibril mikail israfil izrail harut marut raqib atid munkar nakir
+adam nuh hud saleh luth ibrahim ismail ishaq yaqub yusuf ayyub
+syuaib musa harun zulkifli daud sulaiman ilyas ilyasa yunus zakariya
+yahya isa muhammad ahmad khadijah aisyah fatimah maryam asiyah balqis
+zulaikha luqman dzulqarnain jalut thalut firaun qarun haman abu lahab
+kiamat yakjuj makjuj dajjal mahsyar mizan shirath barzakh ba'ats
+hisab syafaat haudh kautsar firdaus sijjil wail saqar hawiyah jahannam
+tayammum junub haid nifas wiladah istihadhoh khulu fasakh talaq rujuk
+iddah mahar wali saksi qisas hudud diyat kafarat fidyah aqiqah fitrah
+mal wakaf hibah faraid gharar maysir aqidah akidah fiqih fikih muamalah
+sirah nabawiyah tajwid tartil bacaan mushaf wahyu mukjizat karamah
+asbabun nuzul muhkamat mutasyabihat sidratul muntaha lailatul qadar
+sahabat tabiin wali sufi tasawuf rukyah ruqyah qada qadar miqat
+tahallul sai nusyuz lian zhihar bughat hirabah murtad musyrik
+munafik fasik zalim kafir bid'ah khurafat
 """
 
 QURAN_DOMAIN_SIGNALS: tuple[str, ...] = (
@@ -109,25 +152,85 @@ QURAN_DOMAIN_SIGNALS: tuple[str, ...] = (
     "healing", "toxic", "childfree", "istidraj", "hijrah", "kajian",
     "sholat", "solat", "mushola", "musholla", "ustadz", "ustad", "hadits",
     "dhikir", "infaq", "khusnul", "istiqomah", "mubaligh",
+    
+    # Malaikat & Konsep Gaib
+    "jibril", "mikail", "israfil", "izrail", "harut", "marut", "raqib", "atid",
+    "munkar", "nakir", "malaikat", "jin", "qarin", "iblis", "setan", "syaitan",
+
+    # Nabi, Rasul & Tokoh Al-Qur'an
+    "adam", "nuh", "hud", "saleh", "luth", "ibrahim", "ismail", "ishaq", "yaqub",
+    "yusuf", "ayyub", "syuaib", "musa", "harun", "zulkifli", "daud", "sulaiman",
+    "ilyas", "ilyasa", "yunus", "zakariya", "yahya", "isa", "muhammad", "ahmad",
+    "khadijah", "aisyah", "fatimah", "maryam", "asiyah", "balqis", "zulaikha",
+    "luqman", "dzulqarnain", "jalut", "thalut", "firaun", "qarun", "haman", "abu lahab",
+
+    # Eskatologi (Hari Akhir)
+    "kiamat", "yakjuj", "makjuj", "dajjal", "mahsyar", "mizan", "shirath", 
+    "barzakh", "ba'ats", "hisab", "syafaat", "haudh", "kautsar", 
+    "firdaus", "sijjil", "wail", "saqar", "hawiyah", "jahannam",
+
+    # Fiqih & Muamalah Spesifik
+    "tayammum", "junub", "haid", "nifas", "wiladah", "istihadhoh", 
+    "khulu", "fasakh", "talaq", "rujuk", "iddah", "mahar", "wali", "saksi",
+    "qisas", "hudud", "diyat", "kafarat", "fidyah", "aqiqah",
+    "fitrah", "mal", "wakaf", "hibah", "faraid", "gharar", "maysir",
+
+    # Ilmu Al-Qur'an & Akidah
+    "aqidah", "akidah", "fiqih", "fikih", "muamalah", "sirah", "nabawiyah",
+    "tajwid", "tartil", "bacaan", "mushaf", "wahyu", "mukjizat", "karamah",
+    "asbabun", "nuzul", "muhkamat", "mutasyabihat", "sidratul", "muntaha",
+    "lailatul", "qadar", "sahabat", "tabiin", "wali", "sufi", "tasawuf",
+    "rukyah", "ruqyah", "qada", "qadar", "miqat", "tahallul", "sai",
+
+    # Dosa & Pelanggaran Ekstrem
+    "nusyuz", "lian", "zhihar", "bughat", "hirabah", "murtad", "musyrik",
+    "munafik", "fasik", "zalim", "kafir", "bid'ah", "khurafat"
 )
 
 STRONG_OOD_PATTERNS: tuple[str, ...] = (
-    r"\bpython\b",
-    r"\bweb\s+scraping\b",
-    r"\bprogram\b",
-    r"\bcoding\b",
-    r"\bhtml\b",
-    r"\bjavascript\b",
-    r"\bpresiden\b",
-    r"\bindonesia\b",
-    r"\bibu\s+kota\b",
-    r"\bmatematika\b",
-    r"\bfisika\b",
-    r"\bkimia\b",
-    r"\bresep\b",
-    r"\bcuaca\b",
-    r"\bsaham\b",
-    r"\bpolitik\b",
+    # --- TEKNOLOGI, PROGRAMMING & IT ---
+    r"\bpython\b", r"\bweb\s+scraping\b", r"\bprogram\b", r"\bcoding\b", 
+    r"\bhtml\b", r"\bjavascript\b", r"\breact\b", r"\bnode\.js\b", r"\bgolang\b",
+    r"\bmachine\s+learning\b", r"\bchatgpt\b", r"\bai\b", r"\bwindows\b", 
+    r"\blinux\b", r"\bmac\b", r"\biphone\b", r"\bandroid\b", r"\bserver\b", 
+    r"\bdatabase\b", r"\bsql\b", r"\bnosql\b", r"\bapi\b",
+
+    # --- AKADEMIK, SEKOLAH & TUGAS UMUM ---
+    r"\bmatematika\b", r"\bfisika\b", r"\bkimia\b", r"\bbiologi\b", 
+    r"\bsejarah\s+dunia\b", r"\bgeografi\b", r"\bsosiologi\b", r"\bekonomi\s+makro\b", 
+    r"\bakuntansi\b", r"\bkalkulus\b", r"\balgoritma\b", r"\bskripsi\b", 
+    r"\btesis\b", r"\bdisertasi\b", r"\bjurnal\b", r"\bmakalah\b", r"\btugas\s+sekolah\b", 
+    r"\bpr\b", r"\bujian\s+nasional\b", r"\bcara\s+menghitung\b", r"\brumus\b",
+
+    # --- POP CULTURE, FILM & MUSIK ---
+    r"\banime\b", r"\bmanga\b", r"\bmanhwa\b", r"\bkpop\b", r"\bk-pop\b", 
+    r"\bdrakor\b", r"\bfilm\b", r"\bbioskop\b", r"\bnetflix\b", r"\bspotify\b", 
+    r"\bkonser\b", r"\btiket\b", r"\bartis\b", r"\bselebgram\b", r"\binfluencer\b", 
+    r"\bvtuber\b", r"\bidol\b",
+
+    # --- GAMES, ESPORTS & SOSMED ---
+    r"\btiktok\b", r"\binstagram\b", r"\bfacebook\b", r"\btwitter\b", r"\big\b",
+    r"\bgame\b", r"\bgaming\b", r"\bmlbb\b", r"\bmobile\s+legend\b", r"\bpubg\b", 
+    r"\bfree\s+fire\b", r"\bff\b", r"\bdota\b", r"\bvalorant\b", r"\bgenshin\b", 
+    r"\broblox\b", r"\bminecraft\b", r"\bgta\b", r"\bplaystation\b", r"\bxbox\b", 
+    r"\bnintendo\b", r"\besports\b", r"\bgacha\b",
+
+    # --- OLAHRAGA ---
+    r"\bsepak\s+bola\b", r"\bbasket\b", r"\bbulu\s+tangkis\b", r"\bbadminton\b", 
+    r"\bmotogp\b", r"\bf1\b", r"\bbarcelona\b", r"\bmadrid\b", r"\bmu\b", 
+    r"\barsenal\b", r"\bchelsea\b", r"\bmessi\b", r"\bronaldo\b", r"\blebron\b",
+
+    # --- FINANSIAL MODERN & PENIPUAN ---
+    r"\bsaham\b", r"\bcrypto\b", r"\bkripto\b", r"\bbitcoin\b", r"\bethereum\b", 
+    r"\btrading\b", r"\bforex\b", r"\bbinomo\b", r"\bjudol\b", r"\bslot\b", 
+    r"\bgacor\b", r"\bzeus\b", r"\bscatter\b", r"\bpinjol\b", r"\bpaylater\b",
+
+    # --- KEHIDUPAN SEHARI-HARI, PEKERJAAN & LIFESTYLE ---
+    r"\bresep\s+masakan\b", r"\bcara\s+masak\b", r"\bmenu\s+diet\b", r"\bkalori\b", 
+    r"\bgym\b", r"\bworkout\b", r"\bskincare\b", r"\bmakeup\b", r"\boutfit\b", 
+    r"\bootd\b", r"\bthrifting\b", r"\bharga\s+mobil\b", r"\bkredit\s+motor\b", 
+    r"\bservis\s+mesin\b", r"\blowongan\b", r"\bloker\b", r"\bcv\b", r"\binterview\b",
+    r"\bpresiden\b", r"\bindonesia\b", r"\bibu\s+kota\b", r"\bcuaca\b", r"\bpolitik\b"
 )
 
 PRACTICAL_OOD_ACTION_PATTERN = (
@@ -515,31 +618,42 @@ def _contains_deictic_surah_signal(normalized: str) -> bool:
 def _extract_requested_metadata_fields(normalized: str) -> list[str]:
     metadata_signals: dict[str, tuple[str, ...]] = {
         "surah": (
-            "nama surah",
-            "nama surat",
-            "nomor surah",
-            "nomor surat",
-            "surah ke berapa",
-            "surat ke berapa",
-            "berapa nomor surah",
-            "berapa nomor surat",
-            "nomor berapa",
+            "nama surah", "nama surat", "nomor surah", "nomor surat", "surah ke berapa",
+            "surat ke berapa", "berapa nomor surah", "berapa nomor surat", "nomor berapa",
+            "surah apa ini", "ini surah apa", "apa nama surahnya"
         ),
-        "ayat": ("nomor ayat", "ayatnya"),
-        "juz": ("juz", "juz ke"),
-        "halaman": ("halaman", "page"),
-        "arti_surah": ("arti surah", "makna surah", "arti surat"),
-        "kategori_surah": ("makkiyah", "madaniyah", "kategori surah"),
-        "jumlah_ayat": ("jumlah ayat", "berapa ayat", "total ayat", "jumlah ayatnya"),
-        "jumlah_surah": ("jumlah surah", "berapa surah", "jumlah surat", "berapa surat", "total surah", "total surat"),
-        "jumlah_juz": ("jumlah juz", "berapa juz", "total juz"),
-        "jumlah_halaman": ("jumlah halaman", "berapa halaman", "total halaman"),
-        "jumlah_ayat_quran": ("jumlah ayat dalam al", "jumlah ayat di al", "total ayat di al", "berapa ayat di al", "total ayat dalam al", "berapa ayat dalam al", "jumlah seluruh ayat", "total seluruh ayat"),
-        "transliterasi": ("transliterasi", "latin"),
-        "terjemahan": ("terjemahan", "terjemah"),
-        "catatan_kaki": ("catatan kaki", "footnote"),
-        "tafsir_wajiz": ("tafsir wajiz",),
-        "tafsir_tahlili": ("tafsir tahlili",),
+        "ayat": ("nomor ayat", "ayatnya", "ayat berapa", "ayat ke berapa"),
+        "juz": ("juz", "juz ke", "juz berapa", "di juz apa", "masuk juz"),
+        "halaman": ("halaman", "page", "halaman berapa", "di halaman", "hal berapa"),
+        "arti_surah": (
+            "arti surah", "makna surah", "arti surat", "arti namanya", 
+            "makna namanya", "artinya apa", "maksud namanya"
+        ),
+        "kategori_surah": (
+            "makkiyah", "madaniyah", "kategori surah", "kategori surat", 
+            "turun di mana", "diturunkan di", "periode apa", "golongan surah",
+            "tempat turunnya", "kota turunnya"
+        ),
+        "jumlah_ayat": (
+            "jumlah ayat", "berapa ayat", "total ayat", "jumlah ayatnya", 
+            "berapa banyak ayat", "ada berapa ayat"
+        ),
+        "jumlah_surah": (
+            "jumlah surah", "berapa surah", "jumlah surat", "berapa surat", 
+            "total surah", "total surat", "banyaknya surah"
+        ),
+        "jumlah_juz": ("jumlah juz", "berapa juz", "total juz", "ada berapa juz"),
+        "jumlah_halaman": ("jumlah halaman", "berapa halaman", "total halaman", "tebal quran"),
+        "jumlah_ayat_quran": (
+            "jumlah ayat dalam al", "jumlah ayat di al", "total ayat di al", 
+            "berapa ayat di al", "total ayat dalam al", "berapa ayat dalam al", 
+            "jumlah seluruh ayat", "total seluruh ayat"
+        ),
+        "transliterasi": ("transliterasi", "latin", "teks latin", "cara bacanya", "bacaan latinnya"),
+        "terjemahan": ("terjemahan", "terjemah", "arti ayatnya", "terjemahannya"),
+        "catatan_kaki": ("catatan kaki", "footnote", "keterangan tambahan"),
+        "tafsir_wajiz": ("tafsir wajiz", "tafsir ringkas", "penjelasan ringkas"),
+        "tafsir_tahlili": ("tafsir tahlili", "tafsir lengkap", "tafsir panjang", "penjelasan detail"),
     }
 
     found_fields: list[str] = []

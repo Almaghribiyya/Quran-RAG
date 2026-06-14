@@ -20,7 +20,7 @@ from slowapi.errors import RateLimitExceeded
 from app.config import get_settings
 from app.dependencies import init_services
 from app import messages
-from app.routers import health, ask, vector_debug, dev
+from app.routers import health, ask, vector_debug
 from app.routers.ask import limiter
 
 # WHY: Format log konsisten memudahkan tracing antar layer di runtime.
@@ -188,4 +188,3 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(health.router)
 app.include_router(ask.router)
 app.include_router(vector_debug.router)
-app.include_router(dev.router)

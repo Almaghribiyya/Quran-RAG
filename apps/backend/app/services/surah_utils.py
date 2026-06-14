@@ -124,22 +124,99 @@ def story_target_surah_hints(query: str) -> set[str]:
     normalized = normalize_alias_cached(query or "")
     hints: set[str] = set()
 
-    if "musa" in normalized or "moses" in normalized:
-        hints.update({"qasas", "taha", "araf", "yunus", "shuara", "baqarah"})
+    # --- 25 NABI & RASUL ---
+    if any(k in normalized for k in ["adam", "hawa", "qabil", "habil", "khuldi", "manusia pertama"]):
+        hints.update({"baqarah", "araf", "taha", "maidah", "hijr", "sad"})
+    if "idris" in normalized:
+        hints.update({"maryam", "anbiya"})
+    if any(k in normalized for k in ["nuh", "banjir besar", "bahtera", "kapal nuh", "kan'an", "kanan"]):
+        hints.update({"nuh", "hud", "qamar", "araf", "shuara", "anbiya", "mukminun"})
+    if any(k in normalized for k in ["hud", "kaum aad", "kaum ad", "angin tofan"]):
+        hints.update({"hud", "araf", "shuara", "ahqaf", "qamar", "haqqah", "fajr"})
+    if any(k in normalized for k in ["saleh", "shaleh", "tsamud", "unta betina", "memotong unta"]):
+        hints.update({"hud", "shams", "qamar", "fajr", "shuara", "araf", "haqqah", "hijr"})
+    if any(k in normalized for k in ["ibrahim", "namrud", "api dingin", "bapak tauhid", "membangun kabah"]):
+        hints.update({"ibrahim", "anbiya", "baqarah", "saffat", "shuara", "mumtahanah"})
+    if any(k in normalized for k in ["luth", "sodom", "homoseksual", "hujan batu"]):
+        hints.update({"hud", "hijr", "ankabut", "araf", "qamar", "shuara"})
+    if any(k in normalized for k in ["ismail", "menyembelih anak", "zamzam"]):
+        hints.update({"saffat", "baqarah", "ibrahim", "maryam"})
+    if "ishaq" in normalized or "ishak" in normalized:
+        hints.update({"saffat", "hud", "ibrahim"})
+    if "yaqub" in normalized or "yakub" in normalized:
+        hints.update({"yusuf", "baqarah", "maryam"})
+    if any(k in normalized for k in ["yusuf", "zulaikha", "sumur", "mesir", "tafsir mimpi", "saudara yusuf"]):
+        hints.update({"yusuf", "ghafir"})
+    if "ayyub" in normalized or "ayub" in normalized or "penyakit kulit" in normalized:
+        hints.update({"anbiya", "sad"})
+    if "syuaib" in normalized or "madyan" in normalized or "mengurangi timbangan" in normalized:
+        hints.update({"hud", "araf", "shuara", "ankabut"})
+    if any(k in normalized for k in ["musa", "firaun", "fir'aun", "laut merah", "tongkat ular", "thursina", "taurat", "bani israil"]):
+        hints.update({"qasas", "taha", "araf", "yunus", "shuara", "baqarah", "naziat", "qamar"})
+    if "harun" in normalized:
+        hints.update({"taha", "qasas", "araf", "maryam", "yunus"})
+    if "zulkifli" in normalized or "dzulkifli" in normalized:
+        hints.update({"anbiya", "sad"})
+    if any(k in normalized for k in ["daud", "zabur", "jalut", "goliath", "melunakkan besi"]):
+        hints.update({"sad", "baqarah", "anbiya", "saba"})
+    if any(k in normalized for k in ["sulaiman", "balqis", "hud hud", "semut", "jin", "istana kaca"]):
+        hints.update({"naml", "saba", "sad", "anbiya"})
+    if "ilyas" in normalized or "baal" in normalized:
+        hints.update({"saffat", "anam"})
+    if "ilyasa" in normalized:
+        hints.update({"sad", "anam"})
+    if any(k in normalized for k in ["yunus", "ikan paus", "ditelan ikan", "nun"]):
+        hints.update({"yunus", "anbiya", "saffat", "qalam"})
+    if "zakariya" in normalized or "mihrab" in normalized:
+        hints.update({"maryam", "ali imran", "anbiya"})
+    if "yahya" in normalized:
+        hints.update({"maryam", "ali imran", "anbiya"})
+    if any(k in normalized for k in ["isa", "maryam", "al masih", "injil", "salib", "berbicara saat bayi", "hawariyyun"]):
+        hints.update({"maryam", "ali imran", "maidah", "zukhruf", "saff", "nisa"})
+    if any(k in normalized for k in ["muhammad", "ahmad", "rasulullah", "yatim", "khatamun nabiyyin", "isra miraj"]):
+        hints.update({"muhammad", "ahzab", "fath", "isra", "duha", "inshirah", "najm"})
 
-    if (
-        "yunus" in normalized
-        or ("ditelan" in normalized and "ikan" in normalized)
-        or "perut ikan" in normalized
-        or "ikan besar" in normalized
-    ):
-        hints.update({"yunus", "anbiya", "saffat"})
+    # --- TOKOH POSITIF & NEGATIF LAINNYA ---
+    if any(k in normalized for k in ["kahfi", "pemuda gua", "anjing", "tidur 300 tahun", "raja zalim"]):
+        hints.update({"kahf"})
+    if any(k in normalized for k in ["dzulqarnain", "zulkarnain", "tembok besi", "yakjuj", "makjuj", "yajuj"]):
+        hints.update({"kahf", "anbiya"})
+    if "luqman" in normalized or "nasihat anak" in normalized:
+        hints.update({"luqman"})
+    if "khidir" in normalized or "khidr" in normalized or "perahu dibocorkan" in normalized:
+        hints.update({"kahf"})
+    if "qarun" in normalized or "qorun" in normalized or "kunci gudang" in normalized:
+        hints.update({"qasas", "ankabut", "ghafir"})
+    if "haman" in normalized or "menara tinggi" in normalized:
+        hints.update({"qasas", "ghafir"})
+    if "abu lahab" in normalized or "istri abu lahab" in normalized or "kayu bakar" in normalized:
+        hints.update({"lahab"})
+    if "samiri" in normalized or "patung anak sapi" in normalized:
+        hints.update({"taha"})
+    if "azab" in normalized and ("gajah" in normalized or "abrahah" in normalized or "burung ababil" in normalized):
+        hints.update({"fil"})
+    if "ashabul ukhdud" in normalized or "parit api" in normalized:
+        hints.update({"buruj"})
+    if "thalut" in normalized or "raja thalut" in normalized or "minum air sungai" in normalized:
+        hints.update({"baqarah"})
+    if "asiyah" in normalized or "istri firaun" in normalized:
+        hints.update({"tahrim"})
+    if "zaid" in normalized or "anak angkat" in normalized:
+        hints.update({"ahzab"})
 
-    if "aad" in normalized or "ad" in normalized:
-        hints.update({"hud", "araf", "shuara", "ahqaf", "qamar"})
-
-    if "tsamud" in normalized:
-        hints.update({"hud", "shams", "qamar", "fajr", "shuara"})
+    # --- PERISTIWA / LOKASI SPESIFIK ---
+    if "badr" in normalized or "badar" in normalized:
+        hints.update({"ali imran", "anfal"})
+    if "uhud" in normalized:
+        hints.update({"ali imran"})
+    if "khandaq" in normalized or "ahzab" in normalized or "parit" in normalized:
+        hints.update({"ahzab"})
+    if "hunain" in normalized or "hunayn" in normalized:
+        hints.update({"taubah"})
+    if "tabuk" in normalized:
+        hints.update({"taubah"})
+    if "fathu makkah" in normalized or "penaklukan makkah" in normalized:
+        hints.update({"fath", "nasr"})
 
     return hints
 

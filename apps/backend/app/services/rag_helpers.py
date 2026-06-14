@@ -96,29 +96,26 @@ def is_refusal_answer(answer_text: str) -> bool:
     normalized = normalize_query_text(answer_text)
     raw_normalized = re.sub(r"\s+", " ", (answer_text or "").lower()).strip()
     refusal_markers = (
-        "tidak menemukan ayat",
-        "tidak menemukan ayat dalam sumber",
-        "saya tidak menemukan ayat",
-        "mohon maaf, saya tidak menemukan ayat",
-        "tidak ada ayat yang secara spesifik",
-        "di luar domain",
-        "belum menemukan penjelasan spesifik",
-        "tidak ada penjelasan spesifik",
-        "belum memiliki data ayat",
-        "belum menemukan rujukan ayat",
-        "silakan coba kata kunci lain",
-        "tidak memiliki informasi",
-        "tidak memiliki data mengenai",
-        "di luar jangkauan",
-        "tidak menemukan referensi",
-        "tidak ada informasi spesifik",
-        "sebagai asisten al",
-        "sebagai asisten tanya",
-        "saya adalah asisten",
-        "fokus saya adalah membantu pembahasan terkait al quran",
-        "fokus pembahasan al quran",
-        "belum menemukan rujukan ayat yang cukup untuk menjawab pertanyaan ini secara akurat",
-        "tidak relevan dengan",
+        # --- PENOLAKAN KARENA DATA TIDAK ADA ---
+        "tidak menemukan ayat", "tidak menemukan ayat dalam sumber", "saya tidak menemukan ayat",
+        "mohon maaf, saya tidak menemukan ayat", "tidak ada ayat yang secara spesifik",
+        "belum menemukan penjelasan spesifik", "tidak ada penjelasan spesifik",
+        "belum memiliki data ayat", "belum menemukan rujukan ayat", "tidak menemukan referensi",
+        "tidak memiliki data mengenai", "tidak memiliki informasi", "tidak ada informasi spesifik",
+        "teks yang diberikan tidak memuat", "konteks tidak menyebutkan", "rujukan tidak membahas",
+        "tidak tercantum dalam referensi", "tidak ada dalam data sistem", "belum ada rujukan",
+        
+        # --- PENOLAKAN KARENA OUT-OF-DOMAIN (OOD) ---
+        "di luar domain", "di luar jangkauan", "tidak relevan dengan", "tidak ada kaitan",
+        "fokus saya adalah membantu pembahasan terkait al quran", "fokus pembahasan al quran",
+        "sebagai asisten al", "sebagai asisten tanya", "saya adalah asisten",
+        "saya hanya dapat menjawab berdasarkan", "saya tidak dapat menjawab pertanyaan di luar",
+        "hanya berfokus pada al-qur'an", "bukan merupakan kewenangan saya",
+        
+        # --- PENOLAKAN KARENA AMBIGUITAS/SKOR RENDAH ---
+        "silakan coba kata kunci lain", "belum menemukan rujukan ayat yang cukup",
+        "kurang cukup untuk menjawab", "informasi terbatas", "tidak memadai untuk menjawab",
+        "mohon perjelas pertanyaan", "maaf, pertanyaan Anda kurang spesifik",
     )
     if any(marker in normalized or marker in raw_normalized for marker in refusal_markers):
         return True

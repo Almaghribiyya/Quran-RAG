@@ -50,23 +50,62 @@ _CONTEXT_DEPENDENT_PATTERN = re.compile(
     r")\b"
 )
 _SHORT_ACK_FOLLOWUPS = {
-    "ya",
-    "iya",
-    "yup",
-    "oke",
-    "ok",
-    "baik",
-    "lanjut",
-    "lanjutkan",
-    "jelaskan lagi",
-    "rincikan",
+    # Persetujuan & Lanjutan Standar
+    "ya", "iya", "yup", "yaps", "oke", "ok", "okei", "okey", "baik", "baiklah", 
+    "mengerti", "paham", "ngerti", "sepakat", "setuju",
+    # Perintah Melanjutkan (Chatbot style)
+    "lanjut", "lanjutkan", "lanjutin", "lanjutt", "gas", "gass", "gassken", 
+    "teruskan", "terusin", "next", "lagi", "terus", "coba lagi",
+    # Meminta Penjelasan Ekstra
+    "jelaskan lagi", "rincikan", "detailnya", "lebih detail", "contohnya", 
+    "maksudnya", "artinya", "apa itu", "gimana", "gimana tuh", "terus gimana",
+    # Sapaan Basa-Basi
+    "sip", "siap", "siap min", "ok min", "oke bot", "mantap", "mantul", 
+    "keren", "bagus", "makasih", "thanks", "nah", "nah iya", "betul"
 }
+
 _TOPIC_HINT_STOPWORDS = {
-    "apa", "yang", "dan", "atau", "dalam", "pada", "tentang", "menurut",
-    "jelaskan", "lanjutkan", "lanjut", "bagaimana", "sekarang", "kehidupan",
-    "lagi", "ayat", "surah", "surat", "tafsir", "ringkas", "lebih", "detail",
-    "hukum", "tema", "maksud", "praktis", "praktik", "penerapan", "hikmah",
-    "quran", "alquran",
+    # 1. Pronoun & Kata Ganti Orang
+    "saya", "aku", "gue", "gw", "gua", "kamu", "anda", "lu", "loe", "kita", 
+    "kami", "mereka", "dia", "beliau", "kalian", "nya", "ku", "mu",
+    
+    # 2. Kata Tanya (Question Words)
+    "apa", "apakah", "siapa", "siapakah", "bagaimana", "bagaimanakah", "gimana", 
+    "gmn", "mengapa", "kenapa", "knp", "dimana", "kapan", "berapa", "berapakah", 
+    "mana", "seberapa",
+
+    # 3. Kata Kerja Operasional (Prompting AI)
+    "jelaskan", "lanjutkan", "lanjut", "ringkas", "ringkaskan", "sebutkan", 
+    "carikan", "tunjukkan", "berikan", "kasih", "tahu", "buat", "bantu", "tolong", 
+    "coba", "jelasin", "bacain", "tuliskan", "uraikan", "rincikan", "artikan", 
+    "terjemahkan", "dalami", "bahas", "menceritakan", "mencari", "mengetahui",
+
+    # 4. Preposisi & Konjungsi (Kata Sambung/Depan)
+    "dalam", "pada", "di", "ke", "dari", "tentang", "mengenai", "terkait", 
+    "perihal", "yang", "dan", "atau", "untuk", "buat", "dengan", "menurut", 
+    "itu", "ini", "tersebut", "tadi", "nanti", "sebelumnya", "sesudahnya", 
+    "lalu", "kemudian", "terus", "setelah", "sebelum", "kalau", "kalo", "jika", 
+    "jikalau", "sebab", "karena", "karna", "krn", "agar", "supaya", "biar", 
+    "walau", "walaupun", "meski", "meskipun", "namun", "tetapi", "tapi", 
+    "sedangkan", "seperti", "bagaikan", "ibarat", "macam", "jenis", "yaitu", 
+    "yakni", "adalah", "merupakan", "ialah",
+
+    # 5. Keterangan Waktu, Sifat & Derajat
+    "sekarang", "besok", "kemarin", "hari", "waktu", "saat", "ketika", "pas", 
+    "pernah", "belum", "sudah", "lagi", "sedang", "akan", "lebih", "kurang", 
+    "sangat", "paling", "agak", "cukup", "lumayan", "banyak", "sedikit", "semua", 
+    "seluruh", "sebagian", "benar", "salah", "baik", "buruk", "baru", "lama",
+
+    # 6. Partikel Chat, Slang & Basa-basi
+    "dong", "deh", "sih", "lah", "kah", "pun", "aja", "saja", "tuh", "nih", 
+    "kan", "kok", "yah", "loh", "lho", "emang", "emangnya", "oke", "ok", 
+    "sip", "bro", "min", "bot", "ai", "chat", "gpt", "gemini",
+
+    # 7. Kosakata Umum Agama (Bukan Topik Spesifik)
+    "ayat", "surah", "surat", "quran", "alquran", "al", "tafsir", "terjemah", 
+    "terjemahan", "makna", "arti", "maksud", "tema", "kisah", "hukum", "hikmah", 
+    "pelajaran", "pesan", "moral", "dalil", "rujukan", "referensi", "kartu", 
+    "pandangan", "islam", "agama", "detail", "praktis", "praktik", "penerapan"
 }
 
 

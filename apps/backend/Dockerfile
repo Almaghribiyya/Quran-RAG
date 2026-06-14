@@ -1,10 +1,7 @@
-# ============================================================
 # Dockerfile — Backend Pustaka Digital Al-Qur'an (RAG)
-# ============================================================
 # Multi-stage build untuk image yang lebih kecil.
 # Stage 1: Install dependencies.
 # Stage 2: Copy source code dan jalankan.
-# ============================================================
 
 FROM python:3.12-slim AS base
 
@@ -14,7 +11,7 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# ── Stage: Dependencies ─────────────────────────────────────
+# Stage: Dependencies
 FROM base AS dependencies
 
 # Install system dependencies yang dibutuhkan oleh beberapa package Python

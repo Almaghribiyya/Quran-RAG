@@ -24,6 +24,7 @@ with warnings.catch_warnings():
     )
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
+from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 try:
@@ -41,7 +42,6 @@ try:
 except Exception:
     FaithfulnesswithHHEM = None
 
-from app.config import get_settings
 from eval_core.constants import eval_settings
 
 logger = logging.getLogger(__name__)
@@ -335,8 +335,24 @@ def harden_metric_prompts(metrics=None) -> None:
 @lru_cache(maxsize=1)
 def get_evaluator_llm():
     """Bangun wrapper LLM evaluator berdasarkan provider yang dipilih."""
-    backend_settings = get_settings()
-    provider = (eval_settings.eval_llm_provider or "groq").strip().lower()
+    provider = (eval_settings.llm_provider or "openai").strip().lower()
+
+    if provider == "openai":
+        openai_key = (
+            (eval_settings.openai_api_key or "").strip()
+        )
+        if not openai_key:
+            raise RuntimeError(
+                "OPENAI_API_KEY belum tersedia di .env."
+            )
+        llm = ChatOpenAI(
+            model=eval_settings.llm_primary_model,
+            api_key=openai_key,
+            temperature=0.0,
+            max_tokens=int(eval_settings.eval_llm_max_tokens),
+            max_retries=int(eval_settings.eval_llm_client_max_retries),
+        )
+        return LangchainLLMWrapper(llm)
 
     if provider == "groq":
         if ChatGroq is None:
@@ -344,17 +360,14 @@ def get_evaluator_llm():
                 "langchain-groq belum terpasang. Install dependency evaluasi terlebih dahulu."
             )
         groq_key = (
-            (os.getenv("EVAL_GROQ_API_KEY") or "").strip()
-            or (os.getenv("GROQ_API_KEY") or "").strip()
-            or (eval_settings.eval_groq_api_key or "").strip()
-            or (backend_settings.groq_api_key or "").strip()
+            (eval_settings.groq_api_key or "").strip()
         )
         if not groq_key:
             raise RuntimeError(
-                "GROQ_API_KEY belum tersedia. Set EVAL_GROQ_API_KEY atau GROQ_API_KEY."
+                "GROQ_API_KEY belum tersedia di .env."
             )
         llm = ChatGroq(
-            model=eval_settings.eval_llm_model,
+            model=eval_settings.llm_primary_model,
             api_key=groq_key,
             temperature=0.0,
             max_tokens=int(eval_settings.eval_llm_max_tokens),
@@ -364,15 +377,14 @@ def get_evaluator_llm():
 
     if provider == "gemini":
         gemini_key = (
-            (eval_settings.eval_gemini_api_key or "").strip()
-            or (backend_settings.gemini_api_key or "").strip()
+            (eval_settings.gemini_api_key or "").strip()
         )
         if not gemini_key:
             raise RuntimeError(
-                "GEMINI_API_KEY belum tersedia. Set EVAL_GEMINI_API_KEY atau GEMINI_API_KEY."
+                "GEMINI_API_KEY belum tersedia di .env."
             )
         llm = ChatGoogleGenerativeAI(
-            model=eval_settings.eval_llm_model,
+            model=eval_settings.llm_primary_model,
             google_api_key=gemini_key,
             temperature=0.0,
             max_output_tokens=int(eval_settings.eval_llm_max_tokens),
@@ -381,7 +393,7 @@ def get_evaluator_llm():
         return LangchainLLMWrapper(llm)
 
     raise RuntimeError(
-        f"Provider evaluator tidak didukung: {provider}. Gunakan 'groq' atau 'gemini'."
+        f"Provider evaluator tidak didukung: {provider}. Gunakan 'openai', 'groq', atau 'gemini'."
     )
 
 def _configure_hf_cache_runtime() -> None:

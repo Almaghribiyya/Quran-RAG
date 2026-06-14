@@ -38,7 +38,7 @@ class DataPipelineSettings(BaseSettings):
     # dan konsumsi memori saat komputasi embedding di CPU/RAM lokal agar tidak OOM.
     BATCH_SIZE: int = 64
     
-    # Chunking Settings (if needed in future)
+    # Chunking Settings
     # Why 1500 & 200: Ukuran chunk 1500 karakter dengan overlap 200 cukup 
     # ideal untuk memuat satu hingga dua ayat Al-Qur'an lengkap beserta terjemah 
     # dan tafsir ringkasnya tanpa memotong konteks secara ekstrem di tengah kalimat.

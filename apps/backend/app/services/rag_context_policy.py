@@ -54,13 +54,133 @@ _NUMBER_WORDS = {
 }
 
 _REFERENCE_TOPIC_PATTERNS: dict[str, str] = {
-    "riba": r"\b(riba|bunga|ribawi)\b",
-    "mencuri": r"\b(mencuri|pencuri|pencurian|curi|maling|potong)\b",
-    "orang_tua": r"\b(orang tua|kedua orang tua|orang tuamu|ibu bapak|ayah ibu|walidain|ayah|ibu)\b",
-    "durhaka_orang_tua": (
-        r"\b(durhaka|berbakti|berbuat baik|berkata ah|berkata mulia|"
-        r"lemah lembut|sayangilah keduanya|membangkang|membentak)\b"
-    ),
+    # --- 1. RUKUN ISLAM & IBADAH MAHDHAH ---
+    "salat": r"\b(salat|sholat|shalat|sembahyang|mendirikan salat|khusyuk|sujud|ruku)\b",
+    "zakat": r"\b(zakat|sedekah|infaq|infak|menyucikan harta|zakat fitrah|zakat mal)\b",
+    "puasa": r"\b(puasa|shaum|siyam|ramadan|ramadhan|berpuasa|menahan lapar)\b",
+    "haji": r"\b(haji|umrah|umroh|makkah|mekkah|kakbah|thawaf|sa'i|wukuf|arafah|miqat)\b",
+    "wudu": r"\b(wudu|wudhu|bersuci|mandi wajib|junub|hadas besar|hadas kecil)\b",
+    "tayamum": r"\b(tayamum|debu|tanah yang suci|mengusap wajah dan tangan)\b",
+    "doa": r"\b(doa|berdoa|memohon|meminta kepada allah|kabulkan|munajat)\b",
+    "tobat": r"\b(tobat|taubat|ampunan|mengampuni|bertobat|istighfar|taubatan nasuha)\b",
+    "qurban": r"\b(qurban|kurban|menyembelih|hewan ternak|udhiyah)\b",
+    "kiblat": r"\b(kiblat|masjidil haram|arah salat|masjidil aqsa)\b",
+    "azan": r"\b(azan|adzan|iqamah|panggilan salat|muazin|panggilan ibadah)\b",
+    "masjid": r"\b(masjid|rumah allah|memakmurkan masjid|iktikaf|itikaf)\b",
+    "baca_quran": r"\b(membaca al quran|tilawah|tartil|tajwid|tadarus|mushaf)\b",
+
+    # --- 2. AKIDAH, IMAN & HAL GAIB ---
+    "tauhid": r"\b(tauhid|esa|satu tuhan|tiada tuhan selain|mengesakan|tuhan semesta alam)\b",
+    "syirik": r"\b(syirik|musyrik|menyekutukan|berhala|sesembahan|menyembah selain allah)\b",
+    "munafik": r"\b(munafik|nifak|bermuka dua|pura pura beriman|dusta dalam hati)\b",
+    "kafir": r"\b(kafir|ingkar|menolak kebenaran|tidak beriman|kufur)\b",
+    "malaikat": r"\b(malaikat|jibril|mikail|izrail|israfil|pembawa wahyu|pencabut nyawa)\b",
+    "nabi_rasul": r"\b(nabi|rasul|utusan|wahyu|kenabian|risalah)\b",
+    "kitab_suci": r"\b(kitab suci|taurat|zabur|injil|al quran|suhuf)\b",
+    "takdir": r"\b(takdir|ketetapan|qada|qadar|keputusan allah|lauhul mahfudz)\b",
+    "jin_setan": r"\b(jin|setan|syaitan|iblis|qarin|bisikan setan|makhluk halus)\b",
+    "sihir": r"\b(sihir|ilmu hitam|harut|marut|buhul|santet|pelet|guna guna)\b",
+
+    # --- 3. KIAMAT & AKHIRAT (ESKATOLOGI) ---
+    "kiamat": r"\b(kiamat|hari akhir|hari pembalasan|yaumul qiyamah|akhirat|hari kiamat)\b",
+    "tanda_kiamat": r"\b(dajjal|yajuj|majuj|tiupan sangkakala|hari kehancuran|gunung berhamburan)\b",
+    "alam_barzakh": r"\b(siksa kubur|azab kubur|alam barzakh|kehidupan setelah mati|pertanyaan kubur)\b",
+    "yaumul_baats": r"\b(hari kebangkitan|dibangkitkan dari kubur|tulang belulang dihidupkan)\b",
+    "yaumul_hisab": r"\b(hari perhitungan|hisab|menghitung amal|catatan amal|buku catatan)\b",
+    "yaumul_mizan": r"\b(mizan|timbangan amal|timbangan kebaikan|timbangan keburukan)\b",
+    "shirath": r"\b(shirath|jembatan|titian|melewati neraka|jembatan lurus)\b",
+    "padang_mahsyar": r"\b(mahsyar|padang mahsyar|dikumpulkan di lapangan|hari berkumpul)\b",
+    "surga": r"\b(surga|jannah|taman surga|sungai yang mengalir|pahala|bidadari|firdaus|naim)\b",
+    "neraka": r"\b(neraka|jahannam|api neraka|siksa|azab|neraka wail|saqar|hawiyah)\b",
+
+    # --- 4. HUKUM KELUARGA & PERNIKAHAN ---
+    "nikah": r"\b(nikah|pernikahan|kawin|menikah|suami|istri|pasangan hidup|membangun rumah tangga)\b",
+    "cerai": r"\b(cerai|talak|perceraian|berpisah|menjatuhkan talak)\b",
+    "iddah": r"\b(iddah|masa tunggu|tiga kali suci|menunggu masa|wanita yang dicerai)\b",
+    "mahar": r"\b(mahar|mas kawin|pemberian nikah|maskawin)\b",
+    "poligami": r"\b(poligami|istri lebih dari satu|menikahi dua|menikahi tiga|menikahi empat)\b",
+    "menyusui": r"\b(menyusui|susuan|anak susuan|ibu susu|menyapih|radha'ah)\b",
+    "wali_nikah": r"\b(wali nikah|wali|persetujuan wali|menikahkan)\b",
+    "anak_angkat": r"\b(anak angkat|adopsi|memanggil anak angkat)\b",
+    "nusyuz": r"\b(nusyuz|istri membangkang|suami membangkang|meninggalkan ranjang)\b",
+    "khulu": r"\b(khulu|istri menggugat cerai|gugat cerai|menebus diri)\b",
+    "zina": r"\b(zina|pezina|selingkuh|perbuatan keji|mendekati zina|pelacur)\b",
+    "homoseksual": r"\b(homoseksual|gay|lesbian|lgbt|menyukai sesama jenis|kaum luth|liwath)\b",
+
+    # --- 5. MUAMALAH, EKONOMI & PIDANA ---
+    "waris": r"\b(waris|warisan|harta peninggalan|wasiat|faraid|pembagian harta)\b",
+    "hutang": r"\b(hutang|utang|pinjaman|mencatat utang|piutang|meminjamkan)\b",
+    "riba": r"\b(riba|bunga|ribawi|tambahan pinjaman|melipatgandakan)\b",
+    "dagang": r"\b(dagang|perdagangan|jual beli|berniaga|bisnis|timbangan|takaran)\b",
+    "mencuri": r"\b(mencuri|pencuri|pencurian|curi|maling|memotong tangan)\b",
+    "suap_korupsi": r"\b(suap|sogok|risywah|korupsi|memakan harta dengan batil|memakan harta negara)\b",
+    "qisas": r"\b(qisas|hukum bunuh|balasan yang seimbang|nyawa dibalas nyawa)\b",
+    "saksi": r"\b(saksi|kesaksian|menjadi saksi|persaksian)\b",
+    "sumpah": r"\b(sumpah|janji|perjanjian|memenuhi janji|melanggar sumpah)\b",
+    "saksi_palsu": r"\b(saksi palsu|kesaksian palsu|menyembunyikan kesaksian|berbohong dalam sidang)\b",
+    "memerdekakan_budak": r"\b(memerdekakan budak|hamba sahaya|membebaskan budak)\b",
+
+    # --- 6. MAKANAN, MINUMAN & PAKAIAN ---
+    "makanan_halal": r"\b(makanan halal|thayyib|rezeki yang baik|makanan yang baik)\b",
+    "makanan_haram": r"\b(makanan haram|bangkai|darah|daging babi|disembelih untuk berhala)\b",
+    "khamr": r"\b(khamr|khamar|minuman keras|mabuk|alkohol|arak)\b",
+    "judi": r"\b(judi|mengundi nasib|maysir|taruhan)\b",
+    "aurat_jilbab": r"\b(aurat|jilbab|kerudung|menjulurkan jilbab|pakaian takwa|menundukkan pandangan)\b",
+    "perhiasan": r"\b(perhiasan|berhias|emas|sutra|pakaian indah)\b",
+
+    # --- 7. AKHLAK TERPUJI ---
+    "orang_tua": r"\b(orang tua|kedua orang tua|ibu bapak|ayah ibu|walidain|ayah|ibu|birrul walidain)\b",
+    "syukur": r"\b(syukur|bersyukur|berterima kasih|nikmat allah|alhamdulillah)\b",
+    "sabar": r"\b(sabar|kesabaran|tabah|teguh|menahan diri|orang orang yang sabar)\b",
+    "jujur": r"\b(jujur|benar|kebenaran|dapat dipercaya|tidak bohong|sidiq)\b",
+    "ikhlas": r"\b(ikhlas|tulus|karena allah|memurnikan ketaatan)\b",
+    "adil": r"\b(adil|keadilan|timbangan yang benar|tidak memihak|menetapkan hukum)\b",
+    "maaf": r"\b(maaf|memaafkan|pemaaf|menahan amarah|berlapang dada)\b",
+    "takwa": r"\b(takwa|taqwa|bertakwa|menjaga diri|takut kepada allah)\b",
+    "tawakal": r"\b(tawakal|berserah diri|menyerahkan urusan kepada allah)\b",
+    "amanah": r"\b(amanah|titipan|janji|menjaga kepercayaan|dapat dipercaya)\b",
+    "kerja_keras": r"\b(kerja keras|bekerja|berusaha|ikhtiar|beramal|mencari rezeki)\b",
+    "tawadhu": r"\b(tawadhu|rendah hati|tidak sombong|berjalan dengan rendah hati)\b",
+    "husnuzzan": r"\b(husnuzzan|berprasangka baik|berpikir positif)\b",
+    "silaturahmi": r"\b(silaturahmi|menyambung tali persaudaraan|kerabat|keluarga dekat)\b",
+    "yatim_miskin": r"\b(yatim|piatu|miskin|fakir|menyantuni|anak panti)\b",
+
+    # --- 8. AKHLAK TERCELA ---
+    "durhaka_orang_tua": r"\b(durhaka|membangkang|membentak|menyakiti|ah kepada orang tua|melawan orang tua)\b",
+    "sombong": r"\b(sombong|takabur|angkuh|membanggakan diri|merendahkan orang lain|ujub)\b",
+    "dusta": r"\b(dusta|bohong|mendustakan|pembohong|kizib)\b",
+    "gibah_fitnah": r"\b(gibah|menggunjing|fitnah|menuduh|berita bohong|memakan daging saudara|namimah)\b",
+    "iri_dengki": r"\b(iri|dengki|hasad|cemburu|penyakit hati)\b",
+    "marah": r"\b(marah|amarah|murka|emosi|pemarah|meledak ledak)\b",
+    "pelit": r"\b(pelit|kikir|bakhil|menahan harta|kumed)\b",
+    "boros": r"\b(boros|mubazir|menghamburkan harta|berlebih lebihan|hedon)\b",
+    "zalim": r"\b(zalim|dzalim|aniaya|menganiaya|melampaui batas|sewenang wenang)\b",
+    "putus_asa": r"\b(putus asa|jangan putus asa|berputus asa|hilang harapan)\b",
+    "suuzzan": r"\b(suuzzan|prasangka buruk|mencari cari kesalahan|tajassus|curiga)\b",
+    "riya": r"\b(riya|pamer|ingin dipuji|amal terhapus|sum'ah)\b",
+
+    # --- 9. ISTILAH SOSIAL DIGITAL & MODERN (PROKSI KE AL-QURAN) ---
+    "judi_online": r"\b(judi online|judol|slot|gacor|zeus|scatter|maxwin|taruhan|togel)\b",
+    "pinjol_riba": r"\b(pinjol|paylater|pinjaman online|rentenir|bunga cicilan|kartu kredit|gestun)\b",
+    "penipuan_online": r"\b(scam|phising|penipuan|investasi bodong|skema ponzi|nipu|penggelapan)\b",
+    "mental_health": r"\b(mental health|depresi|anxiety|panic attack|kecemasan|stres berat|overthinking)\b",
+    "insecure": r"\b(insecure|rendah diri|kurang percaya diri|tidak bersyukur dengan fisik|minder)\b",
+    "burnout": r"\b(burnout|lelah mental|capek batin|stres kerja|hustle culture|gila kerja)\b",
+    "childfree": r"\b(childfree|tidak mau punya anak|menolak keturunan)\b",
+    "toxic_parenting": r"\b(toxic parent|strict parents|kekerasan pada anak|orang tua egois|pilih kasih)\b",
+    "kdrt_abusive": r"\b(kdrt|abusive|kekerasan rumah tangga|memukul istri|suami kasar)\b",
+    "pelakor_zina": r"\b(pelakor|pebinor|selingkuhan|merusak rumah tangga|perselingkuhan|kumpul kebo|fwb|open bo)\b",
+    "hoax_cyberbullying": r"\b(hoaks|hoax|berita palsu|cyberbullying|hate speech|hujatan|netizen julid|body shaming)\b",
+    "flexing": r"\b(flexing|crazy rich|pamer saldo|pamer harta|riya digital|pansos|caper)\b",
+    "lgbt_modern": r"\b(lgbt|pride|transgender|ganti kelamin|operasi kelamin|gay|lesbi|banci|tomboy)\b",
+
+    # --- 10. KEHIDUPAN & FENOMENA ALAM ---
+    "penciptaan_manusia": r"\b(tanah liat|nutfah|segumpal darah|tulang belulang|ditiupkan roh|air mani|rahim)\b",
+    "alam_semesta": r"\b(tujuh langit|penciptaan langit|bintang bintang|tata surya|peredaran bulan|matahari)\b",
+    "siang_malam": r"\b(siang dan malam|pergantian malam|fajar|waktu senja|gelap gulita)\b",
+    "lautan": r"\b(lautan|bahtera|ombak|mutiara|dua laut mengalir|laut terbelah|kapal)\b",
+    "gunung_bumi": r"\b(gunung|pasak bumi|gempa|bumi dihamparkan|tumbuh tumbuhan|hujan)\b",
+    "hewan": r"\b(lebah|madu|semut|laba laba|burung|unta|sapi|kuda|nyamuk|lalat|keledai)\b",
 }
 
 

@@ -45,7 +45,7 @@ class LLMService:
             settings.llm_retry_max_delay_ms / 1000.0,
         )
         self._retry_jitter_s = max(0.0, settings.llm_retry_jitter_ms / 1000.0)
-        self._primary_provider = (settings.llm_provider or "gemini").strip().lower()
+        self._primary_provider = (settings.llm_provider or "openai").strip().lower()
         self._fallback_provider = (
             (settings.llm_fallback_provider or "").strip().lower()
             or self._primary_provider

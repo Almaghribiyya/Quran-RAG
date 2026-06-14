@@ -8,6 +8,9 @@
 # - Pydantic Settings: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
 # - Ragas Metrics: https://docs.ragas.io/en/stable/concepts/metrics/index.html
 
+from pathlib import Path
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class EvalSettings(BaseSettings):
@@ -15,11 +18,12 @@ class EvalSettings(BaseSettings):
     target_api_url: str = "http://localhost:8000"
     
     # LLM Evaluator (Ragas butuh LLM untuk menghitung metrik tertentu)
-    # Default final disiapkan untuk Gemini 2.5 Flash.
-    eval_llm_provider: str = "gemini"
-    eval_llm_model: str = "gemini-2.5-flash"
-    eval_groq_api_key: str = ""
-    eval_gemini_api_key: str = ""
+    # Menggunakan nama env yang sama seperti backend agar satu sumber konfigurasi.
+    llm_provider: str = Field("openai", alias="LLM_PROVIDER")
+    llm_primary_model: str = Field("gpt-4o-mini", alias="LLM_PRIMARY_MODEL")
+    openai_api_key: str = Field("", alias="OPENAI_API_KEY")
+    groq_api_key: str = Field("", alias="GROQ_API_KEY")
+    gemini_api_key: str = Field("", alias="GEMINI_API_KEY")
     
     # Embedding untuk metrik berbasis vektor (mis. answer_relevancy).
     eval_embedding_model: str = "intfloat/multilingual-e5-base"
@@ -79,7 +83,7 @@ class EvalSettings(BaseSettings):
     min_context_precision: float = 0.65
 
     model_config = SettingsConfigDict(
-        env_file=".env", 
+        env_file=str(Path(__file__).resolve().parents[2] / "backend" / ".env"), 
         env_prefix="EVAL_",
         extra="ignore"
     )

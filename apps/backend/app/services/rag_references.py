@@ -9,18 +9,26 @@ def _looks_like_no_answer(text: str) -> bool:
     raw_normalized = re.sub(r"\s+", " ", (text or "").lower()).strip()
     normalized = normalize_query_text(text or "")
     no_answer_markers = (
-        "tidak menemukan ayat",
-        "tidak menemukan rujukan ayat",
-        "belum menemukan rujukan ayat",
-        "belum memiliki data ayat",
-        "belum menemukan penjelasan spesifik",
-        "tidak ada penjelasan spesifik",
-        "tidak ada ayat yang secara spesifik",
-        "saya tidak memiliki data mengenai",
-        "saya tidak memiliki informasi mengenai",
-        "di luar domain",
-        "silakan coba kata kunci lain",
-        "mohon maaf, saya tidak menemukan ayat",
+        # --- PENOLAKAN KARENA DATA TIDAK ADA ---
+        "tidak menemukan ayat", "tidak menemukan ayat dalam sumber", "saya tidak menemukan ayat",
+        "mohon maaf, saya tidak menemukan ayat", "tidak ada ayat yang secara spesifik",
+        "belum menemukan penjelasan spesifik", "tidak ada penjelasan spesifik",
+        "belum memiliki data ayat", "belum menemukan rujukan ayat", "tidak menemukan referensi",
+        "tidak memiliki data mengenai", "tidak memiliki informasi", "tidak ada informasi spesifik",
+        "teks yang diberikan tidak memuat", "konteks tidak menyebutkan", "rujukan tidak membahas",
+        "tidak tercantum dalam referensi", "tidak ada dalam data sistem", "belum ada rujukan",
+        
+        # --- PENOLAKAN KARENA OUT-OF-DOMAIN (OOD) ---
+        "di luar domain", "di luar jangkauan", "tidak relevan dengan", "tidak ada kaitan",
+        "fokus saya adalah membantu pembahasan terkait al quran", "fokus pembahasan al quran",
+        "sebagai asisten al", "sebagai asisten tanya", "saya adalah asisten",
+        "saya hanya dapat menjawab berdasarkan", "saya tidak dapat menjawab pertanyaan di luar",
+        "hanya berfokus pada al-qur'an", "bukan merupakan kewenangan saya",
+        
+        # --- PENOLAKAN KARENA AMBIGUITAS/SKOR RENDAH ---
+        "silakan coba kata kunci lain", "belum menemukan rujukan ayat yang cukup",
+        "kurang cukup untuk menjawab", "informasi terbatas", "tidak memadai untuk menjawab",
+        "mohon perjelas pertanyaan", "maaf, pertanyaan Anda kurang spesifik",
     )
     if any(marker in normalized or marker in raw_normalized for marker in no_answer_markers):
         return True
