@@ -1,3 +1,13 @@
+"""
+Why: File ini mengelola logika mitigasi jawaban berdasarkan tingkat kepercayaan skor (confidence score boundary checking) hasil retrieval database vektor.
+Kegunaan & Manfaat: Menyediakan mekanisme fallback dan penyusunan pesan dinamis (mid-confidence dan low-confidence) agar LLM tidak memberikan jawaban yang bersifat halusinasi atau asumsi jika skor kemiripan berada di bawah threshold ideal. File ini menjaga prinsip grounding arsitektur RAG agar interaksi chat dengan pengguna tetap akurat dan terarah melalui opsi klarifikasi kontekstual.
+
+Referensi & Dependensi:
+- RAG Guardrails & Confidence Scores: https://docs.context.ai/documentation/guardrails
+- Pydantic Reference Schema: `app.models.schemas.ReferensiItem`
+- Application Global Messages: `app.messages`
+"""
+
 from app.models.schemas import ReferensiItem
 from app import messages
 from app.services.query_intent import QueryIntent, QueryIntentKind
@@ -6,6 +16,10 @@ MID_CONFIDENCE_MESSAGE_PREFIX = messages.MID_CONFIDENCE_MESSAGE_PREFIX
 
 
 def _clip_text(text: str, max_chars: int) -> str:
+    """
+    Memotong (truncate) panjang string teks berdasarkan batas maksimum karakter yang ditentukan dan menambahkan akhiran elipsis (...).
+    Tujuan: Digunakan secara internal untuk membatasi panjang cuplikan terjemahan atau echo pertanyaan agar tidak merusak tata letak visual UI/UX pada sisi klien.
+    """
     if not text:
         return ""
     return text if len(text) <= max_chars else text[:max_chars].rstrip() + "..."
@@ -17,6 +31,10 @@ def is_mid_confidence_score(
     margin: float,
     min_score: float,
 ) -> bool:
+    """
+    Mengevaluasi apakah skor kemiripan data saat ini masuk ke dalam rentang kepercayaan menengah (mid-confidence area).
+    Tujuan: Menghitung batas bawah (floor) secara adaptif menggunakan parameter margin dan min_score guna menentukan status falling-back request dengan presisi tinggi.
+    """
     if threshold <= 0.0:
         return False
     safe_margin = max(0.0, margin)
@@ -24,10 +42,15 @@ def is_mid_confidence_score(
     if threshold > min_score:
         floor = max(floor, min_score)
     floor = min(floor, threshold)
+    # Memastikan skor berada di dalam jendela semi-valid: [floor, threshold)
     return floor <= score < threshold
 
 
 def should_offer_mid_confidence_response(intent: QueryIntent) -> bool:
+    """
+    Memeriksa kelayakan tipe intent query pengguna untuk diberikan respons mitigasi tingkat menengah.
+    Tujuan: Membatasi penawaran respons mid-confidence hanya untuk kategori pencarian esensial seperti tema besar, kisah, atau tafsir berskala surah yang rawan bias interpretasi.
+    """
     return intent.kind in {
         QueryIntentKind.ASK_TEMA,
         QueryIntentKind.ASK_KISAH,
@@ -41,6 +64,10 @@ def build_mid_confidence_message(
     score: float,
     threshold: float,
 ) -> str:
+    """
+    Menyusun teks pesan pemantik klarifikasi utama ketika tingkat kepercayaan berada di area mid-confidence.
+    Tujuan: Menampilkan potongan ayat terdekat yang relevan sebagai referensi transisi sekaligus mengarahkan pengguna untuk mempersempit konteks topik bahasan mereka.
+    """
     if not referensi:
         return messages.MID_CONFIDENCE_NO_REFERENCE_MESSAGE
     lead = referensi[0]
@@ -55,6 +82,10 @@ def build_mid_confidence_message(
 
 
 def build_mid_confidence_follow_up(referensi: list[ReferensiItem]) -> str:
+    """
+    Membuat string teks pertanyaan lanjutan (follow-up question) spesifik untuk respons tingkat mid-confidence.
+    Tujuan: Menyediakan opsi transisi eksplisit agar pengguna dapat langsung memilih arah pendalaman materi ayat rujukan utama secara instan.
+    """
     if not referensi:
         return messages.MID_CONFIDENCE_NO_REFERENCE_FOLLOW_UP
     lead = referensi[0]
@@ -65,6 +96,10 @@ def build_mid_confidence_follow_up(referensi: list[ReferensiItem]) -> str:
 
 
 def _intent_focus_hint(intent: QueryIntent) -> str:
+    """
+    Menghasilkan string petunjuk (hint tokens) korektif berdasarkan jenis intent pencarian aktif.
+    Tujuan: Memberikan saran kategorisasi spesifik yang relevan sesuai klasifikasi masalah agar pengguna tahu bagaimana memformulasikan ulang pertanyaannya.
+    """
     if intent.kind == QueryIntentKind.ASK_KISAH:
         return "alur kisah, tokoh, atau hikmah spesifik"
     if intent.kind == QueryIntentKind.ASK_TAFSIR_SURAH:
@@ -81,6 +116,10 @@ def build_low_confidence_message(
     score: float,
     threshold: float,
 ) -> str:
+    """
+    Menyusun teks respons mitigasi akhir ketika tingkat kepercayaan skor retrieval sangat rendah (low-confidence).
+    Tujuan: Menghindari disinformasi dengan menyembunyikan referensi yang dinilai terlalu menyimpang jauh dari maksud pengguna, kecuali jika skornya masih mendekati batas toleransi minimal.
+    """
     refs = referensi or []
     focus_hint = _intent_focus_hint(intent)
 
