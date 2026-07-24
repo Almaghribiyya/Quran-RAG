@@ -46,3 +46,6 @@ PUT /collections/quran_hybrid_collection/index
   "field_name": "page_content",
   "field_schema": "text"
 }
+
+
+GET /collections/quran_hybrid_collection

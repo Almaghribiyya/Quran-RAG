@@ -1,5 +1,5 @@
-/// Why: File ini mendefinisikan tampilan utama tempat interaksi obrolan RAG berlangsung.
-/// Kegunaan & Manfaat: Menyediakan UI berlapis (App Bar, Scrollable List, Floating Composer), menampilkan animasi mengetik (typing indicator), serta menangani snackbar error.
+/// Why: File ini merupakan layer rencana visual utama tempat interaksi obrolan RAG berlangsung.
+/// Kegunaan & Manfaat: Menyediakan UI berlapis (AppBar sticky, Scrollable List, Floating Composer), menampilkan animasi mengetik (typing indicator), mengelola alur siklus dialog konfirmasi hapus, serta menangani snackbar error global.
 /// 
 /// Referensi & Dependensi:
 /// - Flutter Provider/Consumer: https://pub.dev/packages/provider
@@ -32,8 +32,10 @@ class ChatView extends StatefulWidget {
 }
 
 class _ChatViewState extends State<ChatView> {
+  // Kunci global scaffold untuk memanipulasi pemanggilan drawer eksternal dari sub-widget
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final AppIntroService _appIntroService = AppIntroService();
+  // Flag memori siklus hidup widget untuk menjamin evaluasi onboarding dialog hanya dilakukan sekali
   bool _hasCheckedIntro = false;
 
   @override
@@ -41,15 +43,17 @@ class _ChatViewState extends State<ChatView> {
     super.didChangeDependencies();
     if (_hasCheckedIntro) return;
     _hasCheckedIntro = true;
+    // Penjadwalan pemanggilan dialog setelah frame UI selesai dipasang secara kokoh (frame safety call)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showIntroIfNeeded();
     });
   }
 
+  // Memeriksa kelayakan penayangan dialog instruksi onboarding aplikasi secara asinkronus.
+  // Tujuan: Memastikan pengguna baru menerima panduan edukatif awal, serta langsung mengunci status intro agar tidak muncul kembali.
   Future<void> _showIntroIfNeeded() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || !mounted) return;
-
     final shouldShow = await _appIntroService.shouldShowIntro(user.uid);
     if (!shouldShow || !mounted) return;
 
@@ -60,31 +64,31 @@ class _ChatViewState extends State<ChatView> {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-
     return Scaffold(
       key: _scaffoldKey,
       drawer: const SidebarMenu(),
       body: Column(
         children: [
-          // app bar sticky di atas
+          // Komponen aplikasi bar statis di bagian atas layar
           ChatAppBar(
             onMenuPressed: () => _scaffoldKey.currentState?.openDrawer(),
             onProfilePressed: () => Navigator.pushNamed(context, '/profile'),
             profileImageUrl: user?.photoURL,
           ),
-          // daftar pesan dan input
+          // Layer dinamis area penayangan timeline pesan dan form input
           Expanded(
             child: Stack(
               children: [
-                // area chat yang bisa di-scroll
+                // Mengonsumsi mutasi state perubahan pesan RAG secara reaktif (Reactive UI consumer)
                 Consumer<ChatViewModel>(
                   builder: (context, vm, _) {
-                    // tampilkan error snackbar sekali lalu clear
+                    // Blok pemantauan sinyal kesalahan (error tracking listener) dari layer bisnis
                     if (vm.lastError != null) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (!context.mounted) return;
                         final error = vm.lastError;
                         final needsReLogin = vm.requiresReLogin;
+                        // Segera amankan state error agar tidak memicu luapan snackbar berulang (idempotent clear)
                         vm.clearError();
 
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -118,17 +122,20 @@ class _ChatViewState extends State<ChatView> {
                         left: 16,
                         right: 16,
                         top: 8,
-                        bottom: 140,
+                        bottom: 140, // Ruang kosong bawah (bottom safety padding) agar teks tidak terhalang input composer
                       ),
                       physics: const BouncingScrollPhysics(
                         parent: AlwaysScrollableScrollPhysics(),
                       ),
+                      // Jumlah item list ditambah satu slot fungsional jika model sedang melakukan komputasi generasi teks (loading indicator slot)
                       itemCount: messages.length + (vm.isLoading ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == messages.length) {
                           return _buildTypingIndicator(context);
                         }
                         final msg = messages[index];
+                        
+                        // Percabangan pembangun bubble chat berdasarkan entitas pengirim (Sender Layout Resolution)
                         if (msg.sender == MessageSender.user) {
                           // hanya pesan user terakhir yang bisa diedit
                           // (seperti ChatGPT/Gemini mobile)
@@ -151,7 +158,8 @@ class _ChatViewState extends State<ChatView> {
                                     ),
                           );
                         }
-                        // cek apakah ini pesan AI terakhir
+                        
+                        // Evaluasi penentuan posisi guna memasang tombol aksi regenerasi pada respons AI paling akhir
                         final isLastAi = _isLastAiMessage(messages, index);
                         return AiMessageBubble(
                           message: msg,
@@ -172,7 +180,7 @@ class _ChatViewState extends State<ChatView> {
                     );
                   },
                 ),
-                // input mengambang di bawah
+                // Komponen input teks diletakkan mengambang di atas tumpukan terbawah stack layar
                 const Positioned(
                   left: 0,
                   right: 0,
@@ -187,18 +195,19 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  // cek apakah pesan pada index ini adalah user message terakhir di list
+  // Mengeksekusi pembersihan paksa seluruh sesi dan mengembalikan user ke halaman otentikasi awal.
+  // Tujuan: Penanganan interupsi keamanan (force session termination) ketika token kedaluwarsa (401 unauthorized).
   Future<void> _handleReLogin(BuildContext context) async {
     final vm = context.read<ChatViewModel>();
-
     await AuthService().signOut();
-
     vm.clearAllSessions();
 
     if (!context.mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
   }
 
+  // Membuka dialog persetujuan sebelum menghapus data chat dari linimasa.
+  // Tujuan: Menyediakan gerbang konfirmasi dua arah (two-step confirmation workflow) untuk mengamankan data pengguna dari ketidaksengajaan klik.
   Future<void> _confirmDeleteMessage(
     BuildContext context, {
     required ChatViewModel vm,
@@ -211,7 +220,7 @@ class _ChatViewState extends State<ChatView> {
     final content = isUserMessage
         ? AppMessages.deletePromptContent
         : AppMessages.deleteAiAnswerContent;
-
+        
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -237,7 +246,7 @@ class _ChatViewState extends State<ChatView> {
     }
   }
 
-  // cek apakah pesan pada index ini adalah user message terakhir di list
+  // Memindai mundur dari akhir indeks untuk menguji validitas pesan pengguna paling ujung.
   bool _isLastUserMessage(List<MessageModel> messages, int index) {
     for (int i = messages.length - 1; i >= 0; i--) {
       if (messages[i].sender == MessageSender.user) {
@@ -247,7 +256,7 @@ class _ChatViewState extends State<ChatView> {
     return false;
   }
 
-  // cek apakah pesan pada index ini adalah ai message terakhir di list
+  // Memindai mundur untuk mengonfirmasi posisi objek pesan kecerdasan buatan paling mutakhir.
   bool _isLastAiMessage(List<MessageModel> messages, int index) {
     for (int i = messages.length - 1; i >= 0; i--) {
       if (messages[i].sender == MessageSender.ai) {
@@ -257,7 +266,7 @@ class _ChatViewState extends State<ChatView> {
     return false;
   }
 
-  // indikator ketik ai (tiga titik animasi)
+  // Mengonstruksi widget baris penanda proses komputasi generasi teks (shimmer/typing effect decoration).
   static Widget _buildTypingIndicator(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
@@ -265,7 +274,7 @@ class _ChatViewState extends State<ChatView> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // avatar ai
+          // Struktur penampung dekorasi avatar AI
           Container(
             width: 32,
             height: 32,
@@ -280,6 +289,7 @@ class _ChatViewState extends State<ChatView> {
             ),
           ),
           const SizedBox(width: 12),
+          // Balon penampung komponen animasi titik bergerak
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
@@ -301,7 +311,6 @@ class _ChatViewState extends State<ChatView> {
   }
 }
 
-// animasi tiga titik indikator sedang mengetik
 class _TypingDots extends StatefulWidget {
   const _TypingDots();
 
@@ -316,6 +325,7 @@ class _TypingDotsState extends State<_TypingDots>
   @override
   void initState() {
     super.initState();
+    // Instansiasi mesin pengatur linimasa durasi animasi berulang (looping animation controller)
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -336,9 +346,11 @@ class _TypingDotsState extends State<_TypingDots>
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(3, (i) {
+            // Perhitungan pergeseran waktu gelombang (wave animation delay factor) antar-titik lingkaran
             final delay = i * 0.2;
             final t = (_ctrl.value - delay).clamp(0.0, 1.0);
             final opacity = 0.3 + 0.7 * (1 - (2 * t - 1).abs());
+            
             return Padding(
               padding: EdgeInsets.only(right: i < 2 ? 4 : 0),
               child: Opacity(

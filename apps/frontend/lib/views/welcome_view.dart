@@ -1,3 +1,11 @@
+/// Why: Halaman welcome fullscreen ini bertindak sebagai entry-point utama pengganti SplashView tradisional.
+/// Kegunaan & Manfaat: Mengelola fase onboarding awal, menangani fungsi pemicu Google Sign-In secara atomik dengan handling exception terpusat, serta mengarahkan rute login otomatis (auto-redirect) jika status kredensial user masih aktif aktif bertahan.
+/// 
+/// Referensi & Dependensi:
+/// - Curved Animation System Framework Flutter
+/// - Clean Entry-gate Architecture with Pre-Flight Auth State Checked
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -24,6 +32,7 @@ class WelcomeView extends StatefulWidget {
 
 class _WelcomeViewState extends State<WelcomeView>
     with SingleTickerProviderStateMixin {
+  // Pembatasan interupsi waktu tunggu maksmimal untuk pemanggilan I/O jaringan internal aplikasi
   static const Duration _authTimeout = Duration(seconds: 20);
   static const Duration _ioTimeout = Duration(seconds: 15);
 
@@ -32,7 +41,7 @@ class _WelcomeViewState extends State<WelcomeView>
   final FirestoreService _firestoreService = FirestoreService();
   bool _isLoading = false;
 
-  // animasi fade-in waktu pertama masuk
+  // Nilai instansiasi pengendali kontrol waktu animasi transisi memudar (fade-in transition controller)
   late final AnimationController _fadeCtrl;
   late final Animation<double> _fadeAnim;
 
@@ -61,8 +70,7 @@ class _WelcomeViewState extends State<WelcomeView>
     super.dispose();
   }
 
-  // handler autentikasi
-
+  // Menampilkan pesan kesalahan instan melalui layer visual snackbar.
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -74,19 +82,24 @@ class _WelcomeViewState extends State<WelcomeView>
     );
   }
 
+  // Orkestrator siklus hidup alur login Google Sign-In secara menyeluruh (Authentication Engine Core).
+  // Tujuan: Mengelola aktivasi overlay loading, melakukan konversi kredensial OAuth, mengantisipasi ragam error timeout/platform, serta memicu rantai pasca-autentikasi (post-auth flows).
   Future<void> _handleGoogleSignIn() async {
     if (_isLoading) return;
     setState(() => _isLoading = true);
-
     try {
       final result = await _authService
           .signInWithGoogle()
           .timeout(_authTimeout);
+          
+      // Evaluasi penanganan kondisi jika proses dibatalkan di tengah jalan oleh interaksi manual pengguna
       if (result == null && FirebaseAuth.instance.currentUser == null) {
         _showError(AppMessages.googleSignInCancelledOrFailed);
         return;
       }
       if (!mounted) return;
+      
+      // Memicu sinkronisasi data sekunder profil dan dokumen sesi Firestore
       await _authFlowService.completePostAuthFlow(
         context: context,
         firestoreService: _firestoreService,
@@ -103,6 +116,7 @@ class _WelcomeViewState extends State<WelcomeView>
         _showError(AppMessages.googleSignInFailed);
       }
     } finally {
+      // Blok pemulihan (clean-up block) untuk menjamin pergeseran rute atau penutupan status loading tetap tereksekusi
       if (mounted) {
         await _authFlowService.navigateToChatIfAuthenticated(
           context: context,
@@ -114,8 +128,6 @@ class _WelcomeViewState extends State<WelcomeView>
       }
     }
   }
-
-  // tampilan utama
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +144,7 @@ class _WelcomeViewState extends State<WelcomeView>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
+                    // Adaptivitas layout: Mendeteksi rasio layar perangkat pendek/kecil (Responsive breakdown rule)
                     final isCompactHeight = constraints.maxHeight < 720;
 
                     if (isCompactHeight) {
@@ -153,6 +166,7 @@ class _WelcomeViewState extends State<WelcomeView>
                       );
                     }
 
+                    // Struktur penataan layout default untuk perangkat seluler berukuran standar/panjang
                     return ConstrainedBox(
                       constraints: BoxConstraints(minHeight: constraints.maxHeight),
                       child: Column(
@@ -195,6 +209,7 @@ class _WelcomeViewState extends State<WelcomeView>
     );
   }
 
+  // Mengonstruksi dekorasi bayangan pendaran radial di area latar belakang layar (Visual Aesthetics Ring).
   Widget _buildBackgroundGlow() {
     return Positioned(
       top: MediaQuery.of(context).size.height * 0.25,
@@ -222,6 +237,7 @@ class _WelcomeViewState extends State<WelcomeView>
     return GoogleSignInButton(onPressed: _handleGoogleSignIn);
   }
 
+  // Mengonstruksi layar penghalang interaksi (Modal Barrier Loading Overlay) untuk mengunci ketukan user selama proses login HTTP berlangsung.
   Widget _buildLoadingOverlay() {
     return Positioned.fill(
       child: Container(

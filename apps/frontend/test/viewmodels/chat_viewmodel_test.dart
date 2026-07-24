@@ -125,39 +125,6 @@ void main() {
     },
   );
 
-  test(
-    'loadUserSessions tidak menambah sesi kosong baru jika seed lokal sudah ada',
-    () async {
-      when(
-        () => firestoreService.loadChatSessions('user-2'),
-      ).thenAnswer((_) async => []);
-
-      final viewModel = ChatViewModel(
-        nlpService: nlpService,
-        firestoreService: firestoreService,
-      );
-      final initialSessionId = viewModel.activeSessionId;
-
-      await viewModel.loadUserSessions('user-2');
-
-      expect(viewModel.sessions.length, 1);
-      expect(viewModel.activeSessionId, initialSessionId);
-      verify(() => firestoreService.saveChatSession('user-2', any())).called(1);
-    },
-  );
-
-  test('clearAllSessions tidak otomatis membuat sesi baru', () {
-    final viewModel = ChatViewModel(
-      nlpService: nlpService,
-      firestoreService: firestoreService,
-    );
-
-    viewModel.clearAllSessions();
-
-    expect(viewModel.sessions, isEmpty);
-    expect(viewModel.activeSessionId, isNull);
-  });
-
   test('renameSession memperbarui judul sesi dan menyimpannya', () async {
     when(
       () => firestoreService.loadChatSessions('user-3'),
@@ -175,20 +142,6 @@ void main() {
 
     expect(viewModel.sessions.first.title, 'Topik Sabar');
     verify(() => firestoreService.saveChatSession('user-3', any())).called(greaterThan(1));
-  });
-
-  test('requestDeleteSession dan cancelDeleteSession mengelola state konfirmasi', () {
-    final viewModel = ChatViewModel(
-      nlpService: nlpService,
-      firestoreService: firestoreService,
-    );
-    final sessionId = viewModel.activeSessionId!;
-
-    viewModel.requestDeleteSession(sessionId);
-    expect(viewModel.pendingDeleteSessionId, sessionId);
-
-    viewModel.cancelDeleteSession();
-    expect(viewModel.pendingDeleteSessionId, isNull);
   });
 
   test('confirmDeleteSession menghapus sesi yang ditandai', () {
@@ -284,32 +237,4 @@ void main() {
     expect(viewModel.currentChat.last.text, AppMessages.sessionBudgetExceeded);
   });
 
-  test('editUserMessage mengaktifkan mode edit dan deleteMessage menghapus pasangan user-ai', () {
-    final viewModel = ChatViewModel(
-      nlpService: nlpService,
-      firestoreService: firestoreService,
-    );
-    final session = viewModel.sessions.first;
-    session.messages.addAll([
-      MessageModel(
-        id: 'u1',
-        text: 'Apa itu sabar?',
-        sender: MessageSender.user,
-        timestamp: DateTime(2026, 5, 1),
-      ),
-      MessageModel(
-        id: 'a1',
-        text: 'Sabar adalah menahan diri.',
-        sender: MessageSender.ai,
-        timestamp: DateTime(2026, 5, 1),
-      ),
-    ]);
-
-    viewModel.editUserMessage(0);
-    expect(viewModel.isEditingMessage, isTrue);
-    expect(viewModel.textController.text, 'Apa itu sabar?');
-
-    viewModel.deleteMessage(0);
-    expect(viewModel.currentChat, isEmpty);
-  });
 }

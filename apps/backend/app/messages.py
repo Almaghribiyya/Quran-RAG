@@ -85,7 +85,7 @@ SUMMARY_CONTINUATION_MESSAGE = (
 
 STATIC_RESPONSE_PROFILES: dict[str, tuple[str, ...]] = {
     "greeting": (
-        "Halo, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an.",
+        "Wa'alaikumsalam, saya siap membantu terkait ayat, surah, tafsir, kisah, atau tema dalam Al-Qur'an.",
         "Silakan sebutkan surah, ayat, atau topik yang ingin Anda bahas.",
     ),
     "gratitude": (

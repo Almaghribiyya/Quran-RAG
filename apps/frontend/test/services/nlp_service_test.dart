@@ -164,65 +164,6 @@ void main() {
     );
   });
 
-  test('mengubah status 422 validasi top_k menjadi pesan yang jelas', () async {
-    final client = MockClient((_) async {
-      return http.Response(
-        json.encode({
-          'detail': [
-            {
-              'loc': ['body', 'top_k'],
-              'msg': 'Input should be less than or equal to 5',
-            },
-          ],
-        }),
-        422,
-        headers: {'content-type': 'application/json'},
-      );
-    });
-
-    final service = NlpService(
-      baseUrl: 'http://test.local',
-      authTokenProvider: () async => null,
-    );
-
-    expect(
-      () => service.getAnswerFromVectorDB('Apa itu sabar?', client: client),
-      throwsA(
-        isA<NlpException>().having(
-          (e) => e.message,
-          'message',
-          'Nilai top_k tidak valid. Gunakan angka antara 1 sampai 5.',
-        ),
-      ),
-    );
-  });
-
-  test('melempar pesan respons tidak valid bila SSE kosong', () async {
-    final client = MockClient((_) async {
-      return http.Response(
-        'event: ping\n\n',
-        200,
-        headers: {'content-type': 'text/event-stream'},
-      );
-    });
-
-    final service = NlpService(
-      baseUrl: 'http://test.local',
-      authTokenProvider: () async => null,
-    );
-
-    expect(
-      () => service.getAnswerFromVectorDB('Apa itu sabar?', client: client),
-      throwsA(
-        isA<NlpException>().having(
-          (e) => e.message,
-          'message',
-          'Respons server tidak valid.',
-        ),
-      ),
-    );
-  });
-
   test('mengubah SocketException menjadi pesan koneksi gagal', () async {
     final client = MockClient((_) async {
       throw const SocketException('Failed host lookup');

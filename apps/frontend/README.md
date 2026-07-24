@@ -62,7 +62,7 @@ Catat nilai:
 Run dari folder `apps/frontend`:
 
 ```powershell
-flutter build apk --release --dart-define=PRODUCTION_MODE=true --dart-define=API_BASE_URL=http://192.168.0.101:8000
+flutter build apk --release --dart-define=PRODUCTION_MODE=true --dart-define=API_BASE_URL=http://<IP-BACKEND-AKTIF>:8000
 ```
 
 Jika `android/key.properties` tersedia, build release otomatis pakai release keystore.

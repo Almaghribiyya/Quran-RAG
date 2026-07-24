@@ -1,3 +1,11 @@
+/// Why: File ini menyajikan layout visual profil untuk memeriksa identitas pengguna aktif.
+/// Kegunaan & Manfaat: Menampilkan rangkuman ringkas data akun (Avatar, Nama Lengkap, Alamat Email) hasil ekstraksi Firebase Auth, serta menyediakan tombol aksi logout terenkapsulasi secara aman.
+/// 
+/// Referensi & Dependensi:
+/// - CachedNetworkImage Manager: https://pub.dev/packages/cached_network_image
+/// - Google Fonts Component Injection
+library;
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
@@ -30,7 +38,7 @@ class ProfileView extends StatelessWidget {
         child: Column(
           children: [
             const SizedBox(height: 20),
-            // Avatar Section
+            // Avatar Section: Kerangka pembentuk visual bingkai lingkar foto pengguna
             Center(
               child: Stack(
                 children: [
@@ -50,6 +58,7 @@ class ProfileView extends StatelessWidget {
                         color: isDark ? AppColors.surfaceDark : Colors.white,
                       ),
                       child: ClipOval(
+                        // Evaluasi kondisional ketersediaan tautan foto (Image provider resolution logic)
                         child: user?.photoURL != null
                             ? CachedNetworkImage(
                                 imageUrl: user!.photoURL!,
@@ -63,7 +72,7 @@ class ProfileView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            // User Info
+            // User Info Layout: Penayangan data nama dan email teks terstruktur
             Text(
               user?.displayName ?? AppMessages.defaultUserName,
               style: GoogleFonts.roboto(
@@ -80,13 +89,14 @@ class ProfileView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 48),
-            // Actions
+            // Sektor Pemicu Tombol Aksi Keluar Akun (Sign-out Action Controller)
             _ProfileTile(
               key: const Key('profile_logout_button'),
               icon: Icons.logout,
               title: AppMessages.logoutAccountTitle,
               color: Colors.redAccent,
               onTap: () async {
+                // Menampilkan dialog konfirmasi intervensi penutupan sesi auth
                 final confirm = await showDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
@@ -111,7 +121,9 @@ class ProfileView extends StatelessWidget {
                 if (confirm == true) {
                   if (!context.mounted) return;
                   final viewModel = context.read<ChatViewModel>();
+                  // Eksekusi pelepasan token ganda (Firebase + Google Sign-In backend)
                   await AuthService().signOut();
+                  // Reset lokal state memori obrolan agar tidak terjadi kebocoran kebocoran riwayat data
                   viewModel.clearAllSessions();
                   if (!context.mounted) return;
                   Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
